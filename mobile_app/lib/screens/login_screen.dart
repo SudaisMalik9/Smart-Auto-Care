@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/auth_service.dart';
 import 'vehicle_owner_dashboard.dart';
-import 'driver_dashboard.dart';
 import 'workshop_dashboard.dart';
 import 'admin_dashboard.dart';
+import 'registration_screen.dart';
+import 'forgot_password_screen.dart';
 
 const Color primaryBlue = Color(0xFF1565C0);
 const Color backgroundColor = Color(0xFFF5F7FB);
@@ -22,14 +24,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
 
   bool _obscurePassword = true;
-  String _selectedRole = 'Vehicle Owner';
-
-  final List<String> _roles = [
-    'Vehicle Owner',
-    'Driver',
-    'Workshop',
-    'Administrator',
-  ];
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -38,111 +33,93 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  // LOGIN FUNCTION
+  Future<void> _login() async {
+    if (!_formKey.currentState!.validate() || _isLoading) {
+      return;
+    }
 
-  void _login() {
-    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _isLoading = true;
+    });
 
-    // Front-end demonstration only.
-    // Real authentication will be connected with Firebase later.
+    try {
+      final user = await AuthService.login(
+        identifier: _emailController.text.trim(),
+        password: _passwordController.text,
+      );
 
-    if (_selectedRole == 'Vehicle Owner') {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const VehicleOwnerDashboard()),
+      if (!mounted) return;
+
+      final role = user['role']?.toString().toUpperCase();
+
+      switch (role) {
+        case 'CUSTOMER':
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const VehicleOwnerDashboard(),
+            ),
+          );
+          break;
+
+        case 'WORKSHOP_OWNER':
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => const WorkshopDashboard()),
+          );
+          break;
+
+        case 'ADMIN':
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => const AdminDashboard()),
+          );
+          break;
+
+        case 'MECHANIC':
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Login successful. Mechanic dashboard integration '
+                'is not part of the current mobile integration stage.',
+              ),
+            ),
+          );
+          break;
+
+        default:
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Your account role is not supported yet: $role'),
+            ),
+          );
+      }
+    } catch (error) {
+      if (!mounted) return;
+
+      final message = error.toString().replaceFirst('Exception: ', '');
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), backgroundColor: Colors.red.shade700),
       );
-    } else if (_selectedRole == 'Driver') {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const DriverDashboard()),
-      );
-    } else if (_selectedRole == 'Workshop') {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const WorkshopDashboard()),
-      );
-    } else if (_selectedRole == 'Administrator') {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const AdminDashboard()),
-      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 
-  // FORGOT PASSWORD
-
   void _forgotPassword() {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        final resetEmailController = TextEditingController(
-          text: _emailController.text,
-        );
-
-        return AlertDialog(
-          title: const Text('Forgot Password?'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Enter your email address to continue with '
-                'password recovery.',
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: resetEmailController,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                  labelText: 'Email Address',
-                  prefixIcon: Icon(Icons.email_outlined),
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                resetEmailController.dispose();
-                Navigator.pop(dialogContext);
-              },
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                final email = resetEmailController.text.trim();
-
-                if (email.isEmpty || !email.contains('@')) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Please enter a valid email.'),
-                    ),
-                  );
-                  return;
-                }
-
-                resetEmailController.dispose();
-                Navigator.pop(dialogContext);
-
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Password recovery will be available '
-                      'after Firebase integration.',
-                    ),
-                  ),
-                );
-              },
-              child: const Text('Continue'),
-            ),
-          ],
-        );
-      },
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            ForgotPasswordScreen(initialEmail: _emailController.text.trim()),
+      ),
     );
   }
-
-  // LOGIN SCREEN UI
 
   @override
   Widget build(BuildContext context) {
@@ -161,7 +138,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     const SizedBox(height: 20),
 
-                    // App branding
                     const Icon(
                       Icons.directions_car_filled_rounded,
                       size: 62,
@@ -210,9 +186,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
                     const SizedBox(height: 28),
 
-                    // ROLE SELECTION
                     const Text(
-                      'Login as',
+                      'Email or Username',
                       style: TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 14,
@@ -221,10 +196,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
                     const SizedBox(height: 8),
 
-                    DropdownButtonFormField<String>(
-                      initialValue: _selectedRole,
-                      isExpanded: true,
+                    TextFormField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.text,
+                      textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
+                        hintText: 'Enter your email or username',
                         prefixIcon: const Icon(Icons.person_outline_rounded),
                         filled: true,
                         fillColor: Colors.white,
@@ -238,62 +215,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ),
-                      items: _roles.map((role) {
-                        return DropdownMenuItem<String>(
-                          value: role,
-                          child: Text(role),
-                        );
-                      }).toList(),
-                      onChanged: (value) {
-                        if (value != null) {
-                          setState(() {
-                            _selectedRole = value;
-                          });
-                        }
-                      },
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    // EMAIL FIELD
-                    const Text(
-                      'Email Address',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    TextFormField(
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: InputDecoration(
-                        hintText: 'Enter your email address',
-                        prefixIcon: const Icon(Icons.email_outlined),
-                        filled: true,
-                        fillColor: Colors.white,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: const BorderSide(
-                            color: Color(0xFFD8DEE8),
-                          ),
-                        ),
-                      ),
                       validator: (value) {
-                        final email = value?.trim() ?? '';
-
-                        if (email.isEmpty) {
-                          return 'Please enter your email address.';
-                        }
-
-                        if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                            .hasMatch(email)) {
-                          return 'Please enter a valid email address.';
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Please enter your email or username.';
                         }
 
                         return null;
@@ -302,7 +226,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
                     const SizedBox(height: 20),
 
-                    // PASSWORD FIELD
                     const Text(
                       'Password',
                       style: TextStyle(
@@ -316,6 +239,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     TextFormField(
                       controller: _passwordController,
                       obscureText: _obscurePassword,
+                      textInputAction: TextInputAction.done,
+                      onFieldSubmitted: (_) => _login(),
                       decoration: InputDecoration(
                         hintText: 'Enter your password',
                         prefixIcon: const Icon(Icons.lock_outline_rounded),
@@ -351,30 +276,24 @@ class _LoginScreenState extends State<LoginScreen> {
                           return 'Please enter your password.';
                         }
 
-                        if (value.length < 6) {
-                          return 'Password must contain at least 6 characters.';
-                        }
-
                         return null;
                       },
                     ),
 
-                    // FORGOT PASSWORD
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
-                        onPressed: _forgotPassword,
+                        onPressed: _isLoading ? null : _forgotPassword,
                         child: const Text('Forgot Password?'),
                       ),
                     ),
 
                     const SizedBox(height: 8),
 
-                    // LOGIN BUTTON
                     SizedBox(
                       height: 54,
                       child: ElevatedButton(
-                        onPressed: _login,
+                        onPressed: _isLoading ? null : _login,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: primaryBlue,
                           foregroundColor: Colors.white,
@@ -383,19 +302,27 @@ class _LoginScreenState extends State<LoginScreen> {
                             borderRadius: BorderRadius.circular(14),
                           ),
                         ),
-                        child: const Text(
-                          'Login',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                        child: _isLoading
+                            ? const SizedBox(
+                                height: 23,
+                                width: 23,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2.5,
+                                ),
+                              )
+                            : const Text(
+                                'Login',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                       ),
                     ),
 
                     const SizedBox(height: 22),
 
-                    // CREATE ACCOUNT
                     Wrap(
                       alignment: WrapAlignment.center,
                       crossAxisAlignment: WrapCrossAlignment.center,
@@ -405,15 +332,17 @@ class _LoginScreenState extends State<LoginScreen> {
                           style: TextStyle(color: Colors.black87),
                         ),
                         TextButton(
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    const RegistrationScreen(),
-                              ),
-                            );
-                          },
+                          onPressed: _isLoading
+                              ? null
+                              : () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) =>
+                                          const RegistrationScreen(),
+                                    ),
+                                  );
+                                },
                           child: const Text('Create Account'),
                         ),
                       ],
@@ -428,268 +357,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
 
                     const SizedBox(height: 20),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// =========================================================
-// REGISTRATION SCREEN
-// =========================================================
-
-class RegistrationScreen extends StatefulWidget {
-  const RegistrationScreen({super.key});
-
-  @override
-  State<RegistrationScreen> createState() => _RegistrationScreenState();
-}
-
-class _RegistrationScreenState extends State<RegistrationScreen> {
-  final _formKey = GlobalKey<FormState>();
-
-  final _nameController = TextEditingController();
-  final _emailController = TextEditingController();
-  final _phoneController = TextEditingController();
-  final _passwordController = TextEditingController();
-
-  bool _obscurePassword = true;
-  String _selectedRole = 'Vehicle Owner';
-
-  final List<String> _roles = ['Vehicle Owner', 'Driver', 'Workshop'];
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _emailController.dispose();
-    _phoneController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
-
-  // REGISTRATION FUNCTION
-
-  void _register() {
-    if (!_formKey.currentState!.validate()) return;
-
-    // Demo registration only; no account is saved yet.
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Registration form validated. Account creation '
-          'will be enabled after Firebase integration.',
-        ),
-        backgroundColor: primaryBlue,
-        duration: Duration(seconds: 4),
-      ),
-    );
-  }
-
-  // REGISTRATION SCREEN UI
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: backgroundColor,
-      appBar: AppBar(
-        backgroundColor: backgroundColor,
-        elevation: 0,
-        title: const Text('Create Account', style: TextStyle(color: navyColor)),
-        iconTheme: const IconThemeData(color: navyColor),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SizedBox(height: 12),
-
-                    const Text(
-                      'Join Smart Auto Care',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 25,
-                        fontWeight: FontWeight.bold,
-                        color: navyColor,
-                      ),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    const Text(
-                      'Create your account to get started.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.blueGrey),
-                    ),
-
-                    const SizedBox(height: 30),
-
-                    // ROLE SELECTION
-                    DropdownButtonFormField<String>(
-                      initialValue: _selectedRole,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Register as',
-                        prefixIcon: Icon(Icons.person_outline_rounded),
-                        border: OutlineInputBorder(),
-                      ),
-                      items: _roles.map((role) {
-                        return DropdownMenuItem<String>(
-                          value: role,
-                          child: Text(role),
-                        );
-                      }).toList(),
-                      onChanged: (value) {
-                        if (value != null) {
-                          setState(() {
-                            _selectedRole = value;
-                          });
-                        }
-                      },
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // FULL NAME
-                    TextFormField(
-                      controller: _nameController,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: const InputDecoration(
-                        labelText: 'Full Name',
-                        prefixIcon: Icon(Icons.badge_outlined),
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.trim().length < 2) {
-                          return 'Please enter your full name.';
-                        }
-
-                        return null;
-                      },
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // EMAIL
-                    TextFormField(
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(
-                        labelText: 'Email Address',
-                        prefixIcon: Icon(Icons.email_outlined),
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        final email = value?.trim() ?? '';
-
-                        if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                            .hasMatch(email)) {
-                          return 'Please enter a valid email address.';
-                        }
-
-                        return null;
-                      },
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // PHONE NUMBER
-                    TextFormField(
-                      controller: _phoneController,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        labelText: 'Phone Number',
-                        hintText: 'e.g. 03XXXXXXXXX',
-                        prefixIcon: Icon(Icons.phone_outlined),
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        final phone = value?.trim() ?? '';
-
-                        if (phone.length < 7) {
-                          return 'Please enter a valid phone number.';
-                        }
-
-                        return null;
-                      },
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    // PASSWORD
-                    TextFormField(
-                      controller: _passwordController,
-                      obscureText: _obscurePassword,
-                      decoration: InputDecoration(
-                        labelText: 'Password',
-                        prefixIcon: const Icon(Icons.lock_outline_rounded),
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            _obscurePassword
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                          ),
-                          onPressed: () {
-                            setState(() {
-                              _obscurePassword = !_obscurePassword;
-                            });
-                          },
-                        ),
-                        border: const OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        if (value == null || value.length < 6) {
-                          return 'Use at least 6 characters.';
-                        }
-
-                        return null;
-                      },
-                    ),
-
-                    const SizedBox(height: 24),
-
-                    // CREATE ACCOUNT BUTTON
-                    SizedBox(
-                      height: 54,
-                      child: ElevatedButton(
-                        onPressed: _register,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: primaryBlue,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: const Text(
-                          'Create Account',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    TextButton(
-                      onPressed: () {
-                        Navigator.pop(context);
-                      },
-                      child: const Text('Already have an account? Login'),
-                    ),
                   ],
                 ),
               ),
