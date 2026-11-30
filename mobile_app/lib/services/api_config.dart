@@ -1,3 +1,4 @@
+
 class ApiConfig {
   // USB debugging: adb reverse tcp:8000 tcp:8000
   static const String baseUrl = 'http://127.0.0.1:8000/api/';
@@ -9,4 +10,11 @@ class ApiConfig {
 
   static const String customerProfile = '${baseUrl}customers/profile/';
   static const String customerVehicles = '${baseUrl}customers/vehicles/';
+
+  // Chat API
+  static const String chatConversations =
+      '${baseUrl}chat/conversations/';
+
+  static const String chatWorkshops =
+      '${baseUrl}chat/workshops/';
 }
