@@ -6,28 +6,23 @@ from website import views
 urlpatterns = [
     path("django-admin/", admin.site.urls),
 
+    path("admin-login/", views.admin_login, name="admin_login"),
     path("admin-dashboard/", views.admin_dashboard, name="admin_dashboard"),
+    path("admin-logout/", views.admin_logout, name="admin_logout"),
 
     path("workshop-dashboard/", views.workshop_dashboard, name="workshop_dashboard"),
-
     path("workshop-pairing/", views.qr_pairing, name="qr_pairing"),
-
-    path("admin-login/", views.admin_login, name="admin_login"),
 
     path(
         "website-api/pairing/generate/",
         views.pairing_generate,
         name="pairing_generate",
     ),
-
     path(
         "website-api/pairing/exchange/",
         views.pairing_exchange,
         name="pairing_exchange",
     ),
-    path(
-        "workshop-logout/",
-        views.website_logout,
-        name="website_logout",
-    ),
+
+    path("workshop-logout/", views.website_logout, name="website_logout"),
 ]
