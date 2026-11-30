@@ -268,6 +268,7 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
       _buildHome(),
       _buildVehiclesPage(),
       _buildBookingsPage(),
+      _buildChatPage(),
       _buildProfilePage(),
     ];
 
@@ -333,6 +334,10 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
           NavigationDestination(
             icon: Icon(Icons.calendar_month_outlined),
             label: 'Bookings',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.chat_bubble_outline_rounded),
+            label: 'Chat',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline_rounded),
@@ -489,10 +494,10 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
                         .take(2)
                         .map(
                           (booking) => _BookingTile(
-                            booking: booking,
-                            onTap: () => _showBookingDetails(booking),
-                          ),
-                        ),
+                        booking: booking,
+                        onTap: () => _showBookingDetails(booking),
+                      ),
+                    ),
                   const SizedBox(height: 26),
                   const Text(
                     'Recent Activity',
@@ -576,86 +581,86 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
       ),
       child: _isLoadingVehicles
           ? const Center(
-              child: Padding(
-                padding: EdgeInsets.all(30),
-                child: CircularProgressIndicator(),
-              ),
-            )
+        child: Padding(
+          padding: EdgeInsets.all(30),
+          child: CircularProgressIndicator(),
+        ),
+      )
           : _vehicles.isEmpty
           ? _emptyCard(
-              icon: Icons.directions_car_outlined,
-              title: 'No vehicles registered',
-              subtitle: 'Add your first vehicle to get started.',
-            )
+        icon: Icons.directions_car_outlined,
+        title: 'No vehicles registered',
+        subtitle: 'Add your first vehicle to get started.',
+      )
           : Column(
-              children: _vehicles.map((vehicle) {
-                final year = vehicle['year']?.toString() ?? '';
-                final color = vehicle['color']?.toString() ?? '';
-                final fuel = vehicle['fuelType']?.toString() ?? '';
-                final transmission = vehicle['transmission']?.toString() ?? '';
-                final id = int.tryParse(vehicle['id']?.toString() ?? '');
-                final isDeleting =
-                    id != null && _deletingVehicleIds.contains(id);
+        children: _vehicles.map((vehicle) {
+          final year = vehicle['year']?.toString() ?? '';
+          final color = vehicle['color']?.toString() ?? '';
+          final fuel = vehicle['fuelType']?.toString() ?? '';
+          final transmission = vehicle['transmission']?.toString() ?? '';
+          final id = int.tryParse(vehicle['id']?.toString() ?? '');
+          final isDeleting =
+              id != null && _deletingVehicleIds.contains(id);
 
-                return Card(
-                  color: Colors.white,
-                  elevation: 0,
-                  margin: const EdgeInsets.only(bottom: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: const BorderSide(color: Color(0xFFE5EAF0)),
-                  ),
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.all(18),
-                    leading: Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEAF3FF),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(
-                        Icons.directions_car_filled_rounded,
-                        color: dashboardBlue,
-                        size: 29,
-                      ),
-                    ),
-                    title: Text(
-                      '${vehicle['make']} ${vehicle['model']}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: dashboardNavy,
-                      ),
-                    ),
-                    subtitle: Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        '${vehicle['registrationNumber']}\n'
-                        '$year • $color\n'
-                        '$fuel • $transmission',
-                      ),
-                    ),
-                    isThreeLine: true,
-                    trailing: isDeleting
-                        ? const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : IconButton(
-                            tooltip: 'Delete vehicle',
-                            icon: const Icon(
-                              Icons.delete_outline_rounded,
-                              color: Colors.redAccent,
-                            ),
-                            onPressed: id == null
-                                ? null
-                                : () => _confirmDeleteVehicle(vehicle),
-                          ),
-                  ),
-                );
-              }).toList(),
+          return Card(
+            color: Colors.white,
+            elevation: 0,
+            margin: const EdgeInsets.only(bottom: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: const BorderSide(color: Color(0xFFE5EAF0)),
             ),
+            child: ListTile(
+              contentPadding: const EdgeInsets.all(18),
+              leading: Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF3FF),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(
+                  Icons.directions_car_filled_rounded,
+                  color: dashboardBlue,
+                  size: 29,
+                ),
+              ),
+              title: Text(
+                '${vehicle['make']} ${vehicle['model']}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: dashboardNavy,
+                ),
+              ),
+              subtitle: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '${vehicle['registrationNumber']}\n'
+                      '$year • $color\n'
+                      '$fuel • $transmission',
+                ),
+              ),
+              isThreeLine: true,
+              trailing: isDeleting
+                  ? const SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+                  : IconButton(
+                tooltip: 'Delete vehicle',
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: Colors.redAccent,
+                ),
+                onPressed: id == null
+                    ? null
+                    : () => _confirmDeleteVehicle(vehicle),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 
@@ -674,7 +679,7 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
           title: const Text('Remove Vehicle?'),
           content: Text(
             'Do you want to remove '
-            '${vehicle['make']} ${vehicle['model']}?',
+                '${vehicle['make']} ${vehicle['model']}?',
           ),
           actions: [
             TextButton(
@@ -706,7 +711,7 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
 
       setState(() {
         _vehicles.removeWhere(
-          (vehicle) => vehicle['id'].toString() == vehicleId.toString(),
+              (vehicle) => vehicle['id'].toString() == vehicleId.toString(),
         );
         _deletingVehicleIds.remove(vehicleId);
       });
@@ -757,7 +762,7 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
             )
           else
             ...activeBookings.map(
-              (booking) => _BookingTile(
+                  (booking) => _BookingTile(
                 booking: booking,
                 onTap: () => _showBookingDetails(booking),
               ),
@@ -780,7 +785,7 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
             )
           else
             ...pastBookings.map(
-              (booking) => _BookingTile(
+                  (booking) => _BookingTile(
                 booking: booking,
                 onTap: () => _showBookingDetails(booking),
               ),
@@ -788,10 +793,26 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
           const SizedBox(height: 12),
           const Text(
             'Note: Booking records are currently held only in this app session. '
-            'Permanent booking storage will be connected when the booking API is ready.',
+                'Permanent booking storage will be connected when the booking API is ready.',
             style: TextStyle(color: Colors.blueGrey, fontSize: 12),
           ),
         ],
+      ),
+    );
+  }
+
+  // CHAT PAGE
+
+  Widget _buildChatPage() {
+    return _pageContainer(
+      title: 'My Chats',
+      subtitle: 'Communicate with your selected workshops.',
+      child: _emptyCard(
+        icon: Icons.chat_bubble_outline_rounded,
+        title: 'No conversations yet',
+        subtitle:
+        'Your workshop conversations will appear here. '
+            'Chat messaging will be available once the chat service is connected.',
       ),
     );
   }
@@ -1312,7 +1333,7 @@ class _BookingTile extends StatelessWidget {
           padding: const EdgeInsets.only(top: 7),
           child: Text(
             '${booking['workshop'] ?? ''}\n'
-            '${booking['date'] ?? ''} • ${booking['time'] ?? ''}',
+                '${booking['date'] ?? ''} • ${booking['time'] ?? ''}',
           ),
         ),
         isThreeLine: true,
@@ -1493,12 +1514,12 @@ class _PersonalInformationPageState extends State<_PersonalInformationPage> {
   }
 
   Widget _buildField(
-    String label,
-    TextEditingController controller,
-    IconData icon, {
-    TextInputType keyboardType = TextInputType.text,
-    int maxLines = 1,
-  }) {
+      String label,
+      TextEditingController controller,
+      IconData icon, {
+        TextInputType keyboardType = TextInputType.text,
+        int maxLines = 1,
+      }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: TextField(
@@ -1596,21 +1617,21 @@ class _NotificationSettingsPageState extends State<_NotificationSettingsPage> {
             'Confirmation, changes and cancellation updates.',
             Icons.calendar_month_outlined,
             _bookingNotifications,
-            (value) => setState(() => _bookingNotifications = value),
+                (value) => setState(() => _bookingNotifications = value),
           ),
           _switchTile(
             'Service Reminders',
             'Reminders for upcoming vehicle maintenance.',
             Icons.build_circle_outlined,
             _serviceReminders,
-            (value) => setState(() => _serviceReminders = value),
+                (value) => setState(() => _serviceReminders = value),
           ),
           _switchTile(
             'Promotions and Offers',
             'Special offers and promotional announcements.',
             Icons.local_offer_outlined,
             _promotionalNotifications,
-            (value) => setState(() => _promotionalNotifications = value),
+                (value) => setState(() => _promotionalNotifications = value),
           ),
           const SizedBox(height: 16),
           SizedBox(
@@ -1635,12 +1656,12 @@ class _NotificationSettingsPageState extends State<_NotificationSettingsPage> {
   }
 
   Widget _switchTile(
-    String title,
-    String subtitle,
-    IconData icon,
-    bool value,
-    ValueChanged<bool> onChanged,
-  ) {
+      String title,
+      String subtitle,
+      IconData icon,
+      bool value,
+      ValueChanged<bool> onChanged,
+      ) {
     return Card(
       color: Colors.white,
       elevation: 0,
@@ -1746,7 +1767,7 @@ class _HelpSupportPage extends StatelessWidget {
                         SizedBox(height: 4),
                         Text(
                           'Support contact details can be added when '
-                          'the official support channel is configured.',
+                              'the official support channel is configured.',
                           style: TextStyle(color: Colors.blueGrey),
                         ),
                       ],

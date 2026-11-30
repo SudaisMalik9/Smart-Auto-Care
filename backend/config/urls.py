@@ -4,7 +4,11 @@ from django.urls import path, include
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+
     path("api/auth/", include("accounts.urls")),
     path("api/customers/", include("customers.urls")),
     path("api/workshops/", include("workshops.urls")),
+
+    # Chat API
+    path("api/chat/", include("chat.urls")),
 ]
