@@ -1,9 +1,8 @@
 
 import base64
-
 from unittest.mock import patch
 
-from django.test import TestCase, override_settings
+from django.test import TestCase
 from django.urls import reverse
 
 
@@ -18,12 +17,10 @@ class WebsitePageTests(TestCase):
         self.assertContains(response, "Password")
         self.assertContains(response, "Login")
 
-    def test_admin_dashboard_loads(self):
+    def test_admin_dashboard_redirects_without_login(self):
         response = self.client.get(reverse("admin_dashboard"))
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Admin Dashboard")
-        self.assertContains(response, "Development Preview")
+        self.assertRedirects(response, reverse("admin_login"))
 
     def test_workshop_dashboard_redirects_without_login(self):
         response = self.client.get(reverse("workshop_dashboard"))
@@ -38,6 +35,215 @@ class WebsitePageTests(TestCase):
         self.assertContains(response, "Scan to Login")
         self.assertContains(response, "retry-button")
         self.assertContains(response, "qr-pairing.js")
+
+
+class AdminAuthenticationTests(TestCase):
+
+    @patch("website.views.backend_post")
+    def test_admin_can_login_with_username(self, mock_backend):
+        mock_backend.return_value = (
+            200,
+            {
+                "token": "admin-test-token",
+                "user": {
+                    "id": 1,
+                    "username": "admin",
+                    "email": "admin@example.com",
+                    "role": "ADMIN",
+                },
+            },
+        )
+
+        response = self.client.post(
+            reverse("admin_login"),
+            {
+                "username": "admin",
+                "password": "test-password",
+            },
+        )
+
+        self.assertRedirects(
+    response,
+    reverse("admin_dashboard"),
+    fetch_redirect_response=False,
+)
+
+        session = self.client.session
+
+        self.assertTrue(session["admin_authenticated"])
+        self.assertEqual(
+            session["admin_access_token"],
+            "admin-test-token",
+        )
+        self.assertEqual(
+            session["admin_user"]["role"],
+            "ADMIN",
+        )
+
+        mock_backend.assert_called_once_with(
+            "auth/login/",
+            {
+                "username": "admin",
+                "password": "test-password",
+            },
+        )
+
+    @patch("website.views.backend_post")
+    def test_admin_can_login_with_email(self, mock_backend):
+        mock_backend.return_value = (
+            200,
+            {
+                "token": "admin-email-token",
+                "user": {
+                    "id": 1,
+                    "username": "admin",
+                    "email": "admin@example.com",
+                    "role": "ADMIN",
+                },
+            },
+        )
+
+        response = self.client.post(
+            reverse("admin_login"),
+            {
+                "username": "admin@example.com",
+                "password": "test-password",
+            },
+        )
+
+        self.assertRedirects(
+    response,
+    reverse("admin_dashboard"),
+    fetch_redirect_response=False,
+)
+
+        mock_backend.assert_called_once_with(
+            "auth/login/",
+            {
+                "email": "admin@example.com",
+                "password": "test-password",
+            },
+        )
+
+    @patch("website.views.backend_post")
+    def test_non_admin_account_cannot_access_admin_dashboard(
+        self,
+        mock_backend,
+    ):
+        mock_backend.return_value = (
+            200,
+            {
+                "token": "customer-test-token",
+                "user": {
+                    "id": 2,
+                    "username": "customer",
+                    "email": "customer@example.com",
+                    "role": "CUSTOMER",
+                },
+            },
+        )
+
+        response = self.client.post(
+            reverse("admin_login"),
+            {
+                "username": "customer",
+                "password": "test-password",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "This account does not have Admin access.",
+        )
+
+        session = self.client.session
+
+        self.assertNotIn("admin_authenticated", session)
+        self.assertNotIn("admin_access_token", session)
+
+    @patch("website.views.backend_get")
+    def test_authenticated_admin_can_open_dashboard(self, mock_backend):
+        session = self.client.session
+        session["admin_authenticated"] = True
+        session["admin_access_token"] = "admin-test-token"
+        session["admin_user"] = {
+            "id": 1,
+            "username": "admin",
+            "role": "ADMIN",
+        }
+        session.save()
+
+        mock_backend.return_value = (
+            200,
+            {
+                "id": 1,
+                "username": "admin",
+                "email": "admin@example.com",
+                "role": "ADMIN",
+            },
+        )
+
+        response = self.client.get(reverse("admin_dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Admin Dashboard")
+        self.assertContains(response, "Development Preview")
+
+        mock_backend.assert_called_once_with(
+            "auth/profile/",
+            "admin-test-token",
+        )
+
+    @patch("website.views.backend_get")
+    def test_dashboard_rejects_non_admin_profile(self, mock_backend):
+        session = self.client.session
+        session["admin_authenticated"] = True
+        session["admin_access_token"] = "customer-test-token"
+        session["admin_user"] = {
+            "id": 2,
+            "username": "customer",
+            "role": "ADMIN",
+        }
+        session.save()
+
+        mock_backend.return_value = (
+            200,
+            {
+                "id": 2,
+                "username": "customer",
+                "role": "CUSTOMER",
+            },
+        )
+
+        response = self.client.get(reverse("admin_dashboard"))
+
+        self.assertRedirects(response, reverse("admin_login"))
+        self.assertNotIn(
+            "admin_authenticated",
+            self.client.session,
+        )
+
+    def test_admin_logout_clears_website_session(self):
+        session = self.client.session
+        session["admin_authenticated"] = True
+        session["admin_access_token"] = "admin-test-token"
+        session["admin_user"] = {
+            "id": 1,
+            "username": "admin",
+            "role": "ADMIN",
+        }
+        session.save()
+
+        response = self.client.post(reverse("admin_logout"))
+
+        self.assertRedirects(response, reverse("admin_login"))
+        self.assertEqual(dict(self.client.session), {})
+
+    def test_admin_logout_rejects_get_request(self):
+        response = self.client.get(reverse("admin_logout"))
+
+        self.assertEqual(response.status_code, 405)
 
 
 class PairingEndpointTests(TestCase):
@@ -176,6 +382,8 @@ class PairingEndpointTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 400)
+
+
 class WorkshopLogoutTests(TestCase):
 
     @patch("website.views.backend_post")
