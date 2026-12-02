@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'customer_chat_screen.dart';
 import 'add_vehicle_screen.dart';
 import 'find_workshop_screen.dart';
 import 'book_service_screen.dart';
@@ -268,6 +269,7 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
       _buildHome(),
       _buildVehiclesPage(),
       _buildBookingsPage(),
+      const CustomerChatScreen(),
       _buildProfilePage(),
     ];
 
@@ -333,6 +335,10 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
           NavigationDestination(
             icon: Icon(Icons.calendar_month_outlined),
             label: 'Bookings',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.chat_bubble_outline_rounded),
+            label: 'Chat',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline_rounded),
