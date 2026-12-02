@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 
 import '../services/chat_service.dart';
@@ -15,17 +14,13 @@ class ChatConversationScreen extends StatefulWidget {
   });
 
   @override
-  State<ChatConversationScreen> createState() =>
-      _ChatConversationScreenState();
+  State<ChatConversationScreen> createState() => _ChatConversationScreenState();
 }
 
-class _ChatConversationScreenState
-    extends State<ChatConversationScreen> {
-  final TextEditingController _messageController =
-  TextEditingController();
+class _ChatConversationScreenState extends State<ChatConversationScreen> {
+  final TextEditingController _messageController = TextEditingController();
 
-  final ScrollController _scrollController =
-  ScrollController();
+  final ScrollController _scrollController = ScrollController();
 
   List<Map<String, dynamic>> _messages = [];
 
@@ -63,9 +58,7 @@ class _ChatConversationScreenState
     });
 
     try {
-      final messages = await ChatService.getMessages(
-        widget.conversationId,
-      );
+      final messages = await ChatService.getMessages(widget.conversationId);
 
       if (!mounted) return;
 
@@ -116,11 +109,9 @@ class _ChatConversationScreenState
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Message could not be sent: $e'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Message could not be sent: $e')));
     } finally {
       if (mounted) {
         setState(() => _isSending = false);
@@ -145,35 +136,22 @@ class _ChatConversationScreenState
 
   Widget _buildMessage(Map<String, dynamic> message) {
     final senderId = message['sender']?.toString() ?? '';
-    final senderName =
-        message['sender_name']?.toString() ?? 'User';
+    final senderName = message['sender_name']?.toString() ?? 'User';
 
-    final isMine =
-        _currentUserId.isNotEmpty &&
-            senderId == _currentUserId;
+    final isMine = _currentUserId.isNotEmpty && senderId == _currentUserId;
 
     return Align(
-      alignment:
-      isMine ? Alignment.centerRight : Alignment.centerLeft,
+      alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         constraints: BoxConstraints(
           maxWidth: MediaQuery.of(context).size.width * 0.72,
         ),
-        margin: const EdgeInsets.symmetric(
-          vertical: 6,
-          horizontal: 12,
-        ),
+        margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: isMine
-              ? const Color(0xFF1565C0)
-              : Colors.white,
+          color: isMine ? const Color(0xFF1565C0) : Colors.white,
           borderRadius: BorderRadius.circular(16),
-          border: isMine
-              ? null
-              : Border.all(
-            color: const Color(0xFFE5EAF0),
-          ),
+          border: isMine ? null : Border.all(color: const Color(0xFFE5EAF0)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -199,14 +177,10 @@ class _ChatConversationScreenState
             ),
             const SizedBox(height: 5),
             Text(
-              _formatTime(
-                message['created_at']?.toString(),
-              ),
+              _formatTime(message['created_at']?.toString()),
               style: TextStyle(
                 fontSize: 10,
-                color: isMine
-                    ? Colors.white70
-                    : Colors.blueGrey,
+                color: isMine ? Colors.white70 : Colors.blueGrey,
               ),
             ),
           ],
@@ -244,58 +218,45 @@ class _ChatConversationScreenState
           children: [
             Expanded(
               child: _isLoading
-                  ? const Center(
-                child: CircularProgressIndicator(),
-              )
+                  ? const Center(child: CircularProgressIndicator())
                   : _error != null
                   ? Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Unable to load messages.',
-                    ),
-                    const SizedBox(height: 12),
-                    ElevatedButton(
-                      onPressed: _loadMessages,
-                      child: const Text('Try Again'),
-                    ),
-                  ],
-                ),
-              )
-                  : RefreshIndicator(
-                onRefresh: _loadMessages,
-                child: ListView.builder(
-                  controller: _scrollController,
-                  physics:
-                  const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 16,
-                  ),
-                  itemCount: _messages.isEmpty
-                      ? 1
-                      : _messages.length,
-                  itemBuilder: (context, index) {
-                    if (_messages.isEmpty) {
-                      return const Padding(
-                        padding: EdgeInsets.only(top: 160),
-                        child: Center(
-                          child: Text(
-                            'Start your conversation!',
-                            style: TextStyle(
-                              color: Colors.blueGrey,
-                            ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('Unable to load messages.'),
+                          const SizedBox(height: 12),
+                          ElevatedButton(
+                            onPressed: _loadMessages,
+                            child: const Text('Try Again'),
                           ),
-                        ),
-                      );
-                    }
+                        ],
+                      ),
+                    )
+                  : RefreshIndicator(
+                      onRefresh: _loadMessages,
+                      child: ListView.builder(
+                        controller: _scrollController,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        itemCount: _messages.isEmpty ? 1 : _messages.length,
+                        itemBuilder: (context, index) {
+                          if (_messages.isEmpty) {
+                            return const Padding(
+                              padding: EdgeInsets.only(top: 160),
+                              child: Center(
+                                child: Text(
+                                  'Start your conversation!',
+                                  style: TextStyle(color: Colors.blueGrey),
+                                ),
+                              ),
+                            );
+                          }
 
-                    return _buildMessage(
-                      _messages[index],
-                    );
-                  },
-                ),
-              ),
+                          return _buildMessage(_messages[index]);
+                        },
+                      ),
+                    ),
             ),
 
             Container(
@@ -316,8 +277,7 @@ class _ChatConversationScreenState
                           borderRadius: BorderRadius.circular(25),
                           borderSide: BorderSide.none,
                         ),
-                        contentPadding:
-                        const EdgeInsets.symmetric(
+                        contentPadding: const EdgeInsets.symmetric(
                           horizontal: 18,
                           vertical: 12,
                         ),
@@ -326,20 +286,17 @@ class _ChatConversationScreenState
                   ),
                   const SizedBox(width: 8),
                   IconButton(
-                    onPressed:
-                    _isSending ? null : _sendMessage,
+                    onPressed: _isSending ? null : _sendMessage,
                     icon: _isSending
                         ? const SizedBox(
-                      height: 22,
-                      width: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                      ),
-                    )
+                            height: 22,
+                            width: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
                         : const Icon(
-                      Icons.send_rounded,
-                      color: Color(0xFF1565C0),
-                    ),
+                            Icons.send_rounded,
+                            color: Color(0xFF1565C0),
+                          ),
                   ),
                 ],
               ),

@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 
 import '../services/chat_service.dart';
@@ -8,8 +7,7 @@ class CustomerChatScreen extends StatefulWidget {
   const CustomerChatScreen({super.key});
 
   @override
-  State<CustomerChatScreen> createState() =>
-      _CustomerChatScreenState();
+  State<CustomerChatScreen> createState() => _CustomerChatScreenState();
 }
 
 class _CustomerChatScreenState extends State<CustomerChatScreen> {
@@ -31,8 +29,7 @@ class _CustomerChatScreenState extends State<CustomerChatScreen> {
     });
 
     try {
-      final conversations =
-      await ChatService.getConversations();
+      final conversations = await ChatService.getConversations();
 
       if (!mounted) return;
 
@@ -61,11 +58,8 @@ class _CustomerChatScreenState extends State<CustomerChatScreen> {
     return '${localDate.day}/${localDate.month}/${localDate.year}';
   }
 
-  Future<void> _openConversation(
-      Map<String, dynamic> conversation,
-      ) async {
-    final conversationId =
-    int.tryParse(conversation['id'].toString());
+  Future<void> _openConversation(Map<String, dynamic> conversation) async {
+    final conversationId = int.tryParse(conversation['id'].toString());
 
     if (conversationId == null) return;
 
@@ -74,8 +68,7 @@ class _CustomerChatScreenState extends State<CustomerChatScreen> {
       MaterialPageRoute(
         builder: (_) => ChatConversationScreen(
           conversationId: conversationId,
-          title: conversation['workshop_name']?.toString() ??
-              'Workshop Chat',
+          title: conversation['workshop_name']?.toString() ?? 'Workshop Chat',
         ),
       ),
     );
@@ -85,20 +78,15 @@ class _CustomerChatScreenState extends State<CustomerChatScreen> {
     }
   }
 
-  Widget _buildConversationCard(
-      Map<String, dynamic> conversation,
-      ) {
+  Widget _buildConversationCard(Map<String, dynamic> conversation) {
     final workshopName =
         conversation['workshop_name']?.toString() ?? 'Workshop';
 
-    final branchName =
-        conversation['branch_name']?.toString() ?? '';
+    final branchName = conversation['branch_name']?.toString() ?? '';
 
-    final subject =
-        conversation['subject']?.toString() ?? '';
+    final subject = conversation['subject']?.toString() ?? '';
 
-    final status =
-        conversation['status']?.toString() ?? 'OPEN';
+    final status = conversation['status']?.toString() ?? 'OPEN';
 
     final isOpen = status == 'OPEN';
 
@@ -108,9 +96,7 @@ class _CustomerChatScreenState extends State<CustomerChatScreen> {
       margin: const EdgeInsets.only(bottom: 13),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(
-          color: Color(0xFFE5EAF0),
-        ),
+        side: const BorderSide(color: Color(0xFFE5EAF0)),
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(
@@ -146,16 +132,11 @@ class _CustomerChatScreenState extends State<CustomerChatScreen> {
               if (branchName.isNotEmpty)
                 Text(
                   branchName,
-                  style: const TextStyle(
-                    color: Colors.blueGrey,
-                    fontSize: 12,
-                  ),
+                  style: const TextStyle(color: Colors.blueGrey, fontSize: 12),
                 ),
               const SizedBox(height: 5),
               Text(
-                subject.isNotEmpty
-                    ? subject
-                    : 'Workshop conversation',
+                subject.isNotEmpty ? subject : 'Workshop conversation',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 13),
@@ -179,9 +160,7 @@ class _CustomerChatScreenState extends State<CustomerChatScreen> {
                   ),
                   const Spacer(),
                   Text(
-                    _formatDate(
-                      conversation['updated_at']?.toString(),
-                    ),
+                    _formatDate(conversation['updated_at']?.toString()),
                     style: const TextStyle(
                       color: Colors.blueGrey,
                       fontSize: 11,
@@ -237,94 +216,82 @@ class _CustomerChatScreenState extends State<CustomerChatScreen> {
 
           const Text(
             'Communicate with your selected workshops.',
-            style: TextStyle(
-              color: Colors.blueGrey,
-              fontSize: 13,
-            ),
+            style: TextStyle(color: Colors.blueGrey, fontSize: 13),
           ),
 
           const SizedBox(height: 22),
 
           Expanded(
             child: _isLoading
-                ? const Center(
-              child: CircularProgressIndicator(),
-            )
+                ? const Center(child: CircularProgressIndicator())
                 : _error != null
                 ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.error_outline,
-                    color: Colors.redAccent,
-                    size: 45,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Unable to load conversations.',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.error_outline,
+                          color: Colors.redAccent,
+                          size: 45,
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Unable to load conversations.',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _error!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        const SizedBox(height: 15),
+                        ElevatedButton(
+                          onPressed: _loadConversations,
+                          child: const Text('Try Again'),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _error!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  const SizedBox(height: 15),
-                  ElevatedButton(
-                    onPressed: _loadConversations,
-                    child: const Text('Try Again'),
-                  ),
-                ],
-              ),
-            )
+                  )
                 : _conversations.isEmpty
                 ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.chat_bubble_outline_rounded,
-                    size: 65,
-                    color: Colors.blueGrey,
-                  ),
-                  const SizedBox(height: 15),
-                  const Text(
-                    'No conversations yet',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF102A43),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.chat_bubble_outline_rounded,
+                          size: 65,
+                          color: Colors.blueGrey,
+                        ),
+                        const SizedBox(height: 15),
+                        const Text(
+                          'No conversations yet',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF102A43),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Your workshop conversations will '
+                          'appear here.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.blueGrey),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Your workshop conversations will '
-                        'appear here.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.blueGrey,
-                    ),
-                  ),
-                ],
-              ),
-            )
+                  )
                 : RefreshIndicator(
-              onRefresh: _loadConversations,
-              child: ListView.builder(
-                physics:
-                const AlwaysScrollableScrollPhysics(),
-                itemCount: _conversations.length,
-                itemBuilder: (context, index) {
-                  return _buildConversationCard(
-                    _conversations[index],
-                  );
-                },
-              ),
-            ),
+                    onRefresh: _loadConversations,
+                    child: ListView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      itemCount: _conversations.length,
+                      itemBuilder: (context, index) {
+                        return _buildConversationCard(_conversations[index]);
+                      },
+                    ),
+                  ),
           ),
         ],
       ),

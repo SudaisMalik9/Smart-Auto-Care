@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 
 import '../services/chat_service.dart';
@@ -8,8 +7,7 @@ class WorkshopChatScreen extends StatefulWidget {
   const WorkshopChatScreen({super.key});
 
   @override
-  State<WorkshopChatScreen> createState() =>
-      _WorkshopChatScreenState();
+  State<WorkshopChatScreen> createState() => _WorkshopChatScreenState();
 }
 
 class _WorkshopChatScreenState extends State<WorkshopChatScreen> {
@@ -31,8 +29,7 @@ class _WorkshopChatScreenState extends State<WorkshopChatScreen> {
     });
 
     try {
-      final conversations =
-      await ChatService.getConversations();
+      final conversations = await ChatService.getConversations();
 
       if (!mounted) return;
 
@@ -50,11 +47,8 @@ class _WorkshopChatScreenState extends State<WorkshopChatScreen> {
     }
   }
 
-  Future<void> _openConversation(
-      Map<String, dynamic> conversation,
-      ) async {
-    final conversationId =
-    int.tryParse(conversation['id'].toString());
+  Future<void> _openConversation(Map<String, dynamic> conversation) async {
+    final conversationId = int.tryParse(conversation['id'].toString());
 
     if (conversationId == null) return;
 
@@ -63,8 +57,7 @@ class _WorkshopChatScreenState extends State<WorkshopChatScreen> {
       MaterialPageRoute(
         builder: (_) => ChatConversationScreen(
           conversationId: conversationId,
-          title: conversation['customer_name']?.toString() ??
-              'Customer Chat',
+          title: conversation['customer_name']?.toString() ?? 'Customer Chat',
         ),
       ),
     );
@@ -74,24 +67,17 @@ class _WorkshopChatScreenState extends State<WorkshopChatScreen> {
     }
   }
 
-  Widget _buildConversationCard(
-      Map<String, dynamic> conversation,
-      ) {
+  Widget _buildConversationCard(Map<String, dynamic> conversation) {
     final customerName =
-        conversation['customer_name']?.toString() ??
-            'Customer';
+        conversation['customer_name']?.toString() ?? 'Customer';
 
-    final branchName =
-        conversation['branch_name']?.toString() ?? '';
+    final branchName = conversation['branch_name']?.toString() ?? '';
 
-    final workshopName =
-        conversation['workshop_name']?.toString() ?? '';
+    final workshopName = conversation['workshop_name']?.toString() ?? '';
 
-    final subject =
-        conversation['subject']?.toString() ?? '';
+    final subject = conversation['subject']?.toString() ?? '';
 
-    final status =
-        conversation['status']?.toString() ?? 'OPEN';
+    final status = conversation['status']?.toString() ?? 'OPEN';
 
     final isOpen = status == 'OPEN';
 
@@ -101,9 +87,7 @@ class _WorkshopChatScreenState extends State<WorkshopChatScreen> {
       margin: const EdgeInsets.only(bottom: 13),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(
-          color: Color(0xFFE5EAF0),
-        ),
+        side: const BorderSide(color: Color(0xFFE5EAF0)),
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(
@@ -139,24 +123,16 @@ class _WorkshopChatScreenState extends State<WorkshopChatScreen> {
               if (workshopName.isNotEmpty)
                 Text(
                   workshopName,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Colors.blueGrey,
-                  ),
+                  style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
                 ),
               if (branchName.isNotEmpty)
                 Text(
                   branchName,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Colors.blueGrey,
-                  ),
+                  style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
                 ),
               const SizedBox(height: 6),
               Text(
-                subject.isNotEmpty
-                    ? subject
-                    : 'Customer conversation',
+                subject.isNotEmpty ? subject : 'Customer conversation',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 13),
@@ -228,85 +204,73 @@ class _WorkshopChatScreenState extends State<WorkshopChatScreen> {
 
           const Text(
             'View customer conversations and respond to enquiries.',
-            style: TextStyle(
-              color: Colors.blueGrey,
-              fontSize: 13,
-            ),
+            style: TextStyle(color: Colors.blueGrey, fontSize: 13),
           ),
 
           const SizedBox(height: 22),
 
           Expanded(
             child: _isLoading
-                ? const Center(
-              child: CircularProgressIndicator(),
-            )
+                ? const Center(child: CircularProgressIndicator())
                 : _error != null
                 ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.error_outline,
-                    size: 45,
-                    color: Colors.redAccent,
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Unable to load customer chats.',
-                  ),
-                  const SizedBox(height: 12),
-                  ElevatedButton(
-                    onPressed: _loadConversations,
-                    child: const Text('Try Again'),
-                  ),
-                ],
-              ),
-            )
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.error_outline,
+                          size: 45,
+                          color: Colors.redAccent,
+                        ),
+                        const SizedBox(height: 12),
+                        const Text('Unable to load customer chats.'),
+                        const SizedBox(height: 12),
+                        ElevatedButton(
+                          onPressed: _loadConversations,
+                          child: const Text('Try Again'),
+                        ),
+                      ],
+                    ),
+                  )
                 : _conversations.isEmpty
                 ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.chat_bubble_outline_rounded,
-                    size: 65,
-                    color: Colors.blueGrey,
-                  ),
-                  const SizedBox(height: 15),
-                  const Text(
-                    'No customer conversations yet',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF102A43),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.chat_bubble_outline_rounded,
+                          size: 65,
+                          color: Colors.blueGrey,
+                        ),
+                        const SizedBox(height: 15),
+                        const Text(
+                          'No customer conversations yet',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF102A43),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'New customer messages will appear here.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: Colors.blueGrey),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'New customer messages will appear here.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.blueGrey,
-                    ),
-                  ),
-                ],
-              ),
-            )
+                  )
                 : RefreshIndicator(
-              onRefresh: _loadConversations,
-              child: ListView.builder(
-                physics:
-                const AlwaysScrollableScrollPhysics(),
-                itemCount: _conversations.length,
-                itemBuilder: (context, index) {
-                  return _buildConversationCard(
-                    _conversations[index],
-                  );
-                },
-              ),
-            ),
+                    onRefresh: _loadConversations,
+                    child: ListView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      itemCount: _conversations.length,
+                      itemBuilder: (context, index) {
+                        return _buildConversationCard(_conversations[index]);
+                      },
+                    ),
+                  ),
           ),
         ],
       ),

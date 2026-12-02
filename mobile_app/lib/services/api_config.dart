@@ -10,6 +10,5 @@ class ApiConfig {
   static const String customerProfile = '${baseUrl}customers/profile/';
   static const String customerVehicles = '${baseUrl}customers/vehicles/';
   // Chat
-  static const String chatConversations =
-      '${baseUrl}chat/conversations/';
+  static const String chatConversations = '${baseUrl}chat/conversations/';
 }
