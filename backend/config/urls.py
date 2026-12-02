@@ -1,10 +1,11 @@
-
 from django.contrib import admin
-from django.urls import path, include
+from django.urls import include, path
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/auth/", include("accounts.urls")),
     path("api/customers/", include("customers.urls")),
     path("api/workshops/", include("workshops.urls")),
+    path("api/chat/", include("chat.urls")),
+    path("api/assistance/", include("assistance.urls")),
 ]

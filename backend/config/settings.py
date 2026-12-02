@@ -58,6 +58,8 @@ INSTALLED_APPS = [
 'repairs.apps.RepairsConfig',
 'billing.apps.BillingConfig',
 'notifications.apps.NotificationsConfig',
+'chat.apps.ChatConfig',
+'assistance.apps.AssistanceConfig',
 ]
 
 
