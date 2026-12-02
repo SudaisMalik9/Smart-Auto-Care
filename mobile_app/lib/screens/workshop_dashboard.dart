@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'workshop_chat_screen.dart';
 import '../services/auth_service.dart';
 import '../services/workshop_service.dart';
 import 'website_qr_scanner_screen.dart';
@@ -787,6 +788,7 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
       _buildBookingsPage(),
       _buildJobsPage(),
       _buildServicesPage(),
+      const WorkshopChatScreen(),
       _buildProfilePage(),
     ];
 
@@ -857,6 +859,10 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
           NavigationDestination(
             icon: Icon(Icons.build_outlined),
             label: 'Services',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.chat_bubble_outline_rounded),
+            label: 'Chat',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),
