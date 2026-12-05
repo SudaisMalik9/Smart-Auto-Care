@@ -2,7 +2,7 @@
 import base64
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 
@@ -63,10 +63,10 @@ class AdminAuthenticationTests(TestCase):
         )
 
         self.assertRedirects(
-    response,
-    reverse("admin_dashboard"),
-    fetch_redirect_response=False,
-)
+            response,
+            reverse("admin_dashboard"),
+            fetch_redirect_response=False,
+        )
 
         session = self.client.session
 
@@ -112,10 +112,10 @@ class AdminAuthenticationTests(TestCase):
         )
 
         self.assertRedirects(
-    response,
-    reverse("admin_dashboard"),
-    fetch_redirect_response=False,
-)
+            response,
+            reverse("admin_dashboard"),
+            fetch_redirect_response=False,
+        )
 
         mock_backend.assert_called_once_with(
             "auth/login/",
@@ -268,7 +268,9 @@ class PairingEndpointTests(TestCase):
 
         data = response.json()
 
-        self.assertTrue(data["qr_image"].startswith("data:image/png;base64,"))
+        self.assertTrue(
+            data["qr_image"].startswith("data:image/png;base64,")
+        )
         self.assertEqual(data["expires_in_seconds"], 300)
         self.assertEqual(
             self.client.session["website_pairing_code"],
@@ -372,7 +374,10 @@ class PairingEndpointTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 403)
-        self.assertNotIn("website_authenticated", self.client.session)
+        self.assertNotIn(
+            "website_authenticated",
+            self.client.session,
+        )
 
     def test_pairing_exchange_requires_existing_pairing_session(self):
         response = self.client.post(
@@ -411,3 +416,106 @@ class WorkshopLogoutTests(TestCase):
         response = self.client.get(reverse("website_logout"))
 
         self.assertEqual(response.status_code, 405)
+
+
+@override_settings(DEBUG=True)
+class WorkshopDevelopmentLoginTests(TestCase):
+
+    def test_development_login_page_loads(self):
+        response = self.client.get(
+            reverse("workshop_dev_login")
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_valid_development_credentials_create_session(self):
+        response = self.client.post(
+            reverse("workshop_dev_login"),
+            {
+                "username": "workshop_demo",
+                "password": "Demo@12345",
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("workshop_dashboard"),
+            fetch_redirect_response=False,
+        )
+
+        session = self.client.session
+
+        self.assertTrue(session["website_authenticated"])
+        self.assertTrue(session["website_dev_mode"])
+        self.assertEqual(
+            session["website_user"]["role"],
+            "WORKSHOP_OWNER",
+        )
+        self.assertNotIn("website_access_token", session)
+
+    def test_invalid_development_credentials_are_rejected(self):
+        response = self.client.post(
+            reverse("workshop_dev_login"),
+            {
+                "username": "wrong_user",
+                "password": "wrong_password",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(
+            "website_authenticated",
+            self.client.session,
+        )
+
+    @patch("website.views.backend_get")
+    def test_development_dashboard_does_not_call_backend(
+        self,
+        mock_backend,
+    ):
+        session = self.client.session
+        session["website_authenticated"] = True
+        session["website_dev_mode"] = True
+        session["website_user"] = {
+            "username": "workshop_demo",
+            "role": "WORKSHOP_OWNER",
+        }
+        session.save()
+
+        response = self.client.get(
+            reverse("workshop_dashboard")
+        )
+
+        self.assertEqual(response.status_code, 200)
+        mock_backend.assert_not_called()
+
+    @override_settings(DEBUG=False)
+    def test_development_login_is_blocked_when_debug_is_false(self):
+        response = self.client.get(
+            reverse("workshop_dev_login")
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("qr_pairing"),
+        )
+
+    def test_development_logout_clears_session(self):
+        session = self.client.session
+        session["website_authenticated"] = True
+        session["website_dev_mode"] = True
+        session["website_user"] = {
+            "username": "workshop_demo",
+            "role": "WORKSHOP_OWNER",
+        }
+        session.save()
+
+        response = self.client.post(
+            reverse("website_logout")
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("workshop_dev_login"),
+        )
+        self.assertEqual(dict(self.client.session), {})
