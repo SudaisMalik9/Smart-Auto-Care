@@ -2,6 +2,7 @@
 import base64
 import hmac
 import json
+from decimal import Decimal, InvalidOperation
 from io import BytesIO
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -9,6 +10,7 @@ from urllib.request import Request, urlopen
 import qrcode
 
 from django.conf import settings
+from django.contrib import messages
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -33,7 +35,16 @@ def backend_post(endpoint, payload):
 
     try:
         with urlopen(request, timeout=10) as response:
-            data = json.loads(response.read().decode("utf-8"))
+            raw_data = response.read()
+
+            if not raw_data:
+                data = {}
+            else:
+                try:
+                    data = json.loads(raw_data.decode("utf-8"))
+                except (ValueError, UnicodeDecodeError):
+                    data = {}
+
             return response.status, data
 
     except HTTPError as error:
@@ -45,7 +56,9 @@ def backend_post(endpoint, payload):
         return error.code, data
 
     except (URLError, TimeoutError, OSError):
-        return 503, {"detail": "Cannot connect to the backend server."}
+        return 503, {
+            "detail": "Cannot connect to the backend server."
+        }
 
 
 def backend_get(endpoint, token):
@@ -68,7 +81,16 @@ def backend_get(endpoint, token):
 
     try:
         with urlopen(request, timeout=10) as response:
-            data = json.loads(response.read().decode("utf-8"))
+            raw_data = response.read()
+
+            if not raw_data:
+                data = {}
+            else:
+                try:
+                    data = json.loads(raw_data.decode("utf-8"))
+                except (ValueError, UnicodeDecodeError):
+                    data = {}
+
             return response.status, data
 
     except HTTPError as error:
@@ -80,7 +102,70 @@ def backend_get(endpoint, token):
         return error.code, data
 
     except (URLError, TimeoutError, OSError):
-        return 503, {"detail": "Cannot connect to the backend server."}
+        return 503, {
+            "detail": "Cannot connect to the backend server."
+        }
+
+
+def backend_authenticated_request(
+    endpoint,
+    token,
+    method,
+    payload=None,
+):
+    base_url = getattr(
+        settings,
+        "BACKEND_API_URL",
+        "http://127.0.0.1:8000/api/",
+    )
+
+    url = base_url.rstrip("/") + "/" + endpoint.lstrip("/")
+
+    headers = {
+        "Authorization": f"Token {token}",
+        "Accept": "application/json",
+    }
+
+    request_data = None
+
+    if payload is not None:
+        request_data = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+
+    api_request = Request(
+        url,
+        data=request_data,
+        headers=headers,
+        method=method,
+    )
+
+    try:
+        with urlopen(api_request, timeout=10) as response:
+            raw_data = response.read()
+
+            if not raw_data:
+                data = {}
+            else:
+                try:
+                    data = json.loads(raw_data.decode("utf-8"))
+                except (ValueError, UnicodeDecodeError):
+                    data = {}
+
+            return response.status, data
+
+    except HTTPError as error:
+        try:
+            raw_data = error.read()
+            data = json.loads(raw_data.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            data = {"detail": "Backend request failed."}
+
+        return error.code, data
+
+    except (URLError, TimeoutError, OSError):
+        return 503, {
+            "detail": "Cannot connect to the backend server."
+        }
 
 
 def backend_error_message(data, fallback):
@@ -523,6 +608,201 @@ def workshop_dashboard(request):
         request,
         "workshop/dashboard.html",
         context,
+    )
+
+
+# ---------------------------------------------------------
+# WORKSHOP OWNER SERVICE MANAGEMENT
+# ---------------------------------------------------------
+
+def _service_action_redirect():
+    return redirect(
+        reverse("workshop_dashboard") + "#services"
+    )
+
+
+def _service_owner_token(request):
+    if not request.session.get("website_authenticated"):
+        return None, redirect("qr_pairing")
+
+    user = request.session.get("website_user", {})
+
+    if user.get("role") != "WORKSHOP_OWNER":
+        request.session.flush()
+        return None, redirect("qr_pairing")
+
+    if request.session.get("website_dev_mode"):
+        messages.error(
+            request,
+            "Service management requires QR authentication. "
+            "Development Login cannot change real backend data.",
+        )
+        return None, _service_action_redirect()
+
+    token = request.session.get("website_access_token")
+
+    if not token:
+        request.session.flush()
+        return None, redirect("qr_pairing")
+
+    return token, None
+
+
+def _service_form_payload(request):
+    name = request.POST.get("name", "").strip()
+    description = request.POST.get("description", "").strip()
+    price_text = request.POST.get("price", "").strip()
+    duration_text = request.POST.get(
+        "estimated_duration_minutes", ""
+    ).strip()
+    department_text = request.POST.get("department", "").strip()
+
+    if not name:
+        return None, "Service name is required."
+
+    if len(name) > 150:
+        return None, "Service name cannot exceed 150 characters."
+
+    try:
+        price = Decimal(price_text)
+    except (InvalidOperation, ValueError):
+        return None, "Enter a valid service price."
+
+    if not price.is_finite() or price < 0:
+        return None, "Price must be a valid non-negative amount."
+
+    if price.as_tuple().exponent < -2:
+        return None, "Price can have a maximum of 2 decimal places."
+
+    if len(price.as_tuple().digits) > 10:
+        return None, "Price exceeds the allowed limit."
+
+    try:
+        duration = int(duration_text)
+    except (TypeError, ValueError):
+        return None, "Enter a valid service duration."
+
+    if duration <= 0:
+        return None, "Duration must be greater than zero."
+
+    department = None
+
+    if department_text:
+        try:
+            department = int(department_text)
+        except ValueError:
+            return None, "Select a valid department."
+
+        if department <= 0:
+            return None, "Select a valid department."
+
+    return {
+        "name": name,
+        "description": description,
+        "price": str(price),
+        "estimated_duration_minutes": duration,
+        "department": department,
+    }, None
+
+
+def _handle_service_api_response(
+    request,
+    status_code,
+    data,
+    success_message,
+):
+    if status_code == 401:
+        request.session.flush()
+        return redirect("qr_pairing")
+
+    if status_code in (200, 201, 202, 204):
+        messages.success(request, success_message)
+    else:
+        messages.error(
+            request,
+            backend_error_message(
+                data,
+                "Unable to complete the service operation.",
+            ),
+        )
+
+    return _service_action_redirect()
+
+
+@require_POST
+def workshop_service_add(request, branch_id):
+    token, response = _service_owner_token(request)
+
+    if response:
+        return response
+
+    payload, error = _service_form_payload(request)
+
+    if error:
+        messages.error(request, error)
+        return _service_action_redirect()
+
+    status_code, data = backend_authenticated_request(
+        f"workshops/branches/{branch_id}/services/",
+        token,
+        "POST",
+        payload,
+    )
+
+    return _handle_service_api_response(
+        request,
+        status_code,
+        data,
+        "Service added successfully.",
+    )
+
+
+@require_POST
+def workshop_service_edit(request, service_id):
+    token, response = _service_owner_token(request)
+
+    if response:
+        return response
+
+    payload, error = _service_form_payload(request)
+
+    if error:
+        messages.error(request, error)
+        return _service_action_redirect()
+
+    status_code, data = backend_authenticated_request(
+        f"workshops/services/{service_id}/",
+        token,
+        "PATCH",
+        payload,
+    )
+
+    return _handle_service_api_response(
+        request,
+        status_code,
+        data,
+        "Service updated successfully.",
+    )
+
+
+@require_POST
+def workshop_service_deactivate(request, service_id):
+    token, response = _service_owner_token(request)
+
+    if response:
+        return response
+
+    status_code, data = backend_authenticated_request(
+        f"workshops/services/{service_id}/",
+        token,
+        "DELETE",
+    )
+
+    return _handle_service_api_response(
+        request,
+        status_code,
+        data,
+        "Service deactivated successfully.",
     )
 
 

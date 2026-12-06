@@ -1,4 +1,3 @@
-
 from django.contrib import admin
 from django.urls import path
 from website import views
@@ -17,6 +16,21 @@ urlpatterns = [
         "workshop-dashboard/",
         views.workshop_dashboard,
         name="workshop_dashboard",
+    ),
+    path(
+        "workshop-services/<int:branch_id>/add/",
+        views.workshop_service_add,
+        name="workshop_service_add",
+    ),
+    path(
+        "workshop-services/<int:service_id>/edit/",
+        views.workshop_service_edit,
+        name="workshop_service_edit",
+    ),
+    path(
+        "workshop-services/<int:service_id>/deactivate/",
+        views.workshop_service_deactivate,
+        name="workshop_service_deactivate",
     ),
     path(
         "workshop-pairing/",

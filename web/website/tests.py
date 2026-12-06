@@ -519,3 +519,232 @@ class WorkshopDevelopmentLoginTests(TestCase):
             reverse("workshop_dev_login"),
         )
         self.assertEqual(dict(self.client.session), {})
+
+class WorkshopServiceTests(TestCase):
+
+    def setUp(self):
+        session = self.client.session
+        session["website_authenticated"] = True
+        session["website_user"] = {
+            "username": "workshop_owner",
+            "role": "WORKSHOP_OWNER",
+        }
+        session["website_access_token"] = "workshop-test-token"
+        session.save()
+
+        self.valid_payload = {
+            "name": "Oil Change",
+            "description": "Engine oil replacement",
+            "price": "2500.00",
+            "estimated_duration_minutes": "45",
+            "department": "2",
+        }
+
+    @patch("website.views.backend_authenticated_request")
+    def test_service_add_sends_post_request(self, mock_backend):
+        mock_backend.return_value = (201, {"id": 10})
+
+        response = self.client.post(
+            reverse("workshop_service_add", args=[5]),
+            self.valid_payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("workshop_dashboard") + "#services",
+            fetch_redirect_response=False,
+        )
+
+        mock_backend.assert_called_once_with(
+            "workshops/branches/5/services/",
+            "workshop-test-token",
+            "POST",
+            {
+                "name": "Oil Change",
+                "description": "Engine oil replacement",
+                "price": "2500.00",
+                "estimated_duration_minutes": 45,
+                "department": 2,
+            },
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_service_edit_sends_patch_request(self, mock_backend):
+        mock_backend.return_value = (200, {"id": 10})
+
+        response = self.client.post(
+            reverse("workshop_service_edit", args=[10]),
+            self.valid_payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("workshop_dashboard") + "#services",
+            fetch_redirect_response=False,
+        )
+
+        mock_backend.assert_called_once_with(
+            "workshops/services/10/",
+            "workshop-test-token",
+            "PATCH",
+            {
+                "name": "Oil Change",
+                "description": "Engine oil replacement",
+                "price": "2500.00",
+                "estimated_duration_minutes": 45,
+                "department": 2,
+            },
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_service_deactivate_sends_delete_request(self, mock_backend):
+        mock_backend.return_value = (204, {})
+
+        response = self.client.post(
+            reverse("workshop_service_deactivate", args=[10])
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("workshop_dashboard") + "#services",
+            fetch_redirect_response=False,
+        )
+
+        mock_backend.assert_called_once_with(
+            "workshops/services/10/",
+            "workshop-test-token",
+            "DELETE",
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_missing_service_name_blocks_backend_request(self, mock_backend):
+        payload = self.valid_payload.copy()
+        payload["name"] = ""
+
+        response = self.client.post(
+            reverse("workshop_service_add", args=[5]),
+            payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("workshop_dashboard") + "#services",
+            fetch_redirect_response=False,
+        )
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_invalid_service_price_blocks_backend_request(self, mock_backend):
+        payload = self.valid_payload.copy()
+        payload["price"] = "-100"
+
+        response = self.client.post(
+            reverse("workshop_service_add", args=[5]),
+            payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("workshop_dashboard") + "#services",
+            fetch_redirect_response=False,
+        )
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_invalid_service_duration_blocks_backend_request(self, mock_backend):
+        payload = self.valid_payload.copy()
+        payload["estimated_duration_minutes"] = "0"
+
+        response = self.client.post(
+            reverse("workshop_service_add", args=[5]),
+            payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("workshop_dashboard") + "#services",
+            fetch_redirect_response=False,
+        )
+        mock_backend.assert_not_called()
+
+    @override_settings(DEBUG=True)
+    @patch("website.views.backend_authenticated_request")
+    def test_development_login_cannot_modify_services(self, mock_backend):
+        session = self.client.session
+        session["website_dev_mode"] = True
+        session.pop("website_access_token", None)
+        session.save()
+
+        response = self.client.post(
+            reverse("workshop_service_add", args=[5]),
+            self.valid_payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("workshop_dashboard") + "#services",
+            fetch_redirect_response=False,
+        )
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_missing_access_token_clears_session(self, mock_backend):
+        session = self.client.session
+        session.pop("website_access_token")
+        session.save()
+
+        response = self.client.post(
+            reverse("workshop_service_add", args=[5]),
+            self.valid_payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("qr_pairing"),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(dict(self.client.session), {})
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_backend_unauthorized_response_clears_session(self, mock_backend):
+        mock_backend.return_value = (401, {"detail": "Unauthorized"})
+
+        response = self.client.post(
+            reverse("workshop_service_add", args=[5]),
+            self.valid_payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("qr_pairing"),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(dict(self.client.session), {})
+
+    @patch("website.views.backend_authenticated_request")
+    def test_backend_validation_error_returns_to_services(self, mock_backend):
+        mock_backend.return_value = (
+            400,
+            {"name": ["A service with this name already exists."]},
+        )
+
+        response = self.client.post(
+            reverse("workshop_service_add", args=[5]),
+            self.valid_payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("workshop_dashboard") + "#services",
+            fetch_redirect_response=False,
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_service_add_rejects_get_request(self, mock_backend):
+        response = self.client.get(
+            reverse("workshop_service_add", args=[5])
+        )
+
+        self.assertEqual(response.status_code, 405)
+        mock_backend.assert_not_called()
