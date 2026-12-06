@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'operating_hours_screen.dart';
+import 'staff_management_screen.dart';
 import 'workshop_chat_screen.dart';
 import '../services/auth_service.dart';
 import '../services/workshop_service.dart';
@@ -1359,6 +1360,23 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
                       context,
                       MaterialPageRoute(
                         builder: (context) => OperatingHoursScreen(
+                          branchId: branchId,
+                          branchName: selectedBranch!['name'].toString(),
+                        ),
+                      ),
+                    );
+                  },
+          ),
+          _profileOption(
+            Icons.groups_outlined,
+            'Manage Staff',
+            selectedBranch == null
+                ? null
+                : () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => StaffManagementScreen(
                           branchId: branchId,
                           branchName: selectedBranch!['name'].toString(),
                         ),

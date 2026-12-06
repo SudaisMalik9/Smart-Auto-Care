@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/auth_service.dart';
 import 'vehicle_owner_dashboard.dart';
+import 'driver_dashboard.dart';
 import 'workshop_dashboard.dart';
 import 'admin_dashboard.dart';
 import 'registration_screen.dart';
@@ -59,6 +60,13 @@ class _LoginScreenState extends State<LoginScreen> {
             MaterialPageRoute(
               builder: (context) => const VehicleOwnerDashboard(),
             ),
+          );
+          break;
+
+        case 'DRIVER':
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => const DriverDashboard()),
           );
           break;
 
