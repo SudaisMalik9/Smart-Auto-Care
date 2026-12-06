@@ -1,9 +1,36 @@
 
 from decimal import Decimal
+from pathlib import Path
 
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
+
+
+def validate_bill_image(file):
+    if file.size > 5 * 1024 * 1024:
+        raise ValidationError("Bill image must not exceed 5 MB.")
+
+    extension = Path(file.name).suffix.lower()
+
+    signatures = {
+        ".jpg": b"\xff\xd8\xff",
+        ".jpeg": b"\xff\xd8\xff",
+        ".png": b"\x89PNG\r\n\x1a\n",
+    }
+
+    expected = signatures.get(extension)
+
+    if expected is None:
+        raise ValidationError("Upload a JPG, JPEG or PNG image.")
+
+    file.seek(0)
+    header = file.read(len(expected))
+    file.seek(0)
+
+    if not header.startswith(expected):
+        raise ValidationError("The uploaded file is not a valid image.")
 
 
 class Invoice(models.Model):
@@ -61,6 +88,12 @@ class Invoice(models.Model):
         default=Decimal("0.00"),
         validators=[MinValueValidator(0)],
     )
+    bill_image = models.ImageField(
+        upload_to="billing/bills/%Y/%m/",
+        blank=True,
+        null=True,
+        validators=[validate_bill_image],
+    )
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
@@ -89,6 +122,21 @@ class Invoice(models.Model):
                 "total_amount",
                 "updated_at",
             ])
+
+    @property
+    def amount_paid(self):
+        return self.payments.filter(
+            status=PaymentRecord.Status.COMPLETED
+        ).aggregate(
+            total=models.Sum("amount")
+        )["total"] or Decimal("0.00")
+
+    @property
+    def balance_due(self):
+        return max(
+            self.total_amount - self.amount_paid,
+            Decimal("0.00"),
+        )
 
     def __str__(self):
         return self.invoice_number
