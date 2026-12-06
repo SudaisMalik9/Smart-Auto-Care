@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'operating_hours_screen.dart';
 import 'workshop_chat_screen.dart';
 import '../services/auth_service.dart';
 import '../services/workshop_service.dart';
@@ -1347,6 +1348,23 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
             Icons.location_on_outlined,
             'Edit Selected Branch',
             selectedBranch == null ? null : _editBranch,
+          ),
+          _profileOption(
+            Icons.access_time,
+            'Manage Operating Hours',
+            selectedBranch == null
+                ? null
+                : () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => OperatingHoursScreen(
+                          branchId: branchId,
+                          branchName: selectedBranch!['name'].toString(),
+                        ),
+                      ),
+                    );
+                  },
           ),
           _profileOption(
             Icons.add_business_outlined,
