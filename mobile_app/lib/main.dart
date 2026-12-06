@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     hide GlobalCupertinoLocalizations, GlobalMaterialLocalizations;
 
-
 import 'screens/login_screen.dart';
 import 'screens/add_vehicle_screen.dart';
 import 'screens/my_vehicles_screen.dart';
@@ -23,7 +22,6 @@ class SmartAutoCareApp extends StatelessWidget {
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
-
       ],
       supportedLocales: const [Locale('en')],
       theme: ThemeData(
