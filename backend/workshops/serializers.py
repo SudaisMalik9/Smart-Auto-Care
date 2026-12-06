@@ -16,33 +16,62 @@ class WorkshopOwnerApplicationSerializer(serializers.ModelSerializer):
         source="applicant.username",
         read_only=True,
     )
+    business_document = serializers.FileField(
+        write_only=True,
+        required=True,
+    )
+    has_business_document = serializers.SerializerMethodField()
 
     class Meta:
         model = WorkshopOwnerApplication
         fields = [
-            "id", "applicant_username", "business_name",
-            "business_email", "business_phone", "business_address",
-            "city", "description", "status", "admin_note",
-            "reviewed_at", "created_at", "updated_at",
+            "id",
+            "applicant_username",
+            "business_name",
+            "business_email",
+            "business_phone",
+            "business_address",
+            "city",
+            "description",
+            "business_document",
+            "has_business_document",
+            "status",
+            "admin_note",
+            "reviewed_at",
+            "created_at",
+            "updated_at",
         ]
         read_only_fields = [
-            "id", "applicant_username", "status", "admin_note",
-            "reviewed_at", "created_at", "updated_at",
+            "id",
+            "applicant_username",
+            "has_business_document",
+            "status",
+            "admin_note",
+            "reviewed_at",
+            "created_at",
+            "updated_at",
         ]
+
+    def get_has_business_document(self, obj):
+        return bool(obj.business_document)
 
     def validate(self, attrs):
         request = self.context.get("request")
+
         if request and request.user.is_authenticated:
             existing = WorkshopOwnerApplication.objects.filter(
                 applicant=request.user,
                 status=WorkshopOwnerApplication.Status.PENDING,
             )
+
             if self.instance:
                 existing = existing.exclude(pk=self.instance.pk)
+
             if existing.exists():
                 raise serializers.ValidationError(
                     "You already have a pending Workshop Owner application."
                 )
+
         return attrs
 
 
@@ -67,6 +96,7 @@ class WorkshopOwnerApplicationReviewSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({
                     "admin_note": "A rejection reason is required."
                 })
+
         return attrs
 
 
@@ -79,12 +109,22 @@ class WorkshopSerializer(serializers.ModelSerializer):
     class Meta:
         model = Workshop
         fields = [
-            "id", "owner_username", "name", "description",
-            "email", "phone", "is_active", "created_at", "updated_at",
+            "id",
+            "owner_username",
+            "name",
+            "description",
+            "email",
+            "phone",
+            "is_active",
+            "created_at",
+            "updated_at",
         ]
         read_only_fields = [
-            "id", "owner_username", "is_active",
-            "created_at", "updated_at",
+            "id",
+            "owner_username",
+            "is_active",
+            "created_at",
+            "updated_at",
         ]
 
 
@@ -94,13 +134,24 @@ class WorkshopBranchSerializer(serializers.ModelSerializer):
     class Meta:
         model = WorkshopBranch
         fields = [
-            "id", "workshop", "name", "address", "city",
-            "phone", "email", "is_primary", "is_active",
-            "created_at", "updated_at",
+            "id",
+            "workshop",
+            "name",
+            "address",
+            "city",
+            "phone",
+            "email",
+            "is_primary",
+            "is_active",
+            "created_at",
+            "updated_at",
         ]
         read_only_fields = [
-            "id", "workshop", "is_active",
-            "created_at", "updated_at",
+            "id",
+            "workshop",
+            "is_active",
+            "created_at",
+            "updated_at",
         ]
 
 
@@ -114,8 +165,13 @@ class BranchOperatingHoursSerializer(serializers.ModelSerializer):
     class Meta:
         model = BranchOperatingHours
         fields = [
-            "id", "branch", "weekday", "weekday_display",
-            "is_closed", "opening_time", "closing_time",
+            "id",
+            "branch",
+            "weekday",
+            "weekday_display",
+            "is_closed",
+            "opening_time",
+            "closing_time",
         ]
         read_only_fields = ["id", "branch", "weekday_display"]
 
@@ -156,11 +212,18 @@ class WorkshopDepartmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = WorkshopDepartment
         fields = [
-            "id", "branch", "name", "description",
-            "is_active", "created_at",
+            "id",
+            "branch",
+            "name",
+            "description",
+            "is_active",
+            "created_at",
         ]
         read_only_fields = [
-            "id", "branch", "is_active", "created_at",
+            "id",
+            "branch",
+            "is_active",
+            "created_at",
         ]
 
 
@@ -170,12 +233,23 @@ class WorkshopServiceSerializer(serializers.ModelSerializer):
     class Meta:
         model = WorkshopService
         fields = [
-            "id", "branch", "department", "name", "description",
-            "price", "estimated_duration_minutes", "is_active",
-            "created_at", "updated_at",
+            "id",
+            "branch",
+            "department",
+            "name",
+            "description",
+            "price",
+            "estimated_duration_minutes",
+            "is_active",
+            "created_at",
+            "updated_at",
         ]
         read_only_fields = [
-            "id", "branch", "is_active", "created_at", "updated_at",
+            "id",
+            "branch",
+            "is_active",
+            "created_at",
+            "updated_at",
         ]
 
     def validate(self, attrs):

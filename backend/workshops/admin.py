@@ -28,21 +28,47 @@ class WorkshopServiceInline(admin.TabularInline):
 
 @admin.register(Workshop)
 class WorkshopAdmin(admin.ModelAdmin):
-    list_display = ("name", "owner", "email", "phone", "is_active")
-    list_filter = ("is_active",)
-    search_fields = ("name", "owner__username", "owner__email")
+    list_display = (
+        "name",
+        "owner",
+        "email",
+        "phone",
+        "is_active",
+        "created_at",
+    )
+    list_filter = ("is_active", "created_at")
+    search_fields = (
+        "name",
+        "owner__username",
+        "owner__email",
+        "email",
+        "phone",
+    )
+    readonly_fields = ("created_at", "updated_at")
 
 
 @admin.register(WorkshopBranch)
 class WorkshopBranchAdmin(admin.ModelAdmin):
-    list_display = ("name", "workshop", "city", "is_primary", "is_active")
-    list_filter = ("is_active", "is_primary", "city")
-    search_fields = ("name", "workshop__name", "city")
+    list_display = (
+        "name",
+        "workshop",
+        "city",
+        "is_primary",
+        "is_active",
+    )
+    list_filter = ("city", "is_primary", "is_active")
+    search_fields = (
+        "name",
+        "workshop__name",
+        "city",
+        "address",
+    )
     inlines = [
         BranchOperatingHoursInline,
         WorkshopDepartmentInline,
         WorkshopServiceInline,
     ]
+    readonly_fields = ("created_at", "updated_at")
 
 
 @admin.register(BranchOperatingHours)
@@ -55,13 +81,15 @@ class BranchOperatingHoursAdmin(admin.ModelAdmin):
         "closing_time",
     )
     list_filter = ("weekday", "is_closed")
+    search_fields = ("branch__name", "branch__workshop__name")
 
 
 @admin.register(WorkshopDepartment)
 class WorkshopDepartmentAdmin(admin.ModelAdmin):
-    list_display = ("name", "branch", "is_active")
+    list_display = ("name", "branch", "is_active", "created_at")
     list_filter = ("is_active",)
-    search_fields = ("name", "branch__name")
+    search_fields = ("name", "branch__name", "branch__workshop__name")
+    readonly_fields = ("created_at",)
 
 
 @admin.register(WorkshopService)
@@ -74,8 +102,13 @@ class WorkshopServiceAdmin(admin.ModelAdmin):
         "estimated_duration_minutes",
         "is_active",
     )
-    list_filter = ("is_active", "branch")
-    search_fields = ("name", "branch__name", "department__name")
+    list_filter = ("is_active",)
+    search_fields = (
+        "name",
+        "branch__name",
+        "branch__workshop__name",
+    )
+    readonly_fields = ("created_at", "updated_at")
 
 
 @admin.register(WorkshopOwnerApplication)
@@ -84,28 +117,35 @@ class WorkshopOwnerApplicationAdmin(admin.ModelAdmin):
         "business_name",
         "applicant",
         "city",
+        "business_phone",
         "status",
         "created_at",
         "reviewed_by",
+        "reviewed_at",
     )
-
     list_filter = ("status", "city", "created_at")
-
     search_fields = (
         "business_name",
-        "business_email",
         "applicant__username",
         "applicant__email",
+        "business_email",
+        "business_phone",
+        "city",
     )
-
     readonly_fields = (
         "applicant",
+        "business_name",
+        "business_email",
+        "business_phone",
+        "business_address",
+        "city",
+        "description",
+        "business_document_name",
         "created_at",
         "updated_at",
         "reviewed_by",
         "reviewed_at",
     )
-
     fields = (
         "applicant",
         "business_name",
@@ -114,6 +154,7 @@ class WorkshopOwnerApplicationAdmin(admin.ModelAdmin):
         "business_address",
         "city",
         "description",
+        "business_document_name",
         "status",
         "admin_note",
         "reviewed_by",
@@ -121,3 +162,25 @@ class WorkshopOwnerApplicationAdmin(admin.ModelAdmin):
         "created_at",
         "updated_at",
     )
+
+    def get_queryset(self, request):
+        queryset = super().get_queryset(request)
+
+        # Show pending applications by default.
+        # Admin can select another status using the Status filter.
+        if not request.GET.get("status__exact"):
+            queryset = queryset.filter(
+                status=WorkshopOwnerApplication.Status.PENDING
+            )
+
+        return queryset
+
+    @admin.display(description="Uploaded document")
+    def business_document_name(self, obj):
+        if obj.business_document:
+            return obj.business_document.name.split("/")[-1]
+        return "No document uploaded"
+
+    def has_add_permission(self, request):
+        # Applications must be submitted by customers, not created by admins.
+        return False

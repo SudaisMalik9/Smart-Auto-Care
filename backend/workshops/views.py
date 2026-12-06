@@ -5,6 +5,12 @@ from django.shortcuts import get_object_or_404
 
 from rest_framework import generics
 from rest_framework.exceptions import ValidationError
+from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from django.http import FileResponse
+from rest_framework import status
 
 from accounts.models import User
 from accounts.permissions import IsCustomer, IsAdmin, IsWorkshopOwner
@@ -36,6 +42,7 @@ from .serializers import (
 class WorkshopOwnerApplicationListCreateView(generics.ListCreateAPIView):
     serializer_class = WorkshopOwnerApplicationSerializer
     permission_classes = [IsCustomer]
+    parser_classes = [MultiPartParser, FormParser]
 
     def get_queryset(self):
         return WorkshopOwnerApplication.objects.filter(
@@ -56,9 +63,14 @@ class AdminWorkshopApplicationListView(generics.ListAPIView):
         ).all()
 
         application_status = self.request.query_params.get("status")
+
         if application_status:
             queryset = queryset.filter(
                 status=application_status.upper()
+            )
+        else:
+            queryset = queryset.filter(
+                status=WorkshopOwnerApplication.Status.PENDING
             )
 
         return queryset.order_by("-created_at")
@@ -94,6 +106,17 @@ class AdminWorkshopApplicationReviewView(generics.UpdateAPIView):
                 "Only customer accounts can be approved as Workshop Owners."
             )
 
+        if new_status == WorkshopOwnerApplication.Status.APPROVED:
+            if not application.business_document:
+                raise ValidationError(
+                    "A business registration document is required."
+                )
+
+            if Workshop.objects.filter(owner=application.applicant).exists():
+                raise ValidationError(
+                    "This applicant already owns a workshop."
+                )
+
         serializer.instance = application
         serializer.save(
             reviewed_by=self.request.user,
@@ -101,8 +124,57 @@ class AdminWorkshopApplicationReviewView(generics.UpdateAPIView):
         )
 
         if new_status == WorkshopOwnerApplication.Status.APPROVED:
-            application.applicant.role = User.Role.WORKSHOP_OWNER
-            application.applicant.save(update_fields=["role"])
+            applicant = application.applicant
+            applicant.role = User.Role.WORKSHOP_OWNER
+            applicant.save(update_fields=["role"])
+
+            workshop = Workshop.objects.create(
+                owner=applicant,
+                name=application.business_name,
+                description=application.description,
+                email=application.business_email,
+                phone=application.business_phone,
+            )
+
+            WorkshopBranch.objects.create(
+                workshop=workshop,
+                name="Main Branch",
+                address=application.business_address,
+                city=application.city,
+                phone=application.business_phone,
+                email=application.business_email,
+                is_primary=True,
+            )
+
+
+class AdminWorkshopApplicationDocumentView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request, pk):
+        application = get_object_or_404(
+            WorkshopOwnerApplication,
+            pk=pk,
+        )
+
+        if not application.business_document:
+            return Response(
+                {"detail": "No document was uploaded."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            file_handle = application.business_document.open("rb")
+        except (FileNotFoundError, OSError):
+            return Response(
+                {"detail": "Document file could not be found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        return FileResponse(
+            file_handle,
+            as_attachment=True,
+            filename=application.business_document.name.split("/")[-1],
+        )
 
 
 # -------------------------------------------------
