@@ -1,8 +1,35 @@
 
+from pathlib import Path
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.db.models import Q
+
+
+def validate_business_document(file):
+    if file.size > 5 * 1024 * 1024:
+        raise ValidationError("Document must not exceed 5 MB.")
+
+    extension = Path(file.name).suffix.lower()
+    signatures = {
+        ".pdf": b"%PDF-",
+        ".jpg": b"\xff\xd8\xff",
+        ".jpeg": b"\xff\xd8\xff",
+        ".png": b"\x89PNG\r\n\x1a\n",
+    }
+
+    expected = signatures.get(extension)
+    if expected is None:
+        raise ValidationError("Upload a PDF, JPG, JPEG or PNG document.")
+
+    file.seek(0)
+    header = file.read(len(expected))
+    file.seek(0)
+
+    if not header.startswith(expected):
+        raise ValidationError("The uploaded file is not a valid document.")
 
 
 class Workshop(models.Model):
@@ -111,7 +138,6 @@ class BranchOperatingHours(models.Model):
 
     def clean(self):
         super().clean()
-
         if self.is_closed:
             self.opening_time = None
             self.closing_time = None
@@ -190,6 +216,7 @@ class WorkshopService(models.Model):
     def __str__(self):
         return f"{self.branch.name} - {self.name}"
 
+
 class WorkshopOwnerApplication(models.Model):
 
     class Status(models.TextChoices):
@@ -210,6 +237,17 @@ class WorkshopOwnerApplication(models.Model):
     business_address = models.TextField()
     city = models.CharField(max_length=100)
     description = models.TextField(blank=True)
+
+    business_document = models.FileField(
+        upload_to="private/workshop_applications/",
+        validators=[
+            FileExtensionValidator(
+                allowed_extensions=["pdf", "jpg", "jpeg", "png"]
+            ),
+            validate_business_document,
+        ],
+        blank=True,
+    )
 
     status = models.CharField(
         max_length=20,

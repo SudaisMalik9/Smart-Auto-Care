@@ -1,14 +1,35 @@
 
+import tempfile
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
+
 from rest_framework.test import APITestCase
 from rest_framework import status
 
 from accounts.models import User
-from .models import WorkshopOwnerApplication
+
+from .models import (
+    Workshop,
+    WorkshopOwnerApplication,
+    WorkshopBranch,
+    BranchOperatingHours,
+    WorkshopDepartment,
+    WorkshopService,
+)
 
 
 class WorkshopOwnerApplicationTests(APITestCase):
 
     def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.settings_override = override_settings(
+            MEDIA_ROOT=self.temp_dir.name
+        )
+        self.settings_override.enable()
+        self.addCleanup(self.settings_override.disable)
+        self.addCleanup(self.temp_dir.cleanup)
+
         self.customer = User.objects.create_user(
             username="applicant1",
             email="applicant1@example.com",
@@ -39,9 +60,17 @@ class WorkshopOwnerApplicationTests(APITestCase):
             "description": "Vehicle repair and maintenance services.",
         }
 
-    def create_application(self):
+    def get_document(self):
+        return SimpleUploadedFile(
+            "business_registration.pdf",
+            b"%PDF-1.4\nTest business registration document",
+            content_type="application/pdf",
+        )
+
+    def create_application(self, applicant=None):
         return WorkshopOwnerApplication.objects.create(
-            applicant=self.customer,
+            applicant=applicant or self.customer,
+            business_document=self.get_document(),
             **self.application_data,
         )
 
@@ -50,15 +79,33 @@ class WorkshopOwnerApplicationTests(APITestCase):
 
         response = self.client.post(
             "/api/workshops/applications/",
-            self.application_data,
-            format="json",
+            {
+                **self.application_data,
+                "business_document": self.get_document(),
+            },
+            format="multipart",
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data["status"], "PENDING")
+        self.assertTrue(response.data["has_business_document"])
 
         self.customer.refresh_from_db()
         self.assertEqual(self.customer.role, "CUSTOMER")
+
+    def test_application_requires_business_document(self):
+        self.client.force_authenticate(user=self.customer)
+
+        response = self.client.post(
+            "/api/workshops/applications/",
+            self.application_data,
+            format="multipart",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
 
     def test_customer_can_view_own_applications(self):
         self.create_application()
@@ -84,8 +131,11 @@ class WorkshopOwnerApplicationTests(APITestCase):
 
         response = self.client.post(
             "/api/workshops/applications/",
-            self.application_data,
-            format="json",
+            {
+                **self.application_data,
+                "business_document": self.get_document(),
+            },
+            format="multipart",
         )
 
         self.assertEqual(
@@ -93,8 +143,15 @@ class WorkshopOwnerApplicationTests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
-    def test_admin_can_view_all_applications(self):
-        self.create_application()
+    def test_admin_sees_pending_applications_by_default(self):
+        pending = self.create_application()
+
+        approved = self.create_application(
+            applicant=self.other_customer
+        )
+        approved.status = "APPROVED"
+        approved.save(update_fields=["status"])
+
         self.client.force_authenticate(user=self.admin)
 
         response = self.client.get(
@@ -103,6 +160,26 @@ class WorkshopOwnerApplicationTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["id"], pending.id)
+
+    def test_admin_can_filter_applications_by_status(self):
+        self.create_application()
+
+        approved = self.create_application(
+            applicant=self.other_customer
+        )
+        approved.status = "APPROVED"
+        approved.save(update_fields=["status"])
+
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.get(
+            "/api/workshops/admin/applications/?status=APPROVED"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["status"], "APPROVED")
 
     def test_admin_can_approve_application(self):
         application = self.create_application()
@@ -123,6 +200,17 @@ class WorkshopOwnerApplicationTests(APITestCase):
         self.assertEqual(self.customer.role, "WORKSHOP_OWNER")
         self.assertEqual(application.reviewed_by, self.admin)
         self.assertIsNotNone(application.reviewed_at)
+
+        workshop = Workshop.objects.get(owner=self.customer)
+        self.assertEqual(workshop.name, self.application_data["business_name"])
+        self.assertEqual(workshop.email, self.application_data["business_email"])
+        self.assertEqual(workshop.phone, self.application_data["business_phone"])
+
+        branch = WorkshopBranch.objects.get(workshop=workshop)
+        self.assertEqual(branch.name, "Main Branch")
+        self.assertEqual(branch.address, self.application_data["business_address"])
+        self.assertEqual(branch.city, self.application_data["city"])
+        self.assertTrue(branch.is_primary)
 
     def test_admin_can_reject_application_with_reason(self):
         application = self.create_application()
@@ -147,6 +235,9 @@ class WorkshopOwnerApplicationTests(APITestCase):
         self.assertEqual(
             application.admin_note,
             "Please provide valid business details.",
+        )
+        self.assertFalse(
+            Workshop.objects.filter(owner=self.customer).exists()
         )
 
     def test_rejection_requires_reason(self):
@@ -201,7 +292,34 @@ class WorkshopOwnerApplicationTests(APITestCase):
         self.customer.refresh_from_db()
         self.assertEqual(self.customer.role, "CUSTOMER")
 
-from workshops.models import Workshop
+    def test_admin_can_download_application_document(self):
+        application = self.create_application()
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.get(
+            f"/api/workshops/admin/applications/{application.id}/document/"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("attachment", response["Content-Disposition"])
+
+        downloaded_content = b"".join(response.streaming_content)
+        self.assertTrue(
+            downloaded_content.startswith(b"%PDF-")
+        )
+
+    def test_customer_cannot_download_application_document(self):
+        application = self.create_application()
+        self.client.force_authenticate(user=self.customer)
+
+        response = self.client.get(
+            f"/api/workshops/admin/applications/{application.id}/document/"
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
 
 
 class WorkshopCRUDTests(APITestCase):
@@ -341,7 +459,6 @@ class WorkshopCRUDTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    
     def test_client_cannot_assign_workshop_to_another_owner(self):
         self.client.force_authenticate(user=self.owner)
 
@@ -363,7 +480,6 @@ class WorkshopCRUDTests(APITestCase):
         self.assertEqual(created_workshop.owner, self.owner)
         self.assertNotEqual(created_workshop.owner, self.other_owner)
 
-
     def test_owner_cannot_update_other_owner_workshop(self):
         other_workshop = Workshop.objects.create(
             owner=self.other_owner,
@@ -382,13 +498,6 @@ class WorkshopCRUDTests(APITestCase):
 
         other_workshop.refresh_from_db()
         self.assertEqual(other_workshop.name, "Private Workshop")
-
-from .models import (
-    WorkshopBranch,
-    BranchOperatingHours,
-    WorkshopDepartment,
-    WorkshopService,
-)
 
 
 class WorkshopManagementAPITests(APITestCase):

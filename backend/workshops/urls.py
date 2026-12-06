@@ -5,6 +5,7 @@ from .views import (
     WorkshopOwnerApplicationListCreateView,
     AdminWorkshopApplicationListView,
     AdminWorkshopApplicationReviewView,
+    AdminWorkshopApplicationDocumentView,
     WorkshopListCreateView,
     WorkshopDetailView,
     WorkshopBranchListCreateView,
@@ -18,6 +19,28 @@ from .views import (
 )
 
 urlpatterns = [
+    # Workshop Owner applications
+    path(
+        "applications/",
+        WorkshopOwnerApplicationListCreateView.as_view(),
+        name="workshop-application-list-create",
+    ),
+    path(
+        "admin/applications/",
+        AdminWorkshopApplicationListView.as_view(),
+        name="admin-workshop-application-list",
+    ),
+    path(
+        "admin/applications/<int:pk>/review/",
+        AdminWorkshopApplicationReviewView.as_view(),
+        name="admin-workshop-application-review",
+    ),
+    path(
+        "admin/applications/<int:pk>/document/",
+        AdminWorkshopApplicationDocumentView.as_view(),
+        name="admin-workshop-application-document",
+    ),
+
     # Workshop
     path(
         "",
@@ -28,25 +51,6 @@ urlpatterns = [
         "<int:pk>/",
         WorkshopDetailView.as_view(),
         name="workshop-detail",
-    ),
-
-    # Workshop Owner applications
-    path(
-        "applications/",
-        WorkshopOwnerApplicationListCreateView.as_view(),
-        name="workshop-application-list-create",
-    ),
-
-    # Admin application management
-    path(
-        "admin/applications/",
-        AdminWorkshopApplicationListView.as_view(),
-        name="admin-workshop-application-list",
-    ),
-    path(
-        "admin/applications/<int:pk>/review/",
-        AdminWorkshopApplicationReviewView.as_view(),
-        name="admin-workshop-application-review",
     ),
 
     # Branches
