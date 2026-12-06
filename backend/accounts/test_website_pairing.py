@@ -7,6 +7,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from .models import User, WebsitePairingCode
+from workshops.models import Workshop, WorkshopBranch
 
 
 class WebsitePairingTests(APITestCase):
@@ -22,17 +23,45 @@ class WebsitePairingTests(APITestCase):
             password="TestPassword123!",
             role="WORKSHOP_OWNER",
         )
+
         self.other_owner = User.objects.create_user(
             username="otherowner",
             email="other@example.com",
             password="TestPassword123!",
             role="WORKSHOP_OWNER",
         )
+
         self.customer = User.objects.create_user(
             username="customer",
             email="customer@example.com",
             password="TestPassword123!",
             role="CUSTOMER",
+        )
+
+        self.workshop = Workshop.objects.create(
+            owner=self.owner,
+            name="Owner Test Workshop",
+        )
+
+        self.branch = WorkshopBranch.objects.create(
+            workshop=self.workshop,
+            name="Main Branch",
+            address="Main Road",
+            city="Lahore",
+            is_primary=True,
+        )
+
+        self.other_workshop = Workshop.objects.create(
+            owner=self.other_owner,
+            name="Other Test Workshop",
+        )
+
+        self.other_branch = WorkshopBranch.objects.create(
+            workshop=self.other_workshop,
+            name="Main Branch",
+            address="Other Road",
+            city="Karachi",
+            is_primary=True,
         )
 
     def create_pairing(self, code, **kwargs):
@@ -96,6 +125,49 @@ class WebsitePairingTests(APITestCase):
         response = self.scan("scan-permission-code")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
+    def test_owner_without_workshop_cannot_scan(self):
+        owner_without_workshop = User.objects.create_user(
+            username="ownerwithoutworkshop",
+            email="no-workshop@example.com",
+            password="TestPassword123!",
+            role="WORKSHOP_OWNER",
+        )
+
+        self.create_pairing("no-workshop-code")
+        self.client.force_authenticate(user=owner_without_workshop)
+
+        response = self.scan("no-workshop-code")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_inactive_workshop_or_branch_cannot_scan(self):
+        self.create_pairing("inactive-access-code")
+        self.client.force_authenticate(user=self.owner)
+
+        self.workshop.is_active = False
+        self.workshop.save(update_fields=["is_active"])
+
+        response = self.scan("inactive-access-code")
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.workshop.is_active = True
+        self.workshop.save(update_fields=["is_active"])
+
+        self.branch.is_active = False
+        self.branch.save(update_fields=["is_active"])
+
+        response = self.scan("inactive-access-code")
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
     def test_scanning_assigns_owner_but_does_not_approve(self):
         pairing = self.create_pairing("scan-approval-code")
         self.client.force_authenticate(user=self.owner)
@@ -139,6 +211,48 @@ class WebsitePairingTests(APITestCase):
         )
         self.assertEqual(
             response.data["user"]["role"], "WORKSHOP_OWNER"
+        )
+
+    def test_cannot_approve_after_workshop_becomes_inactive(self):
+        self.create_pairing("inactive-before-approval-code")
+        self.client.force_authenticate(user=self.owner)
+
+        scan_response = self.scan("inactive-before-approval-code")
+        self.assertEqual(scan_response.status_code, status.HTTP_200_OK)
+
+        self.workshop.is_active = False
+        self.workshop.save(update_fields=["is_active"])
+
+        response = self.approve("inactive-before-approval-code", True)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_cannot_exchange_after_workshop_becomes_inactive(self):
+        self.create_pairing(
+            "inactive-before-exchange-code",
+            user=self.owner,
+            scanned_at=timezone.now(),
+            approved_at=timezone.now(),
+        )
+
+        self.workshop.is_active = False
+        self.workshop.save(update_fields=["is_active"])
+
+        response = self.exchange("inactive-before-exchange-code")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertFalse(
+            WebsitePairingCode.objects.get(
+                code_hash=hashlib.sha256(
+                    "inactive-before-exchange-code".encode()
+                ).hexdigest()
+            ).used_at
         )
 
     def test_rejected_pairing_cannot_be_exchanged(self):

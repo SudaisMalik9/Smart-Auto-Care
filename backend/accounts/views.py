@@ -20,6 +20,14 @@ from .serializers import (
 )
 
 
+def has_active_workshop_access(user):
+    """Check that the user owns an active workshop with an active branch."""
+    return user.workshops.filter(
+        is_active=True,
+        branches__is_active=True,
+    ).exists()
+
+
 class RegisterView(generics.CreateAPIView):
     serializer_class = RegistrationSerializer
     permission_classes = [AllowAny]
@@ -27,6 +35,7 @@ class RegisterView(generics.CreateAPIView):
 
 class LoginView(APIView):
     permission_classes = [AllowAny]
+    throttle_scope = "login"
 
     def post(self, request):
         serializer = LoginSerializer(
@@ -71,6 +80,7 @@ class ProfileView(generics.RetrieveAPIView):
 class WebsitePairingGenerateView(APIView):
     # Website is logged out when generating a QR code.
     permission_classes = [AllowAny]
+    throttle_scope = "qr_generate"
 
     def post(self, request):
         raw_code = secrets.token_urlsafe(32)
@@ -96,6 +106,7 @@ class WebsitePairingGenerateView(APIView):
 
 class WebsitePairingScanView(APIView):
     permission_classes = [IsWorkshopOwner]
+    throttle_scope = "qr_scan"
 
     def post(self, request):
         raw_code = request.data.get("code")
@@ -104,6 +115,12 @@ class WebsitePairingScanView(APIView):
             return Response(
                 {"detail": "Valid QR code required."},
                 status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not has_active_workshop_access(request.user):
+            return Response(
+                {"detail": "An active workshop and branch are required."},
+                status=status.HTTP_403_FORBIDDEN,
             )
 
         code_hash = hashlib.sha256(
@@ -152,8 +169,9 @@ class WebsitePairingScanView(APIView):
 
             workshop_names = list(
                 request.user.workshops.filter(
-                    is_active=True
-                ).values_list("name", flat=True)
+                    is_active=True,
+                    branches__is_active=True,
+                ).distinct().values_list("name", flat=True)
             )
 
             return Response({
@@ -166,6 +184,7 @@ class WebsitePairingScanView(APIView):
 
 class WebsitePairingApproveView(APIView):
     permission_classes = [IsWorkshopOwner]
+    throttle_scope = "qr_approve"
 
     def post(self, request):
         raw_code = request.data.get("code")
@@ -181,6 +200,12 @@ class WebsitePairingApproveView(APIView):
             return Response(
                 {"detail": "Approval must be true or false."},
                 status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not has_active_workshop_access(request.user):
+            return Response(
+                {"detail": "An active workshop and branch are required."},
+                status=status.HTTP_403_FORBIDDEN,
             )
 
         code_hash = hashlib.sha256(
@@ -246,6 +271,7 @@ class WebsitePairingApproveView(APIView):
 
 class WebsitePairingExchangeView(APIView):
     permission_classes = [AllowAny]
+    throttle_scope = "qr_exchange"
 
     def post(self, request):
         raw_code = request.data.get("code")
@@ -308,6 +334,7 @@ class WebsitePairingExchangeView(APIView):
                 user is None
                 or not user.is_active
                 or user.role != "WORKSHOP_OWNER"
+                or not has_active_workshop_access(user)
             ):
                 return Response(
                     {"detail": "This account cannot access the website."},
