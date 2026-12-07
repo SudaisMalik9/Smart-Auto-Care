@@ -879,6 +879,89 @@
 
                         </div>
 
+                        <!-- Edit Workshop Profile -->
+
+                        <details class="service-edit-details">
+
+                            <summary>Edit Workshop Profile</summary>
+
+                            <div class="service-form-panel">
+
+                                <h4>Update Workshop Information</h4>
+
+                                <form method="POST"
+                                      action="{% url 'workshop_profile_edit' workshop.id %}">
+
+                                    {% csrf_token %}
+
+                                    <div class="service-form-grid">
+
+                                        <div class="service-form-field">
+                                            <label for="profile-name-{{ workshop.id }}">
+                                                Workshop Name
+                                            </label>
+
+                                            <input
+                                                type="text"
+                                                id="profile-name-{{ workshop.id }}"
+                                                name="name"
+                                                value="{{ workshop.name|default:'' }}"
+                                                maxlength="255"
+                                                required
+                                            >
+                                        </div>
+
+                                        <div class="service-form-field">
+                                            <label for="profile-email-{{ workshop.id }}">
+                                                Email
+                                            </label>
+
+                                            <input
+                                                type="email"
+                                                id="profile-email-{{ workshop.id }}"
+                                                name="email"
+                                                value="{{ workshop.email|default:'' }}"
+                                            >
+                                        </div>
+
+                                        <div class="service-form-field">
+                                            <label for="profile-phone-{{ workshop.id }}">
+                                                Phone
+                                            </label>
+
+                                            <input
+                                                type="text"
+                                                id="profile-phone-{{ workshop.id }}"
+                                                name="phone"
+                                                value="{{ workshop.phone|default:'' }}"
+                                            >
+                                        </div>
+
+                                        <div class="service-form-field full-width">
+                                            <label for="profile-description-{{ workshop.id }}">
+                                                Description
+                                            </label>
+
+                                            <textarea
+                                                id="profile-description-{{ workshop.id }}"
+                                                name="description"
+                                            >{{ workshop.description|default:'' }}</textarea>
+                                        </div>
+
+                                    </div>
+
+                                    <div class="service-form-actions">
+                                        <button type="submit" class="service-action-button">
+                                            Save Profile Changes
+                                        </button>
+                                    </div>
+
+                                </form>
+
+                            </div>
+
+                        </details>
+
                         <div style="margin-top: 22px;">
                             <h3>Workshop Branches</h3>
 

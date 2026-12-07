@@ -18,6 +18,11 @@ urlpatterns = [
         name="workshop_dashboard",
     ),
     path(
+        "workshop-profile/<int:workshop_id>/edit/",
+        views.workshop_profile_edit,
+        name="workshop_profile_edit",
+    ),
+    path(
         "workshop-services/<int:branch_id>/add/",
         views.workshop_service_add,
         name="workshop_service_add",

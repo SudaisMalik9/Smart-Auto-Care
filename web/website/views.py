@@ -612,8 +612,98 @@ def workshop_dashboard(request):
 
 
 # ---------------------------------------------------------
+# WORKSHOP OWNER PROFILE MANAGEMENT
+# ---------------------------------------------------------
+
+def _workshop_profile_redirect():
+    return redirect(
+        reverse("workshop_dashboard") + "#workshop-profile"
+    )
+
+
+@require_POST
+def workshop_profile_edit(request, workshop_id):
+    if not request.session.get("website_authenticated"):
+        return redirect("qr_pairing")
+
+    user = request.session.get("website_user", {})
+
+    if user.get("role") != "WORKSHOP_OWNER":
+        request.session.flush()
+        return redirect("qr_pairing")
+
+    # Development Login must never modify real backend data.
+    if request.session.get("website_dev_mode"):
+        messages.error(
+            request,
+            "Profile management requires QR authentication. "
+            "Development Login cannot change real backend data.",
+        )
+        return _workshop_profile_redirect()
+
+    token = request.session.get("website_access_token")
+
+    if not token:
+        request.session.flush()
+        return redirect("qr_pairing")
+
+    # Read and validate submitted profile fields.
+    name = request.POST.get("name", "").strip()
+    description = request.POST.get("description", "").strip()
+    email = request.POST.get("email", "").strip()
+    phone = request.POST.get("phone", "").strip()
+
+    if not name:
+        messages.error(request, "Workshop name is required.")
+        return _workshop_profile_redirect()
+
+    if len(name) > 255:
+        messages.error(
+            request,
+            "Workshop name is too long.",
+        )
+        return _workshop_profile_redirect()
+
+    payload = {
+        "name": name,
+        "description": description,
+        "email": email,
+        "phone": phone,
+    }
+
+    # Update the authenticated owner's workshop through the API.
+    status_code, data = backend_authenticated_request(
+        f"workshops/{workshop_id}/",
+        token,
+        "PATCH",
+        payload,
+    )
+
+    if status_code == 401:
+        request.session.flush()
+        return redirect("qr_pairing")
+
+    if status_code in (200, 202, 204):
+        messages.success(
+            request,
+            "Workshop profile updated successfully.",
+        )
+    else:
+        messages.error(
+            request,
+            backend_error_message(
+                data,
+                "Unable to update workshop profile.",
+            ),
+        )
+
+    return _workshop_profile_redirect()
+
+
+# ---------------------------------------------------------
 # WORKSHOP OWNER SERVICE MANAGEMENT
 # ---------------------------------------------------------
+
 
 def _service_action_redirect():
     return redirect(

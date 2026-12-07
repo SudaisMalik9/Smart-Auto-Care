@@ -748,3 +748,211 @@ class WorkshopServiceTests(TestCase):
 
         self.assertEqual(response.status_code, 405)
         mock_backend.assert_not_called()
+
+class WorkshopProfileTests(TestCase):
+
+    def setUp(self):
+        session = self.client.session
+        session["website_authenticated"] = True
+        session["website_user"] = {
+            "username": "workshop_owner",
+            "role": "WORKSHOP_OWNER",
+        }
+        session["website_access_token"] = "workshop-test-token"
+        session.save()
+
+        self.valid_payload = {
+            "name": "Auto Care Workshop",
+            "description": "Professional vehicle maintenance",
+            "email": "workshop@example.com",
+            "phone": "03001234567",
+        }
+
+    @patch("website.views.backend_authenticated_request")
+    def test_profile_edit_sends_patch_request(self, mock_backend):
+        mock_backend.return_value = (200, {"id": 5})
+
+        response = self.client.post(
+            reverse("workshop_profile_edit", args=[5]),
+            self.valid_payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("workshop_dashboard") + "#workshop-profile",
+            fetch_redirect_response=False,
+        )
+
+        mock_backend.assert_called_once_with(
+            "workshops/5/",
+            "workshop-test-token",
+            "PATCH",
+            self.valid_payload,
+        )
+
+        messages = list(response.wsgi_request._messages)
+        self.assertEqual(
+            str(messages[0]),
+            "Workshop profile updated successfully.",
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_unauthenticated_profile_edit_redirects_to_qr(
+        self,
+        mock_backend,
+    ):
+        self.client.session.flush()
+
+        response = self.client.post(
+            reverse("workshop_profile_edit", args=[5]),
+            self.valid_payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("qr_pairing"),
+            fetch_redirect_response=False,
+        )
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_non_workshop_owner_profile_edit_clears_session(
+        self,
+        mock_backend,
+    ):
+        session = self.client.session
+        session["website_user"] = {
+            "username": "customer",
+            "role": "CUSTOMER",
+        }
+        session.save()
+
+        response = self.client.post(
+            reverse("workshop_profile_edit", args=[5]),
+            self.valid_payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("qr_pairing"),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(dict(self.client.session), {})
+        mock_backend.assert_not_called()
+
+    @override_settings(DEBUG=True)
+    @patch("website.views.backend_authenticated_request")
+    def test_development_login_cannot_modify_profile(
+        self,
+        mock_backend,
+    ):
+        session = self.client.session
+        session["website_dev_mode"] = True
+        session.pop("website_access_token", None)
+        session.save()
+
+        response = self.client.post(
+            reverse("workshop_profile_edit", args=[5]),
+            self.valid_payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("workshop_dashboard") + "#workshop-profile",
+            fetch_redirect_response=False,
+        )
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_missing_profile_name_blocks_backend_request(
+        self,
+        mock_backend,
+    ):
+        payload = self.valid_payload.copy()
+        payload["name"] = ""
+
+        response = self.client.post(
+            reverse("workshop_profile_edit", args=[5]),
+            payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("workshop_dashboard") + "#workshop-profile",
+            fetch_redirect_response=False,
+        )
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_missing_access_token_clears_session(
+        self,
+        mock_backend,
+    ):
+        session = self.client.session
+        session.pop("website_access_token")
+        session.save()
+
+        response = self.client.post(
+            reverse("workshop_profile_edit", args=[5]),
+            self.valid_payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("qr_pairing"),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(dict(self.client.session), {})
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_backend_unauthorized_response_clears_session(
+        self,
+        mock_backend,
+    ):
+        mock_backend.return_value = (
+            401,
+            {"detail": "Unauthorized"},
+        )
+
+        response = self.client.post(
+            reverse("workshop_profile_edit", args=[5]),
+            self.valid_payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("qr_pairing"),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(dict(self.client.session), {})
+
+    @patch("website.views.backend_authenticated_request")
+    def test_backend_validation_error_returns_to_profile(
+        self,
+        mock_backend,
+    ):
+        mock_backend.return_value = (
+            400,
+            {"email": ["Enter a valid email address."]},
+        )
+
+        response = self.client.post(
+            reverse("workshop_profile_edit", args=[5]),
+            self.valid_payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("workshop_dashboard") + "#workshop-profile",
+            fetch_redirect_response=False,
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_profile_edit_rejects_get_request(self, mock_backend):
+        response = self.client.get(
+            reverse("workshop_profile_edit", args=[5])
+        )
+
+        self.assertEqual(response.status_code, 405)
+        mock_backend.assert_not_called()
