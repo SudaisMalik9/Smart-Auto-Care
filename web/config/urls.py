@@ -1,3 +1,4 @@
+
 from django.contrib import admin
 from django.urls import path
 from website import views
@@ -11,17 +12,21 @@ urlpatterns = [
     path("admin-dashboard/", views.admin_dashboard, name="admin_dashboard"),
     path("admin-logout/", views.admin_logout, name="admin_logout"),
 
-    # Workshop Owner
+    # Workshop Owner Dashboard
     path(
         "workshop-dashboard/",
         views.workshop_dashboard,
         name="workshop_dashboard",
     ),
+
+    # Workshop Profile
     path(
         "workshop-profile/<int:workshop_id>/edit/",
         views.workshop_profile_edit,
         name="workshop_profile_edit",
     ),
+
+    # Workshop Services
     path(
         "workshop-services/<int:branch_id>/add/",
         views.workshop_service_add,
@@ -37,20 +42,50 @@ urlpatterns = [
         views.workshop_service_deactivate,
         name="workshop_service_deactivate",
     ),
+
+    # Workshop Bookings
+    path(
+        "workshop-bookings/<int:appointment_id>/confirm/",
+        views.workshop_booking_confirm,
+        name="workshop_booking_confirm",
+    ),
+    path(
+        "workshop-bookings/<int:appointment_id>/reject/",
+        views.workshop_booking_reject,
+        name="workshop_booking_reject",
+    ),
+    path(
+        "workshop-bookings/<int:appointment_id>/cancel/",
+        views.workshop_booking_cancel,
+        name="workshop_booking_cancel",
+    ),
+    path(
+        "workshop-bookings/<int:appointment_id>/alternative/",
+        views.workshop_booking_alternative,
+        name="workshop_booking_alternative",
+    ),
+    path(
+        "workshop-bookings/<int:appointment_id>/assign-mechanic/",
+        views.workshop_booking_assign_mechanic,
+        name="workshop_booking_assign_mechanic",
+    ),
+    path(
+        "workshop-bookings/<int:appointment_id>/start/",
+        views.workshop_booking_start,
+        name="workshop_booking_start",
+    ),
+    path(
+        "workshop-bookings/<int:appointment_id>/complete/",
+        views.workshop_booking_complete,
+        name="workshop_booking_complete",
+    ),
+
+    # QR Pairing
     path(
         "workshop-pairing/",
         views.qr_pairing,
         name="qr_pairing",
     ),
-
-    # Temporary development login
-    path(
-        "workshop-dev-login/",
-        views.workshop_dev_login,
-        name="workshop_dev_login",
-    ),
-
-    # Original QR pairing API
     path(
         "website-api/pairing/generate/",
         views.pairing_generate,
@@ -60,6 +95,13 @@ urlpatterns = [
         "website-api/pairing/exchange/",
         views.pairing_exchange,
         name="pairing_exchange",
+    ),
+
+    # Temporary Development Login
+    path(
+        "workshop-dev-login/",
+        views.workshop_dev_login,
+        name="workshop_dev_login",
     ),
 
     # Logout

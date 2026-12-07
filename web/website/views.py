@@ -11,11 +11,15 @@ import qrcode
 
 from django.conf import settings
 from django.contrib import messages
-from django.http import JsonResponse
+from django.http import JsonResponse, HttpResponseNotAllowed
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+
+# ---------------------------------------------------------
+# BACKEND API HELPERS
+# ---------------------------------------------------------
 
 def backend_post(endpoint, payload):
     base_url = getattr(
@@ -195,12 +199,25 @@ def make_qr_data_uri(code):
     return f"data:image/png;base64,{encoded}"
 
 
+def extract_api_items(data):
+    if isinstance(data, list):
+        return data
+
+    if isinstance(data, dict):
+        if isinstance(data.get("results"), list):
+            return data["results"]
+
+        if isinstance(data.get("data"), list):
+            return data["data"]
+
+    return []
+
+
 # ---------------------------------------------------------
 # TEMPORARY WORKSHOP OWNER DEVELOPMENT LOGIN
 # ---------------------------------------------------------
 
 def workshop_dev_login(request):
-    # Development login must never work in production.
     if not settings.DEBUG:
         return redirect("qr_pairing")
 
@@ -392,8 +409,7 @@ def workshop_dashboard(request):
         request.session.flush()
         return redirect("qr_pairing")
 
-    # Temporary development session:
-    # Do not call the backend with a fake token.
+    # Development preview must never use a fake backend token.
     if request.session.get("website_dev_mode"):
         if not settings.DEBUG:
             request.session.flush()
@@ -422,29 +438,16 @@ def workshop_dashboard(request):
             context,
         )
 
-    # Original QR-authenticated session requires a real token.
+    # Real QR-authenticated session.
     token = request.session.get("website_access_token")
 
     if not token:
         request.session.flush()
         return redirect("qr_pairing")
 
-    def extract_items(data):
-        if isinstance(data, list):
-            return data
-
-        if isinstance(data, dict):
-            if isinstance(data.get("results"), list):
-                return data["results"]
-
-            if isinstance(data.get("data"), list):
-                return data["data"]
-
-        return []
-
     api_errors = []
 
-    # Fetch workshops owned by the authenticated Workshop Owner.
+    # Fetch workshops owned by this Workshop Owner.
     status_code, data = backend_get("workshops/", token)
 
     if status_code == 401:
@@ -453,11 +456,14 @@ def workshop_dashboard(request):
 
     if status_code != 200:
         api_errors.append(
-            backend_error_message(data, "Unable to load workshops.")
+            backend_error_message(
+                data,
+                "Unable to load workshops.",
+            )
         )
         workshops = []
     else:
-        workshops = extract_items(data)
+        workshops = extract_api_items(data)
 
     total_branches = 0
     total_active_services = 0
@@ -489,7 +495,7 @@ def workshop_dashboard(request):
             workshop["branches"] = []
             continue
 
-        branches = extract_items(branch_data)
+        branches = extract_api_items(branch_data)
         workshop["branches"] = branches
         total_branches += len(branches)
 
@@ -500,6 +506,9 @@ def workshop_dashboard(request):
                 branch["services"] = []
                 branch["departments"] = []
                 branch["operating_hours"] = []
+                branch["appointments"] = []
+                branch["staff"] = []
+                branch["mechanics"] = []
                 continue
 
             # Fetch branch services.
@@ -513,7 +522,7 @@ def workshop_dashboard(request):
                 return redirect("qr_pairing")
 
             if status_code == 200:
-                services = extract_items(service_data)
+                services = extract_api_items(service_data)
             else:
                 services = []
                 api_errors.append(
@@ -542,7 +551,9 @@ def workshop_dashboard(request):
                 return redirect("qr_pairing")
 
             if status_code == 200:
-                branch["departments"] = extract_items(department_data)
+                branch["departments"] = extract_api_items(
+                    department_data
+                )
             else:
                 branch["departments"] = []
                 api_errors.append(
@@ -563,7 +574,9 @@ def workshop_dashboard(request):
                 return redirect("qr_pairing")
 
             if status_code == 200:
-                branch["operating_hours"] = extract_items(hours_data)
+                branch["operating_hours"] = extract_api_items(
+                    hours_data
+                )
             else:
                 branch["operating_hours"] = []
                 api_errors.append(
@@ -573,6 +586,61 @@ def workshop_dashboard(request):
                     )
                 )
 
+            # Fetch appointments for this branch.
+            status_code, appointment_data = backend_get(
+                f"appointments/?branch={branch_id}",
+                token,
+            )
+
+            if status_code == 401:
+                request.session.flush()
+                return redirect("qr_pairing")
+
+            if status_code == 200:
+                branch["appointments"] = extract_api_items(
+                    appointment_data
+                )
+            else:
+                branch["appointments"] = []
+                api_errors.append(
+                    backend_error_message(
+                        appointment_data,
+                        "Unable to load branch bookings.",
+                    )
+                )
+
+            # Fetch branch staff for mechanic assignment.
+            status_code, staff_data = backend_get(
+                f"staff/?branch={branch_id}",
+                token,
+            )
+
+            if status_code == 401:
+                request.session.flush()
+                return redirect("qr_pairing")
+
+            if status_code == 200:
+                branch["staff"] = extract_api_items(staff_data)
+
+                branch["mechanics"] = [
+                    staff_member
+                    for staff_member in branch["staff"]
+                    if (
+                        staff_member.get("mechanic_profile")
+                        and staff_member.get("is_active")
+                    )
+                ]
+            else:
+                branch["staff"] = []
+                branch["mechanics"] = []
+                api_errors.append(
+                    backend_error_message(
+                        staff_data,
+                        "Unable to load branch staff.",
+                    )
+                )
+
+    # Select the first workshop and its primary branch.
     selected_workshop = workshops[0] if workshops else None
 
     selected_branches = (
@@ -612,6 +680,193 @@ def workshop_dashboard(request):
 
 
 # ---------------------------------------------------------
+# WORKSHOP OWNER BOOKING MANAGEMENT
+# ---------------------------------------------------------
+
+def _booking_action_redirect():
+    return redirect(
+        reverse("workshop_dashboard") + "#bookings"
+    )
+
+
+def _booking_owner_token(request):
+    if not request.session.get("website_authenticated"):
+        return None
+
+    user = request.session.get("website_user", {})
+
+    if user.get("role") != "WORKSHOP_OWNER":
+        request.session.flush()
+        return None
+
+    if request.session.get("website_dev_mode"):
+        messages.error(
+            request,
+            "Booking management requires QR authentication.",
+        )
+        return None
+
+    token = request.session.get("website_access_token")
+
+    if not token:
+        request.session.flush()
+        return None
+
+    return token
+
+
+def _booking_action(request, appointment_id, action, payload=None):
+    token = _booking_owner_token(request)
+
+    if not token:
+        if request.session.get("website_dev_mode"):
+            return _booking_action_redirect()
+
+        return redirect("qr_pairing")
+
+    endpoint = f"appointments/{appointment_id}/{action}/"
+
+    status_code, data = backend_authenticated_request(
+        endpoint,
+        token,
+        "POST",
+        payload or {},
+    )
+
+    if status_code == 401:
+        request.session.flush()
+        return redirect("qr_pairing")
+
+    if 200 <= status_code < 300:
+        messages.success(
+            request,
+            data.get("message", "Booking updated successfully.")
+            if isinstance(data, dict)
+            else "Booking updated successfully.",
+        )
+    else:
+        messages.error(
+            request,
+            backend_error_message(
+                data,
+                "Unable to update this booking.",
+            ),
+        )
+
+    return _booking_action_redirect()
+
+
+@require_POST
+def workshop_booking_confirm(request, appointment_id):
+    scheduled_datetime = request.POST.get(
+        "scheduled_datetime", ""
+    ).strip()
+
+    if not scheduled_datetime:
+        messages.error(
+            request,
+            "Please select a scheduled date and time.",
+        )
+        return _booking_action_redirect()
+
+    return _booking_action(
+        request,
+        appointment_id,
+        "confirm",
+        {"scheduled_datetime": scheduled_datetime},
+    )
+
+
+@require_POST
+def workshop_booking_reject(request, appointment_id):
+    reason = request.POST.get("reason", "").strip()
+
+    if not reason:
+        messages.error(
+            request,
+            "A rejection reason is required.",
+        )
+        return _booking_action_redirect()
+
+    return _booking_action(
+        request,
+        appointment_id,
+        "reject",
+        {"reason": reason},
+    )
+
+
+@require_POST
+def workshop_booking_cancel(request, appointment_id):
+    reason = request.POST.get("reason", "").strip()
+
+    return _booking_action(
+        request,
+        appointment_id,
+        "cancel",
+        {"reason": reason},
+    )
+
+
+@require_POST
+def workshop_booking_alternative(request, appointment_id):
+    proposed_datetime = request.POST.get(
+        "proposed_datetime", ""
+    ).strip()
+
+    if not proposed_datetime:
+        messages.error(
+            request,
+            "Please select an alternative date and time.",
+        )
+        return _booking_action_redirect()
+
+    return _booking_action(
+        request,
+        appointment_id,
+        "alternatives",
+        {"proposed_datetime": proposed_datetime},
+    )
+
+
+@require_POST
+def workshop_booking_assign_mechanic(request, appointment_id):
+    mechanic_id = request.POST.get("mechanic_id", "").strip()
+
+    if not mechanic_id.isdigit():
+        messages.error(
+            request,
+            "Please select a valid mechanic.",
+        )
+        return _booking_action_redirect()
+
+    return _booking_action(
+        request,
+        appointment_id,
+        "assign-mechanic",
+        {"mechanic_id": int(mechanic_id)},
+    )
+
+
+@require_POST
+def workshop_booking_start(request, appointment_id):
+    return _booking_action(
+        request,
+        appointment_id,
+        "start",
+    )
+
+
+@require_POST
+def workshop_booking_complete(request, appointment_id):
+    return _booking_action(
+        request,
+        appointment_id,
+        "complete",
+    )
+
+
+# ---------------------------------------------------------
 # WORKSHOP OWNER PROFILE MANAGEMENT
 # ---------------------------------------------------------
 
@@ -632,7 +887,6 @@ def workshop_profile_edit(request, workshop_id):
         request.session.flush()
         return redirect("qr_pairing")
 
-    # Development Login must never modify real backend data.
     if request.session.get("website_dev_mode"):
         messages.error(
             request,
@@ -647,7 +901,6 @@ def workshop_profile_edit(request, workshop_id):
         request.session.flush()
         return redirect("qr_pairing")
 
-    # Read and validate submitted profile fields.
     name = request.POST.get("name", "").strip()
     description = request.POST.get("description", "").strip()
     email = request.POST.get("email", "").strip()
@@ -671,7 +924,6 @@ def workshop_profile_edit(request, workshop_id):
         "phone": phone,
     }
 
-    # Update the authenticated owner's workshop through the API.
     status_code, data = backend_authenticated_request(
         f"workshops/{workshop_id}/",
         token,
@@ -703,7 +955,6 @@ def workshop_profile_edit(request, workshop_id):
 # ---------------------------------------------------------
 # WORKSHOP OWNER SERVICE MANAGEMENT
 # ---------------------------------------------------------
-
 
 def _service_action_redirect():
     return redirect(
@@ -942,7 +1193,11 @@ def pairing_exchange(request):
 
     if not code:
         return JsonResponse(
-            {"detail": "Pairing session expired. Generate a new QR code."},
+            {
+                "detail": (
+                    "Pairing session expired. Generate a new QR code."
+                )
+            },
             status=400,
         )
 
@@ -962,7 +1217,10 @@ def pairing_exchange(request):
 
         return JsonResponse({
             "status": "failed",
-            "detail": data.get("detail", "Pairing failed or expired."),
+            "detail": data.get(
+                "detail",
+                "Pairing failed or expired.",
+            ),
         }, status=status_code if status_code >= 400 else 502)
 
     user = data.get("user") or {}
@@ -970,7 +1228,11 @@ def pairing_exchange(request):
     if user.get("role") != "WORKSHOP_OWNER":
         request.session.flush()
         return JsonResponse(
-            {"detail": "Only Workshop Owners can access this website."},
+            {
+                "detail": (
+                    "Only Workshop Owners can access this website."
+                )
+            },
             status=403,
         )
 
@@ -992,7 +1254,10 @@ def pairing_exchange(request):
 
 @require_POST
 def website_logout(request):
-    is_development_session = request.session.get("website_dev_mode", False)
+    is_development_session = request.session.get(
+        "website_dev_mode",
+        False,
+    )
 
     request.session.flush()
 
