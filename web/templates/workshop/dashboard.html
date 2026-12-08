@@ -938,7 +938,6 @@
                             </div>
 
                             <!-- Add Branch -->
-                            {% if not development_mode %}
                                 <details class="service-edit-details">
                                     <summary>Add New Branch</summary>
 
@@ -1024,12 +1023,6 @@
                                         </form>
                                     </div>
                                 </details>
-                            {% else %}
-                                <div class="empty-state" style="margin-top: 14px;">
-                                    Branch management is disabled in Development Login.
-                                    Use QR authentication to manage real workshop branches.
-                                </div>
-                            {% endif %}
 
                             {% if workshop.branches %}
                                 {% for branch in workshop.branches %}
@@ -1089,7 +1082,7 @@
                                         </div>
 
                                         <!-- Edit and Deactivate Branch -->
-                                        {% if not development_mode and branch.is_active %}
+                                        {% if branch.is_active %}
                                             <details class="service-edit-details">
                                                 <summary>Edit Branch Details</summary>
 
@@ -1187,12 +1180,6 @@
                                                     Deactivate Branch
                                                 </button>
                                             </form>
-                                        {% endif %}
-
-                                        {% if development_mode %}
-                                            <p style="margin-top: 14px; font-size: 12px;">
-                                                Branch editing and deactivation require QR authentication.
-                                            </p>
                                         {% endif %}
 
                                         <div style="margin-top: 20px;">
@@ -1311,13 +1298,7 @@
                     </p>
                 </div>
             </div>
-
-            {% if development_mode %}
-                <div class="empty-state">
-                    Development preview: real customer bookings require
-                    a connected Workshop Owner account.
-                </div>
-            {% elif workshops %}
+{% if workshops %}
                 {% for workshop in workshops %}
                     {% for branch in workshop.branches %}
                         <div class="panel">

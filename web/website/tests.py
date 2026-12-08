@@ -174,15 +174,21 @@ class AdminAuthenticationTests(TestCase):
         }
         session.save()
 
-        mock_backend.return_value = (
-            200,
-            {
-                "id": 1,
-                "username": "admin",
-                "email": "admin@example.com",
-                "role": "ADMIN",
-            },
-        )
+        mock_backend.side_effect = [
+            (
+                200,
+                {
+                    "id": 1,
+                    "username": "admin",
+                    "email": "admin@example.com",
+                    "role": "ADMIN",
+                },
+            ),
+            (
+                200,
+                [],
+            ),
+        ]
 
         response = self.client.get(reverse("admin_dashboard"))
 
@@ -190,10 +196,17 @@ class AdminAuthenticationTests(TestCase):
         self.assertContains(response, "Admin Dashboard")
         self.assertContains(response, "Development Preview")
 
-        mock_backend.assert_called_once_with(
+        mock_backend.assert_any_call(
             "auth/profile/",
             "admin-test-token",
         )
+
+        mock_backend.assert_any_call(
+            "workshops/admin/applications/",
+            "admin-test-token",
+        )
+
+        self.assertEqual(mock_backend.call_count, 2)
 
     @patch("website.views.backend_get")
     def test_dashboard_rejects_non_admin_profile(self, mock_backend):
@@ -418,108 +431,6 @@ class WorkshopLogoutTests(TestCase):
         self.assertEqual(response.status_code, 405)
 
 
-@override_settings(DEBUG=True)
-class WorkshopDevelopmentLoginTests(TestCase):
-
-    def test_development_login_page_loads(self):
-        response = self.client.get(
-            reverse("workshop_dev_login")
-        )
-
-        self.assertEqual(response.status_code, 200)
-
-    def test_valid_development_credentials_create_session(self):
-        response = self.client.post(
-            reverse("workshop_dev_login"),
-            {
-                "username": "workshop_demo",
-                "password": "Demo@12345",
-            },
-        )
-
-        self.assertRedirects(
-            response,
-            reverse("workshop_dashboard"),
-            fetch_redirect_response=False,
-        )
-
-        session = self.client.session
-
-        self.assertTrue(session["website_authenticated"])
-        self.assertTrue(session["website_dev_mode"])
-        self.assertEqual(
-            session["website_user"]["role"],
-            "WORKSHOP_OWNER",
-        )
-        self.assertNotIn("website_access_token", session)
-
-    def test_invalid_development_credentials_are_rejected(self):
-        response = self.client.post(
-            reverse("workshop_dev_login"),
-            {
-                "username": "wrong_user",
-                "password": "wrong_password",
-            },
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertNotIn(
-            "website_authenticated",
-            self.client.session,
-        )
-
-    @patch("website.views.backend_get")
-    def test_development_dashboard_does_not_call_backend(
-        self,
-        mock_backend,
-    ):
-        session = self.client.session
-        session["website_authenticated"] = True
-        session["website_dev_mode"] = True
-        session["website_user"] = {
-            "username": "workshop_demo",
-            "role": "WORKSHOP_OWNER",
-        }
-        session.save()
-
-        response = self.client.get(
-            reverse("workshop_dashboard")
-        )
-
-        self.assertEqual(response.status_code, 200)
-        mock_backend.assert_not_called()
-
-    @override_settings(DEBUG=False)
-    def test_development_login_is_blocked_when_debug_is_false(self):
-        response = self.client.get(
-            reverse("workshop_dev_login")
-        )
-
-        self.assertRedirects(
-            response,
-            reverse("qr_pairing"),
-        )
-
-    def test_development_logout_clears_session(self):
-        session = self.client.session
-        session["website_authenticated"] = True
-        session["website_dev_mode"] = True
-        session["website_user"] = {
-            "username": "workshop_demo",
-            "role": "WORKSHOP_OWNER",
-        }
-        session.save()
-
-        response = self.client.post(
-            reverse("website_logout")
-        )
-
-        self.assertRedirects(
-            response,
-            reverse("workshop_dev_login"),
-        )
-        self.assertEqual(dict(self.client.session), {})
-
 class WorkshopServiceTests(TestCase):
 
     def setUp(self):
@@ -658,26 +569,6 @@ class WorkshopServiceTests(TestCase):
         response = self.client.post(
             reverse("workshop_service_add", args=[5]),
             payload,
-        )
-
-        self.assertRedirects(
-            response,
-            reverse("workshop_dashboard") + "#services",
-            fetch_redirect_response=False,
-        )
-        mock_backend.assert_not_called()
-
-    @override_settings(DEBUG=True)
-    @patch("website.views.backend_authenticated_request")
-    def test_development_login_cannot_modify_services(self, mock_backend):
-        session = self.client.session
-        session["website_dev_mode"] = True
-        session.pop("website_access_token", None)
-        session.save()
-
-        response = self.client.post(
-            reverse("workshop_service_add", args=[5]),
-            self.valid_payload,
         )
 
         self.assertRedirects(
@@ -840,29 +731,6 @@ class WorkshopProfileTests(TestCase):
         self.assertEqual(dict(self.client.session), {})
         mock_backend.assert_not_called()
 
-    @override_settings(DEBUG=True)
-    @patch("website.views.backend_authenticated_request")
-    def test_development_login_cannot_modify_profile(
-        self,
-        mock_backend,
-    ):
-        session = self.client.session
-        session["website_dev_mode"] = True
-        session.pop("website_access_token", None)
-        session.save()
-
-        response = self.client.post(
-            reverse("workshop_profile_edit", args=[5]),
-            self.valid_payload,
-        )
-
-        self.assertRedirects(
-            response,
-            reverse("workshop_dashboard") + "#workshop-profile",
-            fetch_redirect_response=False,
-        )
-        mock_backend.assert_not_called()
-
     @patch("website.views.backend_authenticated_request")
     def test_missing_profile_name_blocks_backend_request(
         self,
@@ -957,6 +825,247 @@ class WorkshopProfileTests(TestCase):
         self.assertEqual(response.status_code, 405)
         mock_backend.assert_not_called()
 
+class WorkshopBookingTests(TestCase):
+
+    def setUp(self):
+        session = self.client.session
+        session["website_authenticated"] = True
+        session["website_user"] = {
+            "username": "workshop_owner",
+            "role": "WORKSHOP_OWNER",
+        }
+        session["website_access_token"] = "workshop-test-token"
+        session.save()
+
+    def assert_booking_redirect(self, response):
+        self.assertRedirects(
+            response,
+            reverse("workshop_dashboard") + "#bookings",
+            fetch_redirect_response=False,
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_booking_confirm_sends_post_request(self, mock_backend):
+        mock_backend.return_value = (200, {"message": "Confirmed"})
+
+        response = self.client.post(
+            reverse("workshop_booking_confirm", args=[15]),
+            {"scheduled_datetime": "2026-12-08T10:30"},
+        )
+
+        self.assert_booking_redirect(response)
+        mock_backend.assert_called_once_with(
+            "appointments/15/confirm/",
+            "workshop-test-token",
+            "POST",
+            {"scheduled_datetime": "2026-12-08T10:30"},
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_booking_reject_sends_post_request(self, mock_backend):
+        mock_backend.return_value = (200, {"message": "Rejected"})
+
+        response = self.client.post(
+            reverse("workshop_booking_reject", args=[15]),
+            {"reason": "Workshop is fully booked."},
+        )
+
+        self.assert_booking_redirect(response)
+        mock_backend.assert_called_once_with(
+            "appointments/15/reject/",
+            "workshop-test-token",
+            "POST",
+            {"reason": "Workshop is fully booked."},
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_booking_cancel_sends_post_request(self, mock_backend):
+        mock_backend.return_value = (200, {"message": "Cancelled"})
+
+        response = self.client.post(
+            reverse("workshop_booking_cancel", args=[15]),
+            {"reason": "Customer requested cancellation."},
+        )
+
+        self.assert_booking_redirect(response)
+        mock_backend.assert_called_once_with(
+            "appointments/15/cancel/",
+            "workshop-test-token",
+            "POST",
+            {"reason": "Customer requested cancellation."},
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_booking_alternative_sends_post_request(self, mock_backend):
+        mock_backend.return_value = (200, {"message": "Alternative proposed"})
+
+        response = self.client.post(
+            reverse("workshop_booking_alternative", args=[15]),
+            {"proposed_datetime": "2026-12-09T11:00"},
+        )
+
+        self.assert_booking_redirect(response)
+        mock_backend.assert_called_once_with(
+            "appointments/15/alternatives/",
+            "workshop-test-token",
+            "POST",
+            {"proposed_datetime": "2026-12-09T11:00"},
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_booking_assign_mechanic_sends_post_request(self, mock_backend):
+        mock_backend.return_value = (200, {"message": "Mechanic assigned"})
+
+        response = self.client.post(
+            reverse("workshop_booking_assign_mechanic", args=[15]),
+            {"mechanic_id": "12"},
+        )
+
+        self.assert_booking_redirect(response)
+        mock_backend.assert_called_once_with(
+            "appointments/15/assign-mechanic/",
+            "workshop-test-token",
+            "POST",
+            {"mechanic_id": 12},
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_booking_start_sends_post_request(self, mock_backend):
+        mock_backend.return_value = (200, {"message": "Service started"})
+
+        response = self.client.post(
+            reverse("workshop_booking_start", args=[15])
+        )
+
+        self.assert_booking_redirect(response)
+        mock_backend.assert_called_once_with(
+            "appointments/15/start/",
+            "workshop-test-token",
+            "POST",
+            {},
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_booking_complete_sends_post_request(self, mock_backend):
+        mock_backend.return_value = (200, {"message": "Service completed"})
+
+        response = self.client.post(
+            reverse("workshop_booking_complete", args=[15])
+        )
+
+        self.assert_booking_redirect(response)
+        mock_backend.assert_called_once_with(
+            "appointments/15/complete/",
+            "workshop-test-token",
+            "POST",
+            {},
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_missing_confirmation_datetime_blocks_request(self, mock_backend):
+        response = self.client.post(
+            reverse("workshop_booking_confirm", args=[15]),
+            {"scheduled_datetime": ""},
+        )
+
+        self.assert_booking_redirect(response)
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_missing_rejection_reason_blocks_request(self, mock_backend):
+        response = self.client.post(
+            reverse("workshop_booking_reject", args=[15]),
+            {"reason": ""},
+        )
+
+        self.assert_booking_redirect(response)
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_missing_alternative_datetime_blocks_request(self, mock_backend):
+        response = self.client.post(
+            reverse("workshop_booking_alternative", args=[15]),
+            {"proposed_datetime": ""},
+        )
+
+        self.assert_booking_redirect(response)
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_invalid_mechanic_id_blocks_request(self, mock_backend):
+        response = self.client.post(
+            reverse("workshop_booking_assign_mechanic", args=[15]),
+            {"mechanic_id": "invalid"},
+        )
+
+        self.assert_booking_redirect(response)
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_non_workshop_owner_cannot_modify_bookings(self, mock_backend):
+        session = self.client.session
+        session["website_user"] = {
+            "username": "customer",
+            "role": "CUSTOMER",
+        }
+        session.save()
+
+        response = self.client.post(
+            reverse("workshop_booking_cancel", args=[15])
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("qr_pairing"),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(dict(self.client.session), {})
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_missing_booking_token_clears_session(self, mock_backend):
+        session = self.client.session
+        session.pop("website_access_token")
+        session.save()
+
+        response = self.client.post(
+            reverse("workshop_booking_start", args=[15])
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("qr_pairing"),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(dict(self.client.session), {})
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_booking_unauthorized_response_clears_session(self, mock_backend):
+        mock_backend.return_value = (
+            401,
+            {"detail": "Unauthorized"},
+        )
+
+        response = self.client.post(
+            reverse("workshop_booking_start", args=[15])
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("qr_pairing"),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(dict(self.client.session), {})
+
+    @patch("website.views.backend_authenticated_request")
+    def test_booking_action_rejects_get_request(self, mock_backend):
+        response = self.client.get(
+            reverse("workshop_booking_confirm", args=[15])
+        )
+
+        self.assertEqual(response.status_code, 405)
+        mock_backend.assert_not_called()
 
 class WorkshopBranchTests(TestCase):
 
@@ -1157,25 +1266,6 @@ class WorkshopBranchTests(TestCase):
         self.assert_branch_redirect(response)
         mock_backend.assert_not_called()
 
-    @override_settings(DEBUG=True)
-    @patch("website.views.backend_authenticated_request")
-    def test_development_login_cannot_modify_branches(
-        self,
-        mock_backend,
-    ):
-        session = self.client.session
-        session["website_dev_mode"] = True
-        session.pop("website_access_token", None)
-        session.save()
-
-        response = self.client.post(
-            reverse("workshop_branch_add", args=[5]),
-            self.valid_payload,
-        )
-
-        self.assert_branch_redirect(response)
-        mock_backend.assert_not_called()
-
     @patch("website.views.backend_authenticated_request")
     def test_non_workshop_owner_cannot_modify_branches(
         self,
@@ -1250,3 +1340,401 @@ class WorkshopBranchTests(TestCase):
 
         self.assertEqual(response.status_code, 405)
         mock_backend.assert_not_called()
+
+class WorkshopOwnerAuthenticationTests(TestCase):
+
+    def setUp(self):
+        self.registration_data = {
+            "username": "new_workshop_owner",
+            "email": "owner@example.com",
+            "first_name": "Test",
+            "last_name": "Owner",
+            "password": "StrongPass123",
+            "password_confirm": "StrongPass123",
+            "business_name": "Test Auto Workshop",
+            "business_email": "workshop@example.com",
+            "business_phone": "03001234567",
+            "business_address": "Main Road",
+            "city": "Rawalpindi",
+            "description": "Test workshop",
+        }
+
+    @patch("website.views.backend_post")
+    def test_workshop_owner_can_login_with_username(self, mock_backend):
+        mock_backend.return_value = (
+            200,
+            {
+                "token": "workshop-token",
+                "user": {
+                    "id": 10,
+                    "username": "owner",
+                    "email": "owner@example.com",
+                    "role": "WORKSHOP_OWNER",
+                },
+            },
+        )
+
+        response = self.client.post(
+            reverse("workshop_owner_login"),
+            {
+                "username": "owner",
+                "password": "StrongPass123",
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("workshop_dashboard"),
+            fetch_redirect_response=False,
+        )
+
+        self.assertTrue(self.client.session["website_authenticated"])
+        self.assertEqual(
+            self.client.session["website_access_token"],
+            "workshop-token",
+        )
+        self.assertEqual(
+            self.client.session["website_user"]["role"],
+            "WORKSHOP_OWNER",
+        )
+
+        mock_backend.assert_called_once_with(
+            "auth/login/",
+            {
+                "username": "owner",
+                "password": "StrongPass123",
+            },
+        )
+
+    @patch("website.views.backend_post")
+    def test_workshop_owner_can_login_with_email(self, mock_backend):
+        mock_backend.return_value = (
+            200,
+            {
+                "token": "workshop-token",
+                "user": {
+                    "id": 10,
+                    "username": "owner",
+                    "email": "owner@example.com",
+                    "role": "WORKSHOP_OWNER",
+                },
+            },
+        )
+
+        response = self.client.post(
+            reverse("workshop_owner_login"),
+            {
+                "username": "owner@example.com",
+                "password": "StrongPass123",
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("workshop_dashboard"),
+            fetch_redirect_response=False,
+        )
+
+        mock_backend.assert_called_once_with(
+            "auth/login/",
+            {
+                "email": "owner@example.com",
+                "password": "StrongPass123",
+            },
+        )
+
+    @patch("website.views.backend_post")
+    def test_non_workshop_owner_cannot_login(self, mock_backend):
+        mock_backend.return_value = (
+            200,
+            {
+                "token": "customer-token",
+                "user": {
+                    "id": 11,
+                    "username": "customer",
+                    "role": "CUSTOMER",
+                },
+            },
+        )
+
+        response = self.client.post(
+            reverse("workshop_owner_login"),
+            {
+                "username": "customer",
+                "password": "StrongPass123",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "This account is not an approved Workshop Owner.",
+        )
+        self.assertNotIn(
+            "website_authenticated",
+            self.client.session,
+        )
+
+    @patch("website.views.backend_post")
+    def test_workshop_login_requires_credentials(self, mock_backend):
+        response = self.client.post(
+            reverse("workshop_owner_login"),
+            {
+                "username": "",
+                "password": "",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "Please enter your email/username and password.",
+        )
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    @patch("website.views.backend_post")
+    def test_workshop_registration_submits_application(
+        self,
+        mock_backend_post,
+        mock_authenticated_request,
+    ):
+        mock_backend_post.side_effect = [
+            (201, {"id": 20}),
+            (
+                200,
+                {
+                    "token": "new-customer-token",
+                    "user": {
+                        "id": 20,
+                        "username": "new_workshop_owner",
+                        "email": "owner@example.com",
+                        "role": "CUSTOMER",
+                    },
+                },
+            ),
+        ]
+
+        mock_authenticated_request.return_value = (
+            201,
+            {"id": 30, "status": "PENDING"},
+        )
+
+        response = self.client.post(
+            reverse("workshop_owner_register"),
+            self.registration_data,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "Your account and workshop application have been submitted successfully.",
+        )
+        self.assertContains(response, "pending")
+
+        self.assertEqual(mock_backend_post.call_count, 2)
+
+        mock_backend_post.assert_any_call(
+            "auth/register/",
+            {
+                "username": "new_workshop_owner",
+                "email": "owner@example.com",
+                "first_name": "Test",
+                "last_name": "Owner",
+                "password": "StrongPass123",
+                "password_confirm": "StrongPass123",
+            },
+        )
+
+        mock_backend_post.assert_any_call(
+            "auth/login/",
+            {
+                "email": "owner@example.com",
+                "password": "StrongPass123",
+            },
+        )
+
+        mock_authenticated_request.assert_called_once_with(
+            "workshops/applications/",
+            "new-customer-token",
+            "POST",
+            {
+                "business_name": "Test Auto Workshop",
+                "business_email": "workshop@example.com",
+                "business_phone": "03001234567",
+                "business_address": "Main Road",
+                "city": "Rawalpindi",
+                "description": "Test workshop",
+            },
+        )
+
+    @patch("website.views.backend_post")
+    def test_registration_rejects_password_mismatch(self, mock_backend):
+        payload = self.registration_data.copy()
+        payload["password_confirm"] = "DifferentPass123"
+
+        response = self.client.post(
+            reverse("workshop_owner_register"),
+            payload,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Passwords do not match.")
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_post")
+    def test_registration_rejects_short_password(self, mock_backend):
+        payload = self.registration_data.copy()
+        payload["password"] = "short"
+        payload["password_confirm"] = "short"
+
+        response = self.client.post(
+            reverse("workshop_owner_register"),
+            payload,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "Password must contain at least 8 characters.",
+        )
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_post")
+    def test_registration_requires_all_required_fields(self, mock_backend):
+        payload = self.registration_data.copy()
+        payload["business_name"] = ""
+
+        response = self.client.post(
+            reverse("workshop_owner_register"),
+            payload,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "Please complete all required fields.",
+        )
+        mock_backend.assert_not_called()
+
+
+class AdminWorkshopApplicationReviewTests(TestCase):
+
+    def setUp(self):
+        session = self.client.session
+        session["admin_authenticated"] = True
+        session["admin_access_token"] = "admin-test-token"
+        session["admin_user"] = {
+            "id": 1,
+            "username": "admin",
+            "role": "ADMIN",
+        }
+        session.save()
+
+    def review(self, payload):
+        return self.client.post(
+            reverse(
+                "admin_workshop_application_review",
+                args=[25],
+            ),
+            data=payload,
+            content_type="application/json",
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_admin_can_approve_workshop_application(self, mock_backend):
+        mock_backend.return_value = (
+            200,
+            {"message": "Approved"},
+        )
+
+        response = self.review('{"status": "APPROVED"}')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["success"])
+
+        mock_backend.assert_called_once_with(
+            "workshops/admin/applications/25/review/",
+            "admin-test-token",
+            "PATCH",
+            {
+                "status": "APPROVED",
+                "admin_note": "",
+            },
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_admin_can_reject_with_reason(self, mock_backend):
+        mock_backend.return_value = (
+            200,
+            {"message": "Rejected"},
+        )
+
+        response = self.review(
+            '{"status": "REJECTED", "admin_note": "Invalid documents"}'
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["success"])
+
+        mock_backend.assert_called_once_with(
+            "workshops/admin/applications/25/review/",
+            "admin-test-token",
+            "PATCH",
+            {
+                "status": "REJECTED",
+                "admin_note": "Invalid documents",
+            },
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_admin_cannot_reject_without_reason(self, mock_backend):
+        response = self.review('{"status": "REJECTED"}')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()["success"])
+        self.assertEqual(
+            response.json()["message"],
+            "Please provide a rejection reason.",
+        )
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_admin_review_rejects_invalid_status(self, mock_backend):
+        response = self.review('{"status": "PENDING"}')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()["success"])
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_admin_review_rejects_invalid_json(self, mock_backend):
+        response = self.review('invalid-json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()["success"])
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_admin_review_requires_authenticated_session(self, mock_backend):
+        session = self.client.session
+        session.flush()
+
+        response = self.review('{"status": "APPROVED"}')
+
+        self.assertEqual(response.status_code, 401)
+        self.assertFalse(response.json()["success"])
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_admin_review_returns_backend_error(self, mock_backend):
+        mock_backend.return_value = (
+            400,
+            {"detail": "Application cannot be reviewed."},
+        )
+
+        response = self.review('{"status": "APPROVED"}')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()["success"])
+        mock_backend.assert_called_once()

@@ -1,6 +1,5 @@
 
 import base64
-import hmac
 import json
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
@@ -214,63 +213,6 @@ def extract_api_items(data):
 
 
 # ---------------------------------------------------------
-# TEMPORARY WORKSHOP OWNER DEVELOPMENT LOGIN
-# ---------------------------------------------------------
-
-def workshop_dev_login(request):
-    if not settings.DEBUG:
-        return redirect("qr_pairing")
-
-    if request.session.get("website_authenticated"):
-        user = request.session.get("website_user", {})
-
-        if user.get("role") == "WORKSHOP_OWNER":
-            return redirect("workshop_dashboard")
-
-    error = ""
-
-    if request.method == "POST":
-        username = request.POST.get("username", "")
-        password = request.POST.get("password", "")
-
-        valid_username = hmac.compare_digest(
-            username,
-            "workshop_demo",
-        )
-
-        valid_password = hmac.compare_digest(
-            password,
-            "Demo@12345",
-        )
-
-        if valid_username and valid_password:
-            request.session.flush()
-            request.session.cycle_key()
-
-            request.session["website_authenticated"] = True
-            request.session["website_dev_mode"] = True
-
-            request.session["website_user"] = {
-                "username": "workshop_demo",
-                "first_name": "Demo Workshop Owner",
-                "email": "demo@smartautocare.local",
-                "role": "WORKSHOP_OWNER",
-            }
-
-            request.session.set_expiry(2 * 60 * 60)
-
-            return redirect("workshop_dashboard")
-
-        error = "Invalid development username or password."
-
-    return render(
-        request,
-        "website/workshop_dev_login.html",
-        {"error": error},
-    )
-
-
-# ---------------------------------------------------------
 # ADMIN LOGIN
 # ---------------------------------------------------------
 
@@ -288,7 +230,6 @@ def admin_login(request):
             error_message = (
                 "Please enter your email/username and password."
             )
-
         else:
             if "@" in identifier:
                 payload = {
@@ -314,12 +255,10 @@ def admin_login(request):
                     error_message = (
                         "Invalid response received from the backend."
                     )
-
                 elif user.get("role") != "ADMIN":
                     error_message = (
                         "This account does not have Admin access."
                     )
-
                 else:
                     request.session.flush()
                     request.session.cycle_key()
@@ -338,7 +277,6 @@ def admin_login(request):
                     request.session.set_expiry(8 * 60 * 60)
 
                     return redirect("admin_dashboard")
-
             else:
                 error_message = backend_error_message(
                     data,
@@ -351,6 +289,10 @@ def admin_login(request):
         {"error_message": error_message},
     )
 
+
+# ---------------------------------------------------------
+# ADMIN DASHBOARD
+# ---------------------------------------------------------
 
 def admin_dashboard(request):
     token = request.session.get("admin_access_token")
@@ -373,10 +315,32 @@ def admin_dashboard(request):
             "role": profile.get("role"),
         }
 
+        applications_status, applications_data = backend_get(
+            "workshops/admin/applications/",
+            token,
+        )
+
+        applications_error = ""
+
+        if applications_status == 200:
+            workshop_applications = extract_api_items(
+                applications_data
+            )
+        else:
+            workshop_applications = []
+            applications_error = backend_error_message(
+                applications_data,
+                "Unable to load workshop applications from the backend.",
+            )
+
         return render(
             request,
             "admin/dashboard.html",
-            {"admin_user": request.session["admin_user"]},
+            {
+                "admin_user": request.session["admin_user"],
+                "workshop_applications": workshop_applications,
+                "applications_error": applications_error,
+            },
         )
 
     request.session.flush()
@@ -389,16 +353,123 @@ def admin_dashboard(request):
     return redirect("admin_login")
 
 
+# ---------------------------------------------------------
+# ADMIN WORKSHOP APPLICATION REVIEW
+# ---------------------------------------------------------
+
+@require_POST
+def admin_workshop_application_review(request, application_id):
+    token = request.session.get("admin_access_token")
+
+    if not request.session.get("admin_authenticated") or not token:
+        return JsonResponse(
+            {
+                "success": False,
+                "message": "Admin session expired. Please login again.",
+            },
+            status=401,
+        )
+
+    try:
+        payload = json.loads(
+            request.body.decode("utf-8")
+        )
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse(
+            {
+                "success": False,
+                "message": "Invalid request data.",
+            },
+            status=400,
+        )
+
+    if not isinstance(payload, dict):
+        return JsonResponse(
+            {
+                "success": False,
+                "message": "Invalid request data.",
+            },
+            status=400,
+        )
+
+    review_status = str(
+        payload.get("status", "")
+    ).strip().upper()
+
+    admin_note = str(
+        payload.get("admin_note", "")
+    ).strip()
+
+    if review_status not in ("APPROVED", "REJECTED"):
+        return JsonResponse(
+            {
+                "success": False,
+                "message": "Invalid application review status.",
+            },
+            status=400,
+        )
+
+    if review_status == "REJECTED" and not admin_note:
+        return JsonResponse(
+            {
+                "success": False,
+                "message": "Please provide a rejection reason.",
+            },
+            status=400,
+        )
+
+    if review_status == "APPROVED":
+        admin_note = ""
+
+    backend_status, response_data = backend_authenticated_request(
+        f"workshops/admin/applications/{application_id}/review/",
+        token,
+        "PATCH",
+        {
+            "status": review_status,
+            "admin_note": admin_note,
+        },
+    )
+
+    if 200 <= backend_status < 300:
+        return JsonResponse(
+            {
+                "success": True,
+                "message": (
+                    "Workshop application approved successfully."
+                    if review_status == "APPROVED"
+                    else "Workshop application rejected successfully."
+                ),
+            }
+        )
+
+    return JsonResponse(
+        {
+            "success": False,
+            "message": backend_error_message(
+                response_data,
+                "The backend could not process this application review.",
+            ),
+        },
+        status=(
+            backend_status
+            if 400 <= backend_status <= 599
+            else 502
+        ),
+    )
+
+
+# ---------------------------------------------------------
+# ADMIN LOGOUT
+# ---------------------------------------------------------
+
 @require_POST
 def admin_logout(request):
     request.session.flush()
     return redirect("admin_login")
-
-
 # ---------------------------------------------------------
 # WORKSHOP OWNER DASHBOARD
 # ---------------------------------------------------------
-
 def workshop_dashboard(request):
     if not request.session.get("website_authenticated"):
         return redirect("qr_pairing")
@@ -408,35 +479,6 @@ def workshop_dashboard(request):
     if user.get("role") != "WORKSHOP_OWNER":
         request.session.flush()
         return redirect("qr_pairing")
-
-    # Development preview must never use a fake backend token.
-    if request.session.get("website_dev_mode"):
-        if not settings.DEBUG:
-            request.session.flush()
-            return redirect("qr_pairing")
-
-        context = {
-            "website_user": user,
-            "workshops": [],
-            "selected_workshop": None,
-            "branches": [],
-            "selected_branch": None,
-            "total_workshops": 0,
-            "total_branches": 0,
-            "total_active_services": 0,
-            "api_errors": [
-                "Development preview: QR authentication is not active. "
-                "Real workshop data is unavailable in this temporary mode."
-            ],
-            "api_error": "",
-            "development_mode": True,
-        }
-
-        return render(
-            request,
-            "workshop/dashboard.html",
-            context,
-        )
 
     # Real QR-authenticated session.
     token = request.session.get("website_access_token")
@@ -669,7 +711,6 @@ def workshop_dashboard(request):
         "total_active_services": total_active_services,
         "api_errors": api_errors,
         "api_error": api_errors[0] if api_errors else "",
-        "development_mode": False,
     }
 
     return render(
@@ -699,12 +740,6 @@ def _booking_owner_token(request):
         request.session.flush()
         return None
 
-    if request.session.get("website_dev_mode"):
-        messages.error(
-            request,
-            "Booking management requires QR authentication.",
-        )
-        return None
 
     token = request.session.get("website_access_token")
 
@@ -719,8 +754,6 @@ def _booking_action(request, appointment_id, action, payload=None):
     token = _booking_owner_token(request)
 
     if not token:
-        if request.session.get("website_dev_mode"):
-            return _booking_action_redirect()
 
         return redirect("qr_pairing")
 
@@ -887,13 +920,6 @@ def workshop_profile_edit(request, workshop_id):
         request.session.flush()
         return redirect("qr_pairing")
 
-    if request.session.get("website_dev_mode"):
-        messages.error(
-            request,
-            "Profile management requires QR authentication. "
-            "Development Login cannot change real backend data.",
-        )
-        return _workshop_profile_redirect()
 
     token = request.session.get("website_access_token")
 
@@ -972,13 +998,6 @@ def _service_owner_token(request):
         request.session.flush()
         return None, redirect("qr_pairing")
 
-    if request.session.get("website_dev_mode"):
-        messages.error(
-            request,
-            "Service management requires QR authentication. "
-            "Development Login cannot change real backend data.",
-        )
-        return None, _service_action_redirect()
 
     token = request.session.get("website_access_token")
 
@@ -1151,6 +1170,189 @@ def workshop_service_deactivate(request, service_id):
 # ORIGINAL QR PAIRING
 # ---------------------------------------------------------
 
+
+# ---------------------------------------------------------
+# WORKSHOP OWNER WEBSITE AUTHENTICATION
+# ---------------------------------------------------------
+
+def _start_workshop_owner_session(request, token, user):
+    request.session.flush()
+    request.session.cycle_key()
+
+    request.session["website_access_token"] = token
+    request.session["website_user"] = {
+        "id": user.get("id"),
+        "username": user.get("username", ""),
+        "email": user.get("email", ""),
+        "first_name": user.get("first_name", ""),
+        "last_name": user.get("last_name", ""),
+        "role": user.get("role"),
+    }
+    request.session["website_authenticated"] = True
+    request.session.set_expiry(8 * 60 * 60)
+
+
+def workshop_owner_login(request):
+    if request.session.get("website_authenticated"):
+        user = request.session.get("website_user", {})
+        if user.get("role") == "WORKSHOP_OWNER":
+            return redirect("workshop_dashboard")
+        request.session.flush()
+
+    error_message = ""
+
+    if request.method == "POST":
+        identifier = request.POST.get("username", "").strip()
+        password = request.POST.get("password", "")
+
+        if not identifier or not password:
+            error_message = "Please enter your email/username and password."
+        else:
+            payload = (
+                {"email": identifier, "password": password}
+                if "@" in identifier
+                else {"username": identifier, "password": password}
+            )
+
+            status_code, data = backend_post("auth/login/", payload)
+
+            if status_code == 200:
+                token = data.get("token")
+                user = data.get("user") or {}
+
+                if not token or not isinstance(user, dict):
+                    error_message = "Invalid response received from the backend."
+                elif user.get("role") != "WORKSHOP_OWNER":
+                    error_message = (
+                        "This account is not an approved Workshop Owner. "
+                        "If you submitted a workshop application, wait for Admin approval."
+                    )
+                else:
+                    _start_workshop_owner_session(request, token, user)
+                    return redirect("workshop_dashboard")
+            else:
+                error_message = backend_error_message(
+                    data,
+                    "Login failed. Please check your credentials.",
+                )
+
+    return render(request, "website/qr_pairing.html", {
+        "active_tab": "login",
+        "error_message": error_message,
+    })
+
+
+def workshop_owner_register(request):
+    error_message = ""
+    success_message = ""
+
+    if request.method == "POST":
+        username = request.POST.get("username", "").strip()
+        email = request.POST.get("email", "").strip()
+        first_name = request.POST.get("first_name", "").strip()
+        last_name = request.POST.get("last_name", "").strip()
+        password = request.POST.get("password", "")
+        password_confirm = request.POST.get("password_confirm", "")
+
+        business_name = request.POST.get("business_name", "").strip()
+        business_email = request.POST.get("business_email", "").strip()
+        business_phone = request.POST.get("business_phone", "").strip()
+        business_address = request.POST.get("business_address", "").strip()
+        city = request.POST.get("city", "").strip()
+        description = request.POST.get("description", "").strip()
+
+        required = [
+            username, email, first_name, last_name, password,
+            password_confirm, business_name, business_email,
+            business_phone, business_address, city,
+        ]
+
+        if not all(required):
+            error_message = "Please complete all required fields."
+        elif password != password_confirm:
+            error_message = "Passwords do not match."
+        elif len(password) < 8:
+            error_message = "Password must contain at least 8 characters."
+        else:
+            registration_payload = {
+                "username": username,
+                "email": email,
+                "first_name": first_name,
+                "last_name": last_name,
+                "password": password,
+                "password_confirm": password_confirm,
+            }
+
+            register_status, register_data = backend_post(
+                "auth/register/",
+                registration_payload,
+            )
+
+            if register_status not in (200, 201):
+                error_message = backend_error_message(
+                    register_data,
+                    "Registration failed. Please check your details.",
+                )
+            else:
+                login_status, login_data = backend_post(
+                    "auth/login/",
+                    {"email": email, "password": password},
+                )
+
+                token = login_data.get("token") if isinstance(login_data, dict) else None
+                user = login_data.get("user") or {} if isinstance(login_data, dict) else {}
+
+                if login_status != 200 or not token or not isinstance(user, dict):
+                    error_message = (
+                        "Your account was created, but we could not submit "
+                        "the workshop application automatically. Please try "
+                        "logging in or contact the administrator."
+                    )
+                elif user.get("role") != "CUSTOMER":
+                    error_message = (
+                        "Your account was created, but its current role does "
+                        "not allow a new workshop application."
+                    )
+                else:
+                    application_payload = {
+                        "business_name": business_name,
+                        "business_email": business_email,
+                        "business_phone": business_phone,
+                        "business_address": business_address,
+                        "city": city,
+                        "description": description,
+                    }
+
+                    app_status, app_data = backend_authenticated_request(
+                        "workshops/applications/",
+                        token,
+                        "POST",
+                        application_payload,
+                    )
+
+                    if app_status in (200, 201):
+                        success_message = (
+                            "Your account and workshop application have been "
+                            "submitted successfully. Your application is pending "
+                            "Admin approval. You can log in to the Workshop "
+                            "Owner Dashboard after approval."
+                        )
+                    else:
+                        error_message = (
+                            "Your account was created, but the workshop "
+                            "application was not submitted: "
+                            + backend_error_message(
+                                app_data,
+                                "Please sign in and contact the administrator."
+                            )
+                        )
+
+    return render(request, "website/qr_pairing.html", {
+        "active_tab": "register",
+        "error_message": error_message,
+        "success_message": success_message,
+    })
+
 def qr_pairing(request):
     if request.session.get("website_authenticated"):
         user = request.session.get("website_user", {})
@@ -1242,7 +1444,6 @@ def pairing_exchange(request):
     request.session["website_user"] = user
     request.session["website_authenticated"] = True
     request.session.pop("website_pairing_code", None)
-    request.session.pop("website_dev_mode", None)
 
     request.session.set_expiry(8 * 60 * 60)
 
@@ -1254,18 +1455,8 @@ def pairing_exchange(request):
 
 @require_POST
 def website_logout(request):
-    is_development_session = request.session.get(
-        "website_dev_mode",
-        False,
-    )
-
     request.session.flush()
-
-    if is_development_session:
-        return redirect("workshop_dev_login")
-
     return redirect("qr_pairing")
-# ---------------------------------------------------------
 # WORKSHOP BRANCH MANAGEMENT
 # ---------------------------------------------------------
 
@@ -1285,13 +1476,6 @@ def _branch_owner_token(request):
         request.session.flush()
         return None, redirect("qr_pairing")
 
-    if request.session.get("website_dev_mode"):
-        messages.error(
-            request,
-            "Branch management requires QR authentication. "
-            "Development Login cannot change real backend data.",
-        )
-        return None, _branch_action_redirect()
 
     token = request.session.get("website_access_token")
 

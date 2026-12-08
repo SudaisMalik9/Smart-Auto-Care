@@ -11,6 +11,11 @@ urlpatterns = [
     path("admin-login/", views.admin_login, name="admin_login"),
     path("admin-dashboard/", views.admin_dashboard, name="admin_dashboard"),
     path("admin-logout/", views.admin_logout, name="admin_logout"),
+    path(
+        "admin-workshop-applications/<int:application_id>/review/",
+        views.admin_workshop_application_review,
+        name="admin_workshop_application_review",
+    ),
 
     # Workshop Owner Dashboard
     path(
@@ -97,6 +102,17 @@ urlpatterns = [
         name="workshop_booking_complete",
     ),
 
+    # Workshop Owner Authentication
+    path(
+        "workshop-login/",
+        views.workshop_owner_login,
+        name="workshop_owner_login",
+    ),
+    path(
+        "register-workshop/",
+        views.workshop_owner_register,
+        name="workshop_owner_register",
+    ),
     # QR Pairing
     path(
         "workshop-pairing/",
@@ -112,13 +128,6 @@ urlpatterns = [
         "website-api/pairing/exchange/",
         views.pairing_exchange,
         name="pairing_exchange",
-    ),
-
-    # Temporary Development Login
-    path(
-        "workshop-dev-login/",
-        views.workshop_dev_login,
-        name="workshop_dev_login",
     ),
 
     # Logout
