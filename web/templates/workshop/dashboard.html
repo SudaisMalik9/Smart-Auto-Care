@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -515,6 +514,37 @@
             margin-bottom: 0;
         }
 
+        .branch-management-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 9px;
+            align-items: center;
+            margin-top: 15px;
+        }
+
+        .branch-checkbox-field {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            padding: 10px 12px;
+            background: var(--white);
+            border: 1px solid var(--border);
+            border-radius: 7px;
+            min-height: 42px;
+        }
+
+        .branch-checkbox-field input {
+            width: auto;
+            accent-color: var(--primary);
+        }
+
+        .branch-checkbox-field label {
+            color: var(--text);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
         .table-wrap {
             overflow-x: auto;
             margin-top: 12px;
@@ -898,8 +928,108 @@
                             </div>
                         </details>
 
+                        <!-- Branch Management -->
                         <div style="margin-top: 22px;">
-                            <h3>Workshop Branches</h3>
+                            <div class="branch-heading">
+                                <h3>Workshop Branches</h3>
+                                <span class="status status-primary">
+                                    {{ workshop.branches|length }} Branches
+                                </span>
+                            </div>
+
+                            <!-- Add Branch -->
+                            {% if not development_mode %}
+                                <details class="service-edit-details">
+                                    <summary>Add New Branch</summary>
+
+                                    <div class="service-form-panel">
+                                        <h4>Register a New Workshop Branch</h4>
+
+                                        <form method="POST"
+                                              action="{% url 'workshop_branch_add' workshop.id %}">
+                                            {% csrf_token %}
+
+                                            <div class="service-form-grid">
+                                                <div class="service-form-field">
+                                                    <label for="branch-name-{{ workshop.id }}">
+                                                        Branch Name
+                                                    </label>
+                                                    <input type="text"
+                                                           id="branch-name-{{ workshop.id }}"
+                                                           name="name"
+                                                           maxlength="150"
+                                                           required
+                                                           placeholder="e.g. Main Branch">
+                                                </div>
+
+                                                <div class="service-form-field">
+                                                    <label for="branch-city-{{ workshop.id }}">
+                                                        City
+                                                    </label>
+                                                    <input type="text"
+                                                           id="branch-city-{{ workshop.id }}"
+                                                           name="city"
+                                                           maxlength="100"
+                                                           placeholder="Enter city">
+                                                </div>
+
+                                                <div class="service-form-field full-width">
+                                                    <label for="branch-address-{{ workshop.id }}">
+                                                        Address
+                                                    </label>
+                                                    <textarea id="branch-address-{{ workshop.id }}"
+                                                              name="address"
+                                                              placeholder="Enter complete branch address"></textarea>
+                                                </div>
+
+                                                <div class="service-form-field">
+                                                    <label for="branch-phone-{{ workshop.id }}">
+                                                        Phone
+                                                    </label>
+                                                    <input type="text"
+                                                           id="branch-phone-{{ workshop.id }}"
+                                                           name="phone"
+                                                           maxlength="30"
+                                                           placeholder="Enter branch phone">
+                                                </div>
+
+                                                <div class="service-form-field">
+                                                    <label for="branch-email-{{ workshop.id }}">
+                                                        Email
+                                                    </label>
+                                                    <input type="email"
+                                                           id="branch-email-{{ workshop.id }}"
+                                                           name="email"
+                                                           placeholder="branch@example.com">
+                                                </div>
+
+                                                <div class="service-form-field full-width">
+                                                    <div class="branch-checkbox-field">
+                                                        <input type="checkbox"
+                                                               id="branch-primary-{{ workshop.id }}"
+                                                               name="is_primary">
+                                                        <label for="branch-primary-{{ workshop.id }}">
+                                                            Set as Primary Branch
+                                                        </label>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div class="service-form-actions">
+                                                <button type="submit"
+                                                        class="service-action-button">
+                                                    Add Branch
+                                                </button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </details>
+                            {% else %}
+                                <div class="empty-state" style="margin-top: 14px;">
+                                    Branch management is disabled in Development Login.
+                                    Use QR authentication to manage real workshop branches.
+                                </div>
+                            {% endif %}
 
                             {% if workshop.branches %}
                                 {% for branch in workshop.branches %}
@@ -957,6 +1087,113 @@
                                                 </span>
                                             </div>
                                         </div>
+
+                                        <!-- Edit and Deactivate Branch -->
+                                        {% if not development_mode and branch.is_active %}
+                                            <details class="service-edit-details">
+                                                <summary>Edit Branch Details</summary>
+
+                                                <div class="service-form-panel">
+                                                    <h4>Update {{ branch.name }}</h4>
+
+                                                    <form method="POST"
+                                                          action="{% url 'workshop_branch_edit' branch.id %}">
+                                                        {% csrf_token %}
+
+                                                        <div class="service-form-grid">
+                                                            <div class="service-form-field">
+                                                                <label for="edit-branch-name-{{ branch.id }}">
+                                                                    Branch Name
+                                                                </label>
+                                                                <input type="text"
+                                                                       id="edit-branch-name-{{ branch.id }}"
+                                                                       name="name"
+                                                                       value="{{ branch.name|default:'' }}"
+                                                                       maxlength="150"
+                                                                       required>
+                                                            </div>
+
+                                                            <div class="service-form-field">
+                                                                <label for="edit-branch-city-{{ branch.id }}">
+                                                                    City
+                                                                </label>
+                                                                <input type="text"
+                                                                       id="edit-branch-city-{{ branch.id }}"
+                                                                       name="city"
+                                                                       value="{{ branch.city|default:'' }}"
+                                                                       maxlength="100">
+                                                            </div>
+
+                                                            <div class="service-form-field full-width">
+                                                                <label for="edit-branch-address-{{ branch.id }}">
+                                                                    Address
+                                                                </label>
+                                                                <textarea id="edit-branch-address-{{ branch.id }}"
+                                                                          name="address">{{ branch.address|default:'' }}</textarea>
+                                                            </div>
+
+                                                            <div class="service-form-field">
+                                                                <label for="edit-branch-phone-{{ branch.id }}">
+                                                                    Phone
+                                                                </label>
+                                                                <input type="text"
+                                                                       id="edit-branch-phone-{{ branch.id }}"
+                                                                       name="phone"
+                                                                       value="{{ branch.phone|default:'' }}"
+                                                                       maxlength="30">
+                                                            </div>
+
+                                                            <div class="service-form-field">
+                                                                <label for="edit-branch-email-{{ branch.id }}">
+                                                                    Email
+                                                                </label>
+                                                                <input type="email"
+                                                                       id="edit-branch-email-{{ branch.id }}"
+                                                                       name="email"
+                                                                       value="{{ branch.email|default:'' }}">
+                                                            </div>
+
+                                                            <div class="service-form-field full-width">
+                                                                <div class="branch-checkbox-field">
+                                                                    <input type="checkbox"
+                                                                           id="edit-branch-primary-{{ branch.id }}"
+                                                                           name="is_primary"
+                                                                           {% if branch.is_primary %}checked{% endif %}>
+                                                                    <label for="edit-branch-primary-{{ branch.id }}">
+                                                                        Set as Primary Branch
+                                                                    </label>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="service-form-actions">
+                                                            <button type="submit"
+                                                                    class="service-action-button">
+                                                                Save Branch Changes
+                                                            </button>
+                                                        </div>
+                                                    </form>
+                                                </div>
+                                            </details>
+
+                                            <form method="POST"
+                                                  action="{% url 'workshop_branch_deactivate' branch.id %}"
+                                                  style="margin-top: 12px;"
+                                                  onsubmit="return confirm('Are you sure you want to deactivate this branch?');">
+                                                {% csrf_token %}
+
+                                                <button type="submit"
+                                                        class="service-action-button service-deactivate-button">
+                                                    Deactivate Branch
+                                                </button>
+                                            </form>
+                                        {% endif %}
+
+                                        {% if development_mode %}
+                                            <p style="margin-top: 14px; font-size: 12px;">
+                                                Branch editing and deactivation require QR authentication.
+                                            </p>
+                                        {% endif %}
 
                                         <div style="margin-top: 20px;">
                                             <h3>Departments</h3>

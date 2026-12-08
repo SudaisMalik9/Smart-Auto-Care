@@ -1265,3 +1265,175 @@ def website_logout(request):
         return redirect("workshop_dev_login")
 
     return redirect("qr_pairing")
+# ---------------------------------------------------------
+# WORKSHOP BRANCH MANAGEMENT
+# ---------------------------------------------------------
+
+def _branch_action_redirect():
+    return redirect(
+        reverse("workshop_dashboard") + "#workshop-profile"
+    )
+
+
+def _branch_owner_token(request):
+    if not request.session.get("website_authenticated"):
+        return None, redirect("qr_pairing")
+
+    user = request.session.get("website_user", {})
+
+    if user.get("role") != "WORKSHOP_OWNER":
+        request.session.flush()
+        return None, redirect("qr_pairing")
+
+    if request.session.get("website_dev_mode"):
+        messages.error(
+            request,
+            "Branch management requires QR authentication. "
+            "Development Login cannot change real backend data.",
+        )
+        return None, _branch_action_redirect()
+
+    token = request.session.get("website_access_token")
+
+    if not token:
+        request.session.flush()
+        return None, redirect("qr_pairing")
+
+    return token, None
+
+
+def _branch_form_payload(request):
+    name = request.POST.get("name", "").strip()
+    address = request.POST.get("address", "").strip()
+    city = request.POST.get("city", "").strip()
+    phone = request.POST.get("phone", "").strip()
+    email = request.POST.get("email", "").strip()
+
+    if not name:
+        return None, "Branch name is required."
+
+    if len(name) > 150:
+        return None, "Branch name cannot exceed 150 characters."
+
+    if len(city) > 100:
+        return None, "City cannot exceed 100 characters."
+
+    if len(phone) > 30:
+        return None, "Phone cannot exceed 30 characters."
+
+    if email and (
+        "@" not in email
+        or email.startswith("@")
+        or email.endswith("@")
+    ):
+        return None, "Enter a valid branch email address."
+
+    return {
+        "name": name,
+        "address": address,
+        "city": city,
+        "phone": phone,
+        "email": email,
+        "is_primary": request.POST.get("is_primary") == "on",
+    }, None
+
+
+def _handle_branch_api_response(
+    request,
+    status_code,
+    data,
+    success_message,
+):
+    if status_code == 401:
+        request.session.flush()
+        return redirect("qr_pairing")
+
+    if status_code in (200, 201, 202, 204):
+        messages.success(request, success_message)
+    else:
+        messages.error(
+            request,
+            backend_error_message(
+                data,
+                "Unable to complete the branch operation.",
+            ),
+        )
+
+    return _branch_action_redirect()
+
+
+@require_POST
+def workshop_branch_add(request, workshop_id):
+    token, response = _branch_owner_token(request)
+
+    if response:
+        return response
+
+    payload, error = _branch_form_payload(request)
+
+    if error:
+        messages.error(request, error)
+        return _branch_action_redirect()
+
+    status_code, data = backend_authenticated_request(
+        f"workshops/{workshop_id}/branches/",
+        token,
+        "POST",
+        payload,
+    )
+
+    return _handle_branch_api_response(
+        request,
+        status_code,
+        data,
+        "Branch added successfully.",
+    )
+
+
+@require_POST
+def workshop_branch_edit(request, branch_id):
+    token, response = _branch_owner_token(request)
+
+    if response:
+        return response
+
+    payload, error = _branch_form_payload(request)
+
+    if error:
+        messages.error(request, error)
+        return _branch_action_redirect()
+
+    status_code, data = backend_authenticated_request(
+        f"workshops/branches/{branch_id}/",
+        token,
+        "PATCH",
+        payload,
+    )
+
+    return _handle_branch_api_response(
+        request,
+        status_code,
+        data,
+        "Branch updated successfully.",
+    )
+
+
+@require_POST
+def workshop_branch_deactivate(request, branch_id):
+    token, response = _branch_owner_token(request)
+
+    if response:
+        return response
+
+    status_code, data = backend_authenticated_request(
+        f"workshops/branches/{branch_id}/",
+        token,
+        "DELETE",
+    )
+
+    return _handle_branch_api_response(
+        request,
+        status_code,
+        data,
+        "Branch deactivated successfully.",
+    )

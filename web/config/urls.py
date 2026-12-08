@@ -26,6 +26,23 @@ urlpatterns = [
         name="workshop_profile_edit",
     ),
 
+    # Workshop Branches
+    path(
+        "workshop-branches/<int:workshop_id>/add/",
+        views.workshop_branch_add,
+        name="workshop_branch_add",
+    ),
+    path(
+        "workshop-branches/<int:branch_id>/edit/",
+        views.workshop_branch_edit,
+        name="workshop_branch_edit",
+    ),
+    path(
+        "workshop-branches/<int:branch_id>/deactivate/",
+        views.workshop_branch_deactivate,
+        name="workshop_branch_deactivate",
+    ),
+
     # Workshop Services
     path(
         "workshop-services/<int:branch_id>/add/",
