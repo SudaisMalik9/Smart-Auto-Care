@@ -4,6 +4,7 @@ import 'operating_hours_screen.dart';
 import 'staff_management_screen.dart';
 import 'workshop_chat_screen.dart';
 import '../services/auth_service.dart';
+import '../services/appointment_service.dart';
 import '../services/workshop_service.dart';
 import 'website_qr_scanner_screen.dart';
 
@@ -28,6 +29,10 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
   List<Map<String, dynamic>> branches = [];
   List<Map<String, dynamic>> services = [];
   List<Map<String, dynamic>> departments = [];
+
+  List<Map<String, dynamic>> _appointments = [];
+  bool _isAppointmentsLoading = false;
+  String? _appointmentsError;
 
   Map<String, dynamic>? selectedWorkshop;
   Map<String, dynamic>? selectedBranch;
@@ -68,6 +73,8 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
           branches = [];
           services = [];
           departments = [];
+          _appointments = [];
+          _appointmentsError = null;
         });
         return;
       }
@@ -106,6 +113,8 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
         selectedBranch = null;
         services = [];
         departments = [];
+        _appointments = [];
+        _appointmentsError = null;
       });
       return;
     }
@@ -145,6 +154,44 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
     } catch (e) {
       _message('Could not load branch information: $e');
     }
+
+    await _loadAppointments();
+  }
+
+  Future<void> _loadAppointments() async {
+    if (selectedBranch == null) {
+      if (!mounted) return;
+      setState(() {
+        _appointments = [];
+        _appointmentsError = null;
+        _isAppointmentsLoading = false;
+      });
+      return;
+    }
+
+    if (mounted) {
+      setState(() {
+        _isAppointmentsLoading = true;
+        _appointmentsError = null;
+      });
+    }
+
+    try {
+      final result = await AppointmentService.getAppointments(
+        branchId: branchId,
+      );
+      if (!mounted) return;
+      setState(() => _appointments = result);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _appointmentsError = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isAppointmentsLoading = false);
+      }
+    }
   }
 
   Future<void> _selectWorkshop(int id) async {
@@ -156,6 +203,8 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
       branches = [];
       services = [];
       departments = [];
+      _appointments = [];
+      _appointmentsError = null;
       _isLoading = true;
     });
 
@@ -1149,12 +1198,232 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
 
   Widget _buildBookingsPage() {
     return _pageLayout(
-      child: _emptyCard(
-        Icons.calendar_month,
-        'Bookings API integration pending',
-        'Real customer bookings will appear here after the booking endpoints are connected.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text('Customer Bookings', style: _headingStyle),
+              ),
+              IconButton(
+                tooltip: 'Refresh bookings',
+                onPressed: _isAppointmentsLoading ? null : _loadAppointments,
+                icon: const Icon(Icons.refresh, color: workshopBlue),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (selectedBranch != null)
+            Text(
+              'Branch: ${selectedBranch!['name'] ?? 'Selected branch'}',
+              style: const TextStyle(color: Colors.blueGrey),
+            ),
+          const SizedBox(height: 14),
+          if (selectedBranch == null)
+            _emptyCard(
+              Icons.store_outlined,
+              'No branch selected',
+              'Create or select a workshop branch to view its bookings.',
+            )
+          else if (_isAppointmentsLoading)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(28),
+                child: CircularProgressIndicator(),
+              ),
+            )
+          else if (_appointmentsError != null)
+            _card(
+              child: Column(
+                children: [
+                  const Icon(Icons.cloud_off, color: Colors.red, size: 38),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Could not load bookings',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: workshopNavy,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _appointmentsError!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.blueGrey),
+                  ),
+                  const SizedBox(height: 12),
+                  ElevatedButton.icon(
+                    onPressed: _loadAppointments,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Try Again'),
+                  ),
+                ],
+              ),
+            )
+          else if (_appointments.isEmpty)
+            _emptyCard(
+              Icons.calendar_month_outlined,
+              'No bookings yet',
+              'Customer appointment requests for this branch will appear here.',
+            )
+          else ...[
+            Text(
+              '${_appointments.length} booking(s)',
+              style: const TextStyle(
+                color: Colors.blueGrey,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 10),
+            ..._appointments.map(_bookingCard),
+          ],
+        ],
       ),
     );
+  }
+
+  Widget _bookingCard(Map<String, dynamic> appointment) {
+    final vehicle = appointment['vehicle_details'] is Map
+        ? Map<String, dynamic>.from(appointment['vehicle_details'] as Map)
+        : <String, dynamic>{};
+    final status =
+        appointment['status_display']?.toString() ??
+        appointment['status']?.toString() ??
+        'Unknown';
+    final vehicleName = [vehicle['make'], vehicle['model']]
+        .where((value) => value != null && value.toString().trim().isNotEmpty)
+        .join(' ');
+    final registration = vehicle['registration_number']?.toString() ?? '';
+    final dateValue =
+        appointment['scheduled_datetime'] ?? appointment['preferred_datetime'];
+    final dateText = _formatAppointmentDate(dateValue);
+    final vehicleText = [
+      if (vehicleName.isNotEmpty) vehicleName,
+      if (registration.isNotEmpty) registration,
+    ].join(' • ');
+
+    return _card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const CircleAvatar(
+                backgroundColor: Color(0xFFEAF3FF),
+                child: Icon(Icons.calendar_month, color: workshopBlue),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      appointment['customer_name']?.toString() ??
+                          'Customer booking',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: workshopNavy,
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      appointment['service_name']?.toString() ??
+                          'Service not specified',
+                      style: const TextStyle(color: Colors.blueGrey),
+                    ),
+                  ],
+                ),
+              ),
+              _appointmentStatusBadge(status),
+            ],
+          ),
+          const Divider(height: 22),
+          _bookingInfoRow(
+            Icons.directions_car,
+            vehicleText.isEmpty ? 'Vehicle details unavailable' : vehicleText,
+          ),
+          const SizedBox(height: 8),
+          _bookingInfoRow(Icons.access_time, dateText),
+          const SizedBox(height: 8),
+          _bookingInfoRow(
+            Icons.store,
+            appointment['branch_name']?.toString() ?? 'Branch not specified',
+          ),
+          if ((appointment['customer_notes']?.toString() ?? '').isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _bookingInfoRow(
+              Icons.notes,
+              appointment['customer_notes'].toString(),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _bookingInfoRow(IconData icon, String value) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 17, color: Colors.blueGrey),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Text(
+            value,
+            style: const TextStyle(fontSize: 13, color: Colors.blueGrey),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _appointmentStatusBadge(String status) {
+    final normalized = status.toUpperCase();
+    final Color color = normalized.contains('CONFIRM')
+        ? Colors.green
+        : normalized.contains('PENDING')
+        ? Colors.orange
+        : normalized.contains('REJECT') || normalized.contains('CANCEL')
+        ? Colors.red
+        : normalized.contains('PROGRESS')
+        ? Colors.blue
+        : Colors.blueGrey;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Text(
+        status,
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  String _formatAppointmentDate(dynamic value) {
+    if (value == null || value.toString().isEmpty) {
+      return 'Date/time not specified';
+    }
+    final parsed = DateTime.tryParse(value.toString());
+    if (parsed == null) return value.toString();
+    final local = parsed.toLocal();
+    final date =
+        '${local.day.toString().padLeft(2, '0')}/'
+        '${local.month.toString().padLeft(2, '0')}/${local.year}';
+    final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final minute = local.minute.toString().padLeft(2, '0');
+    final period = local.hour >= 12 ? 'PM' : 'AM';
+    return '$date • $hour:$minute $period';
   }
 
   Widget _buildJobsPage() {
