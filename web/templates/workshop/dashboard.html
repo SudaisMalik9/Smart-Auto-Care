@@ -1276,7 +1276,8 @@
                         </div>
                     </div>
                 {% endfor %}
-            {% else %}
+
+                        {% else %}
                 <div class="empty-state">
                     {% if api_errors %}
                         Workshop information could not be loaded.
@@ -1285,7 +1286,20 @@
                         No workshops have been registered under your account yet.
                     {% endif %}
                 </div>
+
+{% if not api_errors %}
+    <div class="panel" style="margin-top: 18px;">
+        <h3>Workshop Not Available</h3>
+        <p class="section-description">
+            No workshop is currently linked to your account.
+            Workshop registration must be submitted through the
+            official registration process and approved by Admin.
+            Direct workshop creation from this dashboard is disabled.
+        </p>
+    </div>
+{% endif %}
             {% endif %}
+
         </section>
 
         <!-- Bookings -->
@@ -1409,7 +1423,11 @@
                                                         {{ appointment.rejection_reason }}
                                                     </span>
                                                 </div>
-                                            {% endif %}
+                                           {% endif %}
+
+
+
+
 
                                             {% if appointment.cancellation_reason %}
                                                 <div class="detail-item" style="grid-column: 1 / -1;">
@@ -1612,18 +1630,58 @@
                 </div>
             </div>
 
-            <div class="panel">
-                <span class="status status-pending">Integration Pending</span>
+            {% if workshops %}
+                {% for workshop in workshops %}
+                    {% for branch in workshop.branches %}
+                        <div class="panel">
+                            <h3>{{ workshop.name }} ? {{ branch.name }}</h3>
 
-                <h3 style="margin-top: 12px;">
-                    Repair Job Management
-                </h3>
+                            {% if branch.repair_jobs %}
+                                {% for job in branch.repair_jobs %}
+                                    <article class="booking-card">
+                                        <div class="booking-card-header">
+                                            <div>
+                                                <h3>Job #{{ job.job_number|default:job.id }}</h3>
+                                                <p>
+                                                    {{ job.vehicle_name|default:"Vehicle" }}
+                                                    {% if job.registration_number %}
+                                                        ? {{ job.registration_number }}
+                                                    {% endif %}
+                                                </p>
+                                            </div>
+                                            <span class="status status-pending">
+                                                {{ job.status|default:"Unknown"|cut:"_" }}
+                                            </span>
+                                        </div>
 
-                <p>
-                    Repair job records will appear here after the repair-job
-                    data is connected to this dashboard.
-                </p>
-            </div>
+                                        <div class="booking-details">
+                                            <p><strong>Customer:</strong> {{ job.customer_name|default:"Not available" }}</p>
+                                            <p><strong>Customer email:</strong> {{ job.customer_email|default:"Not available" }}</p>
+                                            <p><strong>Mechanic:</strong> {{ job.mechanic_name|default:"Not assigned" }}</p>
+                                            <p><strong>Received:</strong> {{ job.received_at|default:"Not available" }}</p>
+                                            {% if job.started_at %}
+                                                <p><strong>Started:</strong> {{ job.started_at }}</p>
+                                            {% endif %}
+                                            {% if job.completed_at %}
+                                                <p><strong>Completed:</strong> {{ job.completed_at }}</p>
+                                            {% endif %}
+                                            {% if job.customer_concern %}
+                                                <p><strong>Customer concern:</strong> {{ job.customer_concern }}</p>
+                                            {% endif %}
+                                        </div>
+                                    </article>
+                                {% endfor %}
+                            {% else %}
+                                <div class="empty-state">
+                                    No repair jobs are currently available for this branch.
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                {% endfor %}
+            {% else %}
+                <div class="empty-state">No workshop data is available.</div>
+            {% endif %}
         </section>
 
         <!-- Services -->
@@ -2016,18 +2074,58 @@
             </div>
 
             <div class="panel">
-                <span class="status status-pending">
-                    Integration Pending
-                </span>
+                <div class="branch-heading">
+                    <div>
+                        <h3>Workshop Notifications</h3>
+                        <p>{{ unread_notification_count }} unread notification(s)</p>
+                    </div>
 
-                <h3 style="margin-top: 12px;">
-                    Workshop Notifications
-                </h3>
+                    {% if unread_notification_count %}
+                        <form method="post" action="{% url 'workshop_notifications_mark_all_read' %}">
+                            {% csrf_token %}
+                            <button type="submit" class="service-action-button">
+                                Mark all as read
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
 
-                <p>
-                    Notification records will appear here when the notification
-                    API is connected to the dashboard.
-                </p>
+                {% if notifications %}
+                    {% for notification in notifications %}
+                        <article class="booking-card">
+                            <div class="booking-card-header">
+                                <div>
+                                    <h3>{{ notification.title }}</h3>
+                                    <p>{{ notification.created_at }}</p>
+                                </div>
+                                {% if notification.is_read %}
+                                    <span class="status status-active">Read</span>
+                                {% else %}
+                                    <span class="status status-pending">Unread</span>
+                                {% endif %}
+                            </div>
+
+                            <p>{{ notification.message }}</p>
+
+                            {% if notification.related_url %}
+                                <p><small>Related record: {{ notification.related_url }}</small></p>
+                            {% endif %}
+
+                            {% if not notification.is_read %}
+                                <form method="post" action="{% url 'workshop_notification_mark_read' notification.id %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="service-action-button">
+                                        Mark as read
+                                    </button>
+                                </form>
+                            {% endif %}
+                        </article>
+                    {% endfor %}
+                {% else %}
+                    <div class="empty-state">
+                        No notifications are currently available.
+                    </div>
+                {% endif %}
             </div>
         </section>
 

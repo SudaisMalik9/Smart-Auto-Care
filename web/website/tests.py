@@ -1,7 +1,8 @@
 
 import base64
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -590,9 +591,9 @@ class WorkshopServiceTests(TestCase):
         )
 
         self.assertRedirects(
-            response,
-            reverse("qr_pairing"),
-            fetch_redirect_response=False,
+        response,
+        reverse("qr_pairing"),
+        fetch_redirect_response=False,
         )
         self.assertEqual(dict(self.client.session), {})
         mock_backend.assert_not_called()
@@ -824,6 +825,183 @@ class WorkshopProfileTests(TestCase):
 
         self.assertEqual(response.status_code, 405)
         mock_backend.assert_not_called()
+
+
+class WorkshopCreateTests(TestCase):
+
+    def setUp(self):
+        session = self.client.session
+        session["website_authenticated"] = True
+        session["website_user"] = {
+            "username": "workshop_owner",
+            "role": "WORKSHOP_OWNER",
+        }
+        session["website_access_token"] = "workshop-test-token"
+        session.save()
+
+        self.valid_payload = {
+            "name": "Auto Care Workshop",
+            "description": "Professional vehicle maintenance",
+            "email": "workshop@example.com",
+            "phone": "03001234567",
+        }
+
+    def assert_workshop_redirect(self, response):
+        self.assertRedirects(
+            response,
+            reverse("workshop_dashboard") + "#workshop-profile",
+            fetch_redirect_response=False,
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_owner_cannot_bypass_workshop_approval(self, mock_backend):
+        response = self.client.post(
+            reverse("workshop_create"),
+            self.valid_payload,
+        )
+
+        self.assert_workshop_redirect(response)
+        mock_backend.assert_not_called()
+
+        messages = list(response.wsgi_request._messages)
+        self.assertTrue(
+            any(
+                "Direct workshop creation is disabled" in str(message)
+                for message in messages
+            )
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_create_rejects_missing_workshop_name(self, mock_backend):
+        payload = self.valid_payload.copy()
+        payload["name"] = "   "
+
+        response = self.client.post(
+            reverse("workshop_create"),
+            payload,
+        )
+
+        self.assert_workshop_redirect(response)
+        mock_backend.assert_not_called()
+
+        messages = list(response.wsgi_request._messages)
+        self.assertTrue(
+            any(
+                str(message) == "Workshop name is required."
+                for message in messages
+            )
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_create_rejects_name_longer_than_150_characters(
+        self,
+        mock_backend,
+    ):
+        payload = self.valid_payload.copy()
+        payload["name"] = "A" * 151
+
+        response = self.client.post(
+            reverse("workshop_create"),
+            payload,
+        )
+
+        self.assert_workshop_redirect(response)
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_create_rejects_get_request(self, mock_backend):
+        response = self.client.get(reverse("workshop_create"))
+
+        self.assertEqual(response.status_code, 405)
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_create_redirects_without_authenticated_session(
+        self,
+        mock_backend,
+    ):
+        self.client.session.flush()
+
+        response = self.client.post(
+            reverse("workshop_create"),
+            self.valid_payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("qr_pairing"),
+            fetch_redirect_response=False,
+        )
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_create_rejects_non_workshop_owner(
+        self,
+        mock_backend,
+    ):
+        session = self.client.session
+        session["website_user"] = {
+            "username": "customer",
+            "role": "CUSTOMER",
+        }
+        session.save()
+
+        response = self.client.post(
+            reverse("workshop_create"),
+            self.valid_payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("qr_pairing"),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(dict(self.client.session), {})
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_create_rejects_missing_access_token(
+        self,
+        mock_backend,
+    ):
+        session = self.client.session
+        session.pop("website_access_token")
+        session.save()
+
+        response = self.client.post(
+            reverse("workshop_create"),
+            self.valid_payload,
+        )
+
+        self.assertRedirects(
+            response,
+            reverse("qr_pairing"),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(dict(self.client.session), {})
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_create_does_not_call_backend(self, mock_backend):
+        response = self.client.post(
+            reverse("workshop_create"),
+            self.valid_payload,
+        )
+
+        self.assert_workshop_redirect(response)
+        mock_backend.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_create_does_not_submit_to_backend(self, mock_backend):
+        response = self.client.post(
+            reverse("workshop_create"),
+            self.valid_payload,
+        )
+
+        self.assert_workshop_redirect(response)
+        mock_backend.assert_not_called()
+
+
 
 class WorkshopBookingTests(TestCase):
 
@@ -1465,14 +1643,15 @@ class WorkshopOwnerAuthenticationTests(TestCase):
             },
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(
-            response,
-            "This account is not an approved Workshop Owner.",
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response.url,
+            reverse("workshop_application_status"),
         )
-        self.assertNotIn(
-            "website_authenticated",
-            self.client.session,
+        self.assertTrue(self.client.session.get("website_authenticated"))
+        self.assertEqual(
+            self.client.session.get("website_user", {}).get("role"),
+            "CUSTOMER",
         )
 
     @patch("website.views.backend_post")
@@ -1520,9 +1699,17 @@ class WorkshopOwnerAuthenticationTests(TestCase):
             {"id": 30, "status": "PENDING"},
         )
 
+        business_document = SimpleUploadedFile(
+            "workshop-proof.pdf",
+            b"%PDF-1.4 test document",
+            content_type="application/pdf",
+        )
+        registration_payload = self.registration_data.copy()
+        registration_payload["business_document"] = business_document
+
         response = self.client.post(
             reverse("workshop_owner_register"),
-            self.registration_data,
+            registration_payload,
         )
 
         self.assertEqual(response.status_code, 200)
@@ -1565,6 +1752,7 @@ class WorkshopOwnerAuthenticationTests(TestCase):
                 "business_address": "Main Road",
                 "city": "Rawalpindi",
                 "description": "Test workshop",
+                "business_document": ANY,
             },
         )
 

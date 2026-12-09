@@ -797,7 +797,12 @@
                         <div class="admin-mini-role">System Administrator</div>
                     </div>
                 </div>
-                <a class="logout-link" href="{% url 'admin_logout' %}">↪ &nbsp; Logout</a>
+                <form method="post" action="{% url 'admin_logout' %}" style="margin:0;">
+    {% csrf_token %}
+    <button type="submit" class="logout-link" style="width:100%; border:0; background:transparent; cursor:pointer; text-align:left; font-family:inherit;">
+    ↪ &nbsp; Logout
+</button>
+</form>
             </div>
         </aside>
 

@@ -432,7 +432,7 @@
             </div>
 
             <div id="register-panel" class="auth-panel{% if active_tab == 'register' %} active{% endif %}">
-                <form class="auth-form register-form" method="post" action="{% url 'workshop_owner_register' %}">
+                <form class="auth-form register-form" method="post" enctype="multipart/form-data" action="{% url 'workshop_owner_register' %}">
                     {% csrf_token %}
                     <h2>Register Your Workshop</h2>
                     <p class="subtitle">Submit your details for Admin approval.</p>
@@ -480,6 +480,9 @@
 
                     <label for="business-description">Workshop Description (Optional)</label>
                     <textarea id="business-description" name="description" rows="3"></textarea>
+
+                    <label for="business-document">Business Registration / Verification Document *</label>
+                    <input id="business-document" type="file" name="business_document" accept=".pdf,.jpg,.jpeg,.png" required>
 
                     <button class="auth-submit" type="submit">Submit Workshop Registration</button>
                 </form>

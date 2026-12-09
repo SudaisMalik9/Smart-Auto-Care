@@ -23,6 +23,11 @@ urlpatterns = [
         views.workshop_dashboard,
         name="workshop_dashboard",
     ),
+    path(
+        "workshop-create/",
+        views.workshop_create,
+        name="workshop_create",
+    ),
 
     # Workshop Profile
     path(
@@ -102,6 +107,18 @@ urlpatterns = [
         name="workshop_booking_complete",
     ),
 
+    # Workshop Owner Notifications
+    path(
+        "workshop-notifications/<int:notification_id>/read/",
+        views.workshop_notification_mark_read,
+        name="workshop_notification_mark_read",
+    ),
+    path(
+        "workshop-notifications/read-all/",
+        views.workshop_notifications_mark_all_read,
+        name="workshop_notifications_mark_all_read",
+    ),
+
     # Workshop Owner Authentication
     path(
         "workshop-login/",
@@ -112,6 +129,11 @@ urlpatterns = [
         "register-workshop/",
         views.workshop_owner_register,
         name="workshop_owner_register",
+    ),
+    path(
+        "workshop-applications/",
+        views.workshop_application_status,
+        name="workshop_application_status",
     ),
     # QR Pairing
     path(
