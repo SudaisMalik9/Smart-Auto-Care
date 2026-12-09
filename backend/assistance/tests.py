@@ -5,6 +5,7 @@ from rest_framework.test import APITestCase
 
 from assistance.models import AssistanceCategory, AssistanceRequest
 from customers.models import CustomerProfile, CustomerVehicle
+from notifications.models import Notification
 from staff.models import BranchStaff, MechanicProfile
 from workshops.models import Workshop, WorkshopBranch
 
@@ -85,6 +86,17 @@ class AssistanceAPITests(APITestCase):
             description="Engine is making unusual noise.",
         )
 
+    def assert_notification(self, recipient, title):
+        notification = Notification.objects.get(
+            recipient=recipient,
+            title=title,
+        )
+        self.assertEqual(
+            notification.notification_type,
+            Notification.NotificationType.WORKSHOP,
+        )
+        return notification
+
     def test_customer_can_list_categories(self):
         self.client.force_authenticate(self.customer_user)
 
@@ -108,6 +120,9 @@ class AssistanceAPITests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(AssistanceRequest.objects.count(), 1)
+
+        # No workshop has been selected yet, so no notification is sent.
+        self.assertEqual(Notification.objects.count(), 0)
 
     def test_customer_cannot_use_another_customers_vehicle(self):
         other_user = User.objects.create_user(
@@ -166,6 +181,20 @@ class AssistanceAPITests(APITestCase):
         )
         self.assertEqual(assistance_request.branch, self.branch)
 
+        notification = self.assert_notification(
+            self.owner,
+            "New roadside assistance request",
+        )
+        self.assertIn(
+            self.customer_user.username,
+            notification.message,
+        )
+
+        self.assertEqual(
+            Notification.objects.filter(recipient=self.owner).count(),
+            1,
+        )
+
     def test_mechanic_can_see_available_mechanics(self):
         self.client.force_authenticate(self.customer_user)
 
@@ -198,6 +227,26 @@ class AssistanceAPITests(APITestCase):
         )
         self.assertEqual(assistance_request.mechanic, self.mechanic)
 
+        customer_notification = self.assert_notification(
+            self.customer_user,
+            "Mechanic accepted your assistance request",
+        )
+        self.assertIn(
+            self.mechanic_user.username,
+            customer_notification.message,
+        )
+
+        owner_notification = self.assert_notification(
+            self.owner,
+            "Roadside assistance request accepted",
+        )
+        self.assertIn(
+            str(assistance_request.id),
+            owner_notification.message,
+        )
+
+        self.assertEqual(Notification.objects.count(), 2)
+
     def test_unassigned_mechanic_cannot_accept_request(self):
         assistance_request = self.create_request()
         assistance_request.branch = self.branch
@@ -223,6 +272,7 @@ class AssistanceAPITests(APITestCase):
             response.status_code,
             status.HTTP_403_FORBIDDEN,
         )
+        self.assertEqual(Notification.objects.count(), 0)
 
     def test_assigned_mechanic_can_resolve_request(self):
         assistance_request = self.create_request()
@@ -246,6 +296,26 @@ class AssistanceAPITests(APITestCase):
             AssistanceRequest.Status.RESOLVED,
         )
         self.assertIsNotNone(assistance_request.resolved_at)
+
+        customer_notification = self.assert_notification(
+            self.customer_user,
+            "Roadside assistance completed",
+        )
+        self.assertIn(
+            str(assistance_request.id),
+            customer_notification.message,
+        )
+
+        owner_notification = self.assert_notification(
+            self.owner,
+            "Roadside assistance request resolved",
+        )
+        self.assertIn(
+            self.mechanic_user.username,
+            owner_notification.message,
+        )
+
+        self.assertEqual(Notification.objects.count(), 2)
 
     def test_customer_cannot_view_another_customers_request(self):
         assistance_request = self.create_request()
