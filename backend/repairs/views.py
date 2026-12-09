@@ -12,6 +12,7 @@ from accounts.models import User
 from appointments.models import Appointment, AppointmentStatusHistory
 from customers.models import CustomerProfile
 from notifications.models import Notification
+from notifications.services import create_notification
 from staff.models import BranchStaff
 
 from .models import (
@@ -153,7 +154,7 @@ def create_customer_notification(
     message,
     notification_type=Notification.NotificationType.REPAIR_UPDATE,
 ):
-    Notification.objects.create(
+    return create_notification(
         recipient=repair_job.customer.user,
         notification_type=notification_type,
         title=title,
@@ -208,7 +209,7 @@ def record_repair_status(
 def notify_workshop_owner(repair_job, title, message, notification_type):
     owner = repair_job.branch.workshop.owner
 
-    Notification.objects.create(
+    return create_notification(
         recipient=owner,
         notification_type=notification_type,
         title=title,
@@ -361,7 +362,7 @@ class RepairJobListCreateView(APIView):
             )
 
             if mechanic:
-                Notification.objects.create(
+                create_notification(
                     recipient=mechanic.user,
                     notification_type=Notification.NotificationType.MECHANIC_ASSIGNMENT,
                     title="Repair job assigned",
@@ -627,6 +628,7 @@ class RepairTaskListCreateView(APIView):
             RepairTaskSerializer(tasks, many=True).data
         )
 
+    @transaction.atomic
     def post(self, request, repair_id):
         repair_job = get_object_or_404(
             RepairJob.objects.select_related("branch"),
@@ -648,7 +650,7 @@ class RepairTaskListCreateView(APIView):
         task = serializer.save(repair_job=repair_job)
 
         if task.assigned_mechanic:
-            Notification.objects.create(
+            create_notification(
                 recipient=task.assigned_mechanic.user,
                 notification_type=Notification.NotificationType.MECHANIC_ASSIGNMENT,
                 title="Repair task assigned",
