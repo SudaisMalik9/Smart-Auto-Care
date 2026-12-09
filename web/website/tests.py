@@ -194,7 +194,7 @@ class AdminAuthenticationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Admin Dashboard")
-        self.assertContains(response, "Development Preview")
+        self.assertContains(response, "Dashboard Overview")
 
         mock_backend.assert_any_call(
             "auth/profile/",
