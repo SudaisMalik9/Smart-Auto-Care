@@ -382,3 +382,92 @@ class NotificationAPITests(APITestCase):
             response.status_code,
             status.HTTP_400_BAD_REQUEST,
         )
+
+from django.test import TestCase
+
+from notifications.services import create_notification
+
+
+class NotificationServiceTests(TestCase):
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="service_notification_user",
+            email="service_notification_user@example.com",
+            password="TestPass123!",
+            role="CUSTOMER",
+        )
+
+    def test_create_notification_with_all_fields(self):
+        notification = create_notification(
+            recipient=self.user,
+            notification_type=Notification.NotificationType.APPOINTMENT,
+            title="Appointment confirmed",
+            message="Your appointment has been confirmed.",
+            related_url="/appointments/1/",
+        )
+
+        self.assertEqual(notification.recipient, self.user)
+        self.assertEqual(
+            notification.notification_type,
+            Notification.NotificationType.APPOINTMENT,
+        )
+        self.assertEqual(notification.title, "Appointment confirmed")
+        self.assertEqual(
+            notification.message,
+            "Your appointment has been confirmed.",
+        )
+        self.assertEqual(notification.related_url, "/appointments/1/")
+        self.assertFalse(notification.is_read)
+
+    def test_create_notification_uses_system_type_by_default(self):
+        notification = create_notification(
+            recipient=self.user,
+            title="System update",
+            message="A system update is available.",
+        )
+
+        self.assertEqual(
+            notification.notification_type,
+            Notification.NotificationType.SYSTEM,
+        )
+        self.assertEqual(notification.related_url, "")
+
+    def test_create_notification_strips_whitespace(self):
+        notification = create_notification(
+            recipient=self.user,
+            title="  Appointment update  ",
+            message="  Your appointment changed.  ",
+            related_url="  /appointments/2/  ",
+        )
+
+        self.assertEqual(notification.title, "Appointment update")
+        self.assertEqual(
+            notification.message,
+            "Your appointment changed.",
+        )
+        self.assertEqual(notification.related_url, "/appointments/2/")
+
+    def test_create_notification_rejects_missing_recipient(self):
+        with self.assertRaises(ValueError):
+            create_notification(
+                recipient=None,
+                title="Test",
+                message="Test message",
+            )
+
+    def test_create_notification_rejects_empty_title(self):
+        with self.assertRaises(ValueError):
+            create_notification(
+                recipient=self.user,
+                title="   ",
+                message="Test message",
+            )
+
+    def test_create_notification_rejects_empty_message(self):
+        with self.assertRaises(ValueError):
+            create_notification(
+                recipient=self.user,
+                title="Test",
+                message="   ",
+            )
