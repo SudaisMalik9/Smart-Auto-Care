@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/repair_service.dart';
 import 'operating_hours_screen.dart';
 import 'staff_management_screen.dart';
 import 'workshop_chat_screen.dart';
@@ -33,6 +34,10 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
   List<Map<String, dynamic>> _appointments = [];
   bool _isAppointmentsLoading = false;
   String? _appointmentsError;
+
+  List<Map<String, dynamic>> _repairJobs = [];
+  bool _isRepairJobsLoading = false;
+  String? _repairJobsError;
 
   Map<String, dynamic>? selectedWorkshop;
   Map<String, dynamic>? selectedBranch;
@@ -75,6 +80,9 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
           departments = [];
           _appointments = [];
           _appointmentsError = null;
+          _repairJobs = [];
+          _repairJobsError = null;
+          _isRepairJobsLoading = false;
         });
         return;
       }
@@ -115,6 +123,9 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
         departments = [];
         _appointments = [];
         _appointmentsError = null;
+        _repairJobs = [];
+        _repairJobsError = null;
+        _isRepairJobsLoading = false;
       });
       return;
     }
@@ -155,7 +166,7 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
       _message('Could not load branch information: $e');
     }
 
-    await _loadAppointments();
+    await Future.wait([_loadAppointments(), _loadRepairJobs()]);
   }
 
   Future<void> _loadAppointments() async {
@@ -194,6 +205,48 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
     }
   }
 
+  Future<void> _loadRepairJobs() async {
+    if (!mounted) return;
+
+    if (selectedBranch == null) {
+      if (!mounted) return;
+
+      setState(() {
+        _repairJobs = [];
+        _repairJobsError = null;
+        _isRepairJobsLoading = false;
+      });
+      return;
+    }
+
+    setState(() {
+      _isRepairJobsLoading = true;
+      _repairJobsError = null;
+    });
+
+    try {
+      final result = await RepairService.getRepairJobs(branchId: branchId);
+
+      if (!mounted) return;
+
+      setState(() {
+        _repairJobs = result;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _repairJobsError = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isRepairJobsLoading = false;
+        });
+      }
+    }
+  }
+
   Future<void> _selectWorkshop(int id) async {
     final selected = workshops.firstWhere((item) => _id(item) == id);
 
@@ -205,6 +258,9 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
       departments = [];
       _appointments = [];
       _appointmentsError = null;
+      _repairJobs = [];
+      _repairJobsError = null;
+      _isRepairJobsLoading = false;
       _isLoading = true;
     });
 
@@ -224,6 +280,9 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
       selectedBranch = selected;
       services = [];
       departments = [];
+      _repairJobs = [];
+      _repairJobsError = null;
+      _isRepairJobsLoading = false;
       _isLoading = true;
     });
 
@@ -1291,6 +1350,16 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
         appointment['status_display']?.toString() ??
         appointment['status']?.toString() ??
         'Unknown';
+    final rawStatus = appointment['status']?.toString().toUpperCase() ?? '';
+    final appointmentId = int.tryParse(appointment['id']?.toString() ?? '');
+    final canCreateJob =
+        (rawStatus == 'CONFIRMED' || rawStatus == 'IN_PROGRESS') &&
+        appointmentId != null;
+    final hasRepairJob =
+        appointmentId != null &&
+        _repairJobs.any(
+          (job) => job['appointment']?.toString() == appointmentId.toString(),
+        );
     final vehicleName = [vehicle['make'], vehicle['model']]
         .where((value) => value != null && value.toString().trim().isNotEmpty)
         .join(' ');
@@ -1360,6 +1429,33 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
               appointment['customer_notes'].toString(),
             ),
           ],
+          if (canCreateJob) ...[
+            const SizedBox(height: 12),
+            if (hasRepairJob)
+              const Row(
+                children: [
+                  Icon(Icons.check_circle, color: Colors.green, size: 17),
+                  SizedBox(width: 7),
+                  Text(
+                    'Repair job already created',
+                    style: TextStyle(
+                      color: Colors.green,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              )
+            else
+              Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton.icon(
+                  onPressed: () => _createRepairJobFromAppointment(appointment),
+                  icon: const Icon(Icons.add_task, size: 18),
+                  label: const Text('Create Job'),
+                ),
+              ),
+          ],
         ],
       ),
     );
@@ -1426,12 +1522,410 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
     return '$date • $hour:$minute $period';
   }
 
+  Future<void> _createRepairJobFromAppointment(
+    Map<String, dynamic> appointment,
+  ) async {
+    final appointmentId = int.tryParse(appointment['id']?.toString() ?? '');
+    if (appointmentId == null) {
+      _message('This booking has an invalid appointment ID.');
+      return;
+    }
+
+    final alreadyCreated = _repairJobs.any(
+      (job) => job['appointment']?.toString() == appointmentId.toString(),
+    );
+    if (alreadyCreated) {
+      _message('A repair job already exists for this booking.');
+      return;
+    }
+
+    final concernController = TextEditingController(
+      text: appointment['customer_notes']?.toString() ?? '',
+    );
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Create Repair Job'),
+        content: TextField(
+          controller: concernController,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            labelText: 'Customer Concern',
+            hintText: 'Describe the issue reported by the customer',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Create Job'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) {
+      concernController.dispose();
+      return;
+    }
+
+    try {
+      await RepairService.createRepairJob(
+        appointmentId: appointmentId,
+        customerConcern: concernController.text.trim(),
+      );
+
+      if (!mounted) return;
+
+      _message('Repair job created successfully.');
+      await Future.wait([_loadRepairJobs(), _loadAppointments()]);
+    } catch (e) {
+      if (mounted) {
+        _message('Could not create repair job: $e');
+      }
+    } finally {
+      concernController.dispose();
+    }
+  }
+
+  List<String> _allowedNextRepairStatuses(String currentStatus) {
+    switch (currentStatus.toUpperCase()) {
+      case 'VEHICLE_RECEIVED':
+        return [
+          'INSPECTION',
+          'AWAITING_CUSTOMER_APPROVAL',
+          'IN_PROGRESS',
+          'CANCELLED',
+        ];
+      case 'INSPECTION':
+        return [
+          'AWAITING_CUSTOMER_APPROVAL',
+          'AWAITING_PARTS',
+          'IN_PROGRESS',
+          'CANCELLED',
+        ];
+      case 'AWAITING_CUSTOMER_APPROVAL':
+        return ['IN_PROGRESS', 'AWAITING_PARTS', 'CANCELLED'];
+      case 'AWAITING_PARTS':
+        return ['IN_PROGRESS', 'CANCELLED'];
+      case 'IN_PROGRESS':
+        return ['AWAITING_PARTS', 'QUALITY_CHECK', 'CANCELLED'];
+      case 'QUALITY_CHECK':
+        return ['IN_PROGRESS', 'COMPLETED'];
+      default:
+        return [];
+    }
+  }
+
+  String _repairStatusLabel(String status) {
+    return status
+        .toLowerCase()
+        .split('_')
+        .map(
+          (part) => part.isEmpty
+              ? part
+              : '${part[0].toUpperCase()}${part.substring(1)}',
+        )
+        .join(' ');
+  }
+
+  Widget _repairStatusBadge(String status) {
+    final normalized = status.toUpperCase();
+
+    final Color color;
+    switch (normalized) {
+      case 'COMPLETED':
+        color = Colors.green;
+        break;
+      case 'CANCELLED':
+        color = Colors.red;
+        break;
+      case 'IN_PROGRESS':
+      case 'QUALITY_CHECK':
+        color = Colors.blue;
+        break;
+      case 'AWAITING_CUSTOMER_APPROVAL':
+      case 'AWAITING_PARTS':
+        color = Colors.orange;
+        break;
+      default:
+        color = Colors.blueGrey;
+    }
+
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 145),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Text(
+        _repairStatusLabel(status),
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _changeRepairJobStatus(
+    Map<String, dynamic> job,
+    String nextStatus,
+  ) async {
+    final repairId = int.tryParse(job['id']?.toString() ?? '');
+    if (repairId == null) {
+      _message('This repair job has an invalid ID.');
+      return;
+    }
+
+    final noteController = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Update Job: ${_repairStatusLabel(nextStatus)}'),
+        content: TextField(
+          controller: noteController,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            labelText: 'Update note (optional)',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Update'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) {
+      noteController.dispose();
+      return;
+    }
+
+    try {
+      await RepairService.updateRepairStatus(
+        repairId: repairId,
+        status: nextStatus,
+        note: noteController.text.trim(),
+      );
+
+      if (!mounted) return;
+
+      _message('Job status updated.');
+      await _loadRepairJobs();
+    } catch (e) {
+      if (mounted) {
+        _message('Could not update job status: $e');
+      }
+    } finally {
+      noteController.dispose();
+    }
+  }
+
+  Widget _repairJobCard(Map<String, dynamic> job) {
+    final status = job['status']?.toString() ?? 'UNKNOWN';
+    final nextStatuses = _allowedNextRepairStatuses(status);
+    final vehicleName =
+        job['vehicle_name']?.toString() ?? 'Vehicle details unavailable';
+    final registration = job['registration_number']?.toString() ?? '';
+    final vehicleText = registration.isEmpty
+        ? vehicleName
+        : '$vehicleName • $registration';
+    final jobNumber = job['job_number']?.toString() ?? 'Job #${job['id']}';
+    final customer = job['customer_name']?.toString() ?? 'Customer';
+    final mechanic = job['mechanic_name']?.toString() ?? 'Not assigned';
+    final receivedAt = _formatAppointmentDate(job['received_at']);
+    final concern = job['customer_concern']?.toString() ?? '';
+
+    return _card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const CircleAvatar(
+                backgroundColor: Color(0xFFEAF3FF),
+                child: Icon(Icons.build_circle_outlined, color: workshopBlue),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      jobNumber,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: workshopNavy,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      customer,
+                      style: const TextStyle(color: Colors.blueGrey),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              _repairStatusBadge(status),
+            ],
+          ),
+          const Divider(height: 22),
+          _bookingInfoRow(Icons.directions_car, vehicleText),
+          const SizedBox(height: 8),
+          _bookingInfoRow(Icons.person_outline, 'Mechanic: $mechanic'),
+          const SizedBox(height: 8),
+          _bookingInfoRow(Icons.access_time, 'Received: $receivedAt'),
+          if (concern.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _bookingInfoRow(Icons.notes, concern),
+          ],
+          if (nextStatuses.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: PopupMenuButton<String>(
+                tooltip: 'Update job status',
+                onSelected: (value) => _changeRepairJobStatus(job, value),
+                itemBuilder: (context) => nextStatuses
+                    .map(
+                      (value) => PopupMenuItem<String>(
+                        value: value,
+                        child: Text(_repairStatusLabel(value)),
+                      ),
+                    )
+                    .toList(),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: workshopBlue),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.sync, size: 18, color: workshopBlue),
+                      SizedBox(width: 7),
+                      Text(
+                        'Update Status',
+                        style: TextStyle(color: workshopBlue),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildJobsPage() {
     return _pageLayout(
-      child: _emptyCard(
-        Icons.work_outline,
-        'Jobs API integration pending',
-        'Workshop job management will be connected after the booking workflow is implemented.',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text('Workshop Jobs', style: _headingStyle),
+              ),
+              IconButton(
+                tooltip: 'Refresh jobs',
+                onPressed: _isRepairJobsLoading ? null : _loadRepairJobs,
+                icon: const Icon(Icons.refresh, color: workshopBlue),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (selectedBranch != null)
+            Text(
+              'Branch: ${selectedBranch!['name'] ?? 'Selected branch'}',
+              style: const TextStyle(color: Colors.blueGrey),
+            ),
+          const SizedBox(height: 14),
+          if (selectedBranch == null)
+            _emptyCard(
+              Icons.store_outlined,
+              'No branch selected',
+              'Create or select a workshop branch to view its repair jobs.',
+            )
+          else if (_isRepairJobsLoading)
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(28),
+                child: CircularProgressIndicator(),
+              ),
+            )
+          else if (_repairJobsError != null)
+            _card(
+              child: Column(
+                children: [
+                  const Icon(Icons.cloud_off, color: Colors.red, size: 38),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Could not load repair jobs',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: workshopNavy,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _repairJobsError!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.blueGrey),
+                  ),
+                  const SizedBox(height: 12),
+                  ElevatedButton.icon(
+                    onPressed: _loadRepairJobs,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Try Again'),
+                  ),
+                ],
+              ),
+            )
+          else if (_repairJobs.isEmpty)
+            _emptyCard(
+              Icons.work_outline,
+              'No repair jobs yet',
+              'Create a job from a confirmed customer booking in the Bookings tab.',
+            )
+          else ...[
+            Text(
+              '${_repairJobs.length} job(s)',
+              style: const TextStyle(
+                color: Colors.blueGrey,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 10),
+            ..._repairJobs.map(_repairJobCard),
+          ],
+        ],
       ),
     );
   }
@@ -1694,7 +2188,7 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
       builder: (context) => AlertDialog(
         title: const Text('Workshop Help'),
         content: const Text(
-          'Create your workshop, add one or more branches, and manage each branch service catalogue from the Services tab. Booking, job and invoice features will be connected when their backend APIs are ready.',
+          'Create your workshop, add one or more branches, manage services, review customer bookings, and create and track repair jobs for confirmed appointments.',
         ),
         actions: [
           TextButton(
