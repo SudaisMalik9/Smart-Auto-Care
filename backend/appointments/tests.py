@@ -10,6 +10,8 @@ from accounts.models import User
 from customers.models import CustomerProfile, CustomerVehicle
 from workshops.models import Workshop, WorkshopBranch, WorkshopService
 from staff.models import BranchStaff
+from notifications.models import Notification
+
 from .models import (
     Appointment,
     AppointmentAlternative,
@@ -171,6 +173,24 @@ class AppointmentAPITests(APITestCase):
             customer_notes="Please inspect my vehicle.",
         )
 
+    def assert_notification(
+        self,
+        recipient,
+        title,
+        notification_type=Notification.NotificationType.APPOINTMENT,
+    ):
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=recipient,
+                notification_type=notification_type,
+                title=title,
+            ).exists(),
+            msg=(
+                f"Expected notification '{title}' "
+                f"was not created for {recipient.username}."
+            ),
+        )
+
     def test_customer_can_create_appointment(self):
         self.client.force_authenticate(user=self.customer)
 
@@ -203,6 +223,11 @@ class AppointmentAPITests(APITestCase):
                 appointment=appointment,
                 new_status=Appointment.Status.PENDING,
             ).exists()
+        )
+
+        self.assert_notification(
+            self.owner,
+            "New appointment requested",
         )
 
     def test_customer_cannot_book_another_customers_vehicle(self):
@@ -338,6 +363,11 @@ class AppointmentAPITests(APITestCase):
             Appointment.Status.CONFIRMED,
         )
 
+        self.assert_notification(
+            self.customer,
+            "Appointment confirmed",
+        )
+
     def test_staff_from_another_branch_cannot_manage_appointment(self):
         other_staff_user = User.objects.create_user(
             username="other_branch_receptionist",
@@ -384,6 +414,11 @@ class AppointmentAPITests(APITestCase):
         )
         self.assertIsNotNone(appointment.scheduled_datetime)
 
+        self.assert_notification(
+            self.customer,
+            "Appointment confirmed",
+        )
+
     def test_admin_can_confirm_appointment(self):
         appointment = self.create_appointment()
         self.client.force_authenticate(user=self.admin)
@@ -400,6 +435,11 @@ class AppointmentAPITests(APITestCase):
         self.assertEqual(
             appointment.status,
             Appointment.Status.CONFIRMED,
+        )
+
+        self.assert_notification(
+            self.customer,
+            "Appointment confirmed",
         )
 
     def test_cannot_confirm_non_pending_appointment(self):
@@ -441,6 +481,11 @@ class AppointmentAPITests(APITestCase):
             "Workshop is fully booked.",
         )
 
+        self.assert_notification(
+            self.customer,
+            "Appointment rejected",
+        )
+
     def test_rejection_requires_reason(self):
         appointment = self.create_appointment()
         self.client.force_authenticate(user=self.owner)
@@ -476,6 +521,42 @@ class AppointmentAPITests(APITestCase):
         self.assertEqual(
             appointment.cancellation_reason,
             "Plans changed.",
+        )
+
+        self.assert_notification(
+            self.owner,
+            "Appointment cancelled",
+        )
+
+    def test_workshop_owner_can_cancel_appointment_and_notify_customer(self):
+        appointment = self.create_appointment()
+        self.client.force_authenticate(user=self.owner)
+
+        response = self.client.post(
+            f"/api/appointments/{appointment.id}/cancel/",
+            {"reason": "Workshop unavailable."},
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        appointment.refresh_from_db()
+
+        self.assertEqual(
+            appointment.status,
+            Appointment.Status.CANCELLED,
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.customer,
+                notification_type=Notification.NotificationType.APPOINTMENT,
+                title="Appointment cancelled",
+                message__icontains="cancelled by the workshop",
+            ).exists()
         )
 
     def test_customer_cannot_cancel_another_customers_appointment(self):
@@ -531,6 +612,11 @@ class AppointmentAPITests(APITestCase):
             ).exists()
         )
 
+        self.assert_notification(
+            self.customer,
+            "Alternative appointment time proposed",
+        )
+
     def test_customer_can_accept_alternative_time(self):
         appointment = self.create_appointment(
             appointment_status=(
@@ -574,6 +660,11 @@ class AppointmentAPITests(APITestCase):
             alternative_datetime,
         )
 
+        self.assert_notification(
+            self.owner,
+            "Alternative time accepted",
+        )
+
     def test_customer_can_decline_alternative_time(self):
         appointment = self.create_appointment(
             appointment_status=(
@@ -611,6 +702,11 @@ class AppointmentAPITests(APITestCase):
             AppointmentAlternative.ResponseStatus.DECLINED,
         )
 
+        self.assert_notification(
+            self.owner,
+            "Alternative time declined",
+        )
+
     def test_workshop_owner_can_assign_mechanic(self):
         appointment = self.create_appointment(
             appointment_status=Appointment.Status.CONFIRMED,
@@ -629,6 +725,12 @@ class AppointmentAPITests(APITestCase):
         self.assertEqual(
             appointment.assigned_mechanic,
             self.mechanic_membership,
+        )
+
+        self.assert_notification(
+            self.mechanic_user,
+            "Appointment assigned",
+            Notification.NotificationType.MECHANIC_ASSIGNMENT,
         )
 
     def test_mechanic_can_only_list_assigned_appointments(self):
@@ -697,6 +799,11 @@ class AppointmentAPITests(APITestCase):
             Appointment.Status.IN_PROGRESS,
         )
 
+        self.assert_notification(
+            self.customer,
+            "Work started",
+        )
+
     def test_assigned_mechanic_can_complete_appointment(self):
         appointment = self.create_appointment(
             appointment_status=Appointment.Status.IN_PROGRESS,
@@ -716,6 +823,11 @@ class AppointmentAPITests(APITestCase):
         self.assertEqual(
             appointment.status,
             Appointment.Status.COMPLETED,
+        )
+
+        self.assert_notification(
+            self.customer,
+            "Appointment completed",
         )
 
     def test_unassigned_mechanic_cannot_start_appointment(self):

@@ -12,6 +12,7 @@ from rest_framework import serializers
 from accounts.models import User
 from customers.models import CustomerProfile
 from notifications.models import Notification
+from notifications.services import create_notification
 from repairs.models import RepairJob
 from staff.models import BranchStaff
 
@@ -96,7 +97,7 @@ def invoice_queryset_for_user(user):
 
 
 def notify_invoice_customer(invoice, title, message, notification_type):
-    Notification.objects.create(
+    return create_notification(
         recipient=invoice.customer.user,
         notification_type=notification_type,
         title=title,

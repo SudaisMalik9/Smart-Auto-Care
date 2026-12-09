@@ -1,5 +1,5 @@
 
-
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 
 from rest_framework import status
@@ -9,6 +9,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from customers.models import CustomerProfile
+from notifications.models import Notification
+from notifications.services import create_notification
 from staff.models import BranchStaff
 from workshops.models import WorkshopBranch
 
@@ -51,6 +53,58 @@ def get_user_conversations(user):
     return Conversation.objects.none()
 
 
+def notify_chat_message_recipients(conversation, sender):
+    """
+    Notify the other participants when a chat message is sent.
+
+    Customer messages notify the workshop owner and active branch staff.
+    Workshop-side messages notify the customer.
+    Recipients are deduplicated and the sender is excluded.
+    """
+
+    customer_user = conversation.customer.user
+
+    if sender.pk == customer_user.pk:
+        recipients = {
+            conversation.branch.workshop.owner_id:
+                conversation.branch.workshop.owner,
+        }
+
+        branch_staff = BranchStaff.objects.filter(
+            branch=conversation.branch,
+            is_active=True,
+        ).select_related("user")
+
+        for staff_member in branch_staff:
+            recipients[staff_member.user_id] = staff_member.user
+
+        recipients.pop(sender.pk, None)
+
+    else:
+        recipients = {
+            customer_user.pk: customer_user,
+        }
+
+    conversation_name = (
+        conversation.subject.strip()
+        or conversation.branch.name
+    )
+
+    for recipient in recipients.values():
+        create_notification(
+            recipient=recipient,
+            notification_type=Notification.NotificationType.SYSTEM,
+            title="New chat message",
+            message=(
+                f"{sender.username} sent a message "
+                f"in '{conversation_name}'."
+            ),
+            related_url=(
+                f"/chat/conversations/{conversation.pk}/messages/"
+            ),
+        )
+
+
 class ConversationListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -74,7 +128,9 @@ class ConversationListCreateView(APIView):
         try:
             branch_id = int(branch_id)
         except (TypeError, ValueError):
-            raise ValidationError({"branch": "A valid branch ID is required."})
+            raise ValidationError(
+                {"branch": "A valid branch ID is required."}
+            )
 
         branch = get_object_or_404(
             WorkshopBranch,
@@ -90,10 +146,11 @@ class ConversationListCreateView(APIView):
 
         serializer = ConversationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+
         conversation = serializer.save(
-    customer=customer,
-    branch=branch,
-)
+            customer=customer,
+            branch=branch,
+        )
 
         return Response(
             ConversationSerializer(conversation).data,
@@ -120,6 +177,7 @@ class ConversationMessageListCreateView(APIView):
         serializer = MessageSerializer(messages, many=True)
         return Response(serializer.data)
 
+    @transaction.atomic
     def post(self, request, conversation_id):
         conversation = self.get_conversation(
             request,
@@ -141,6 +199,11 @@ class ConversationMessageListCreateView(APIView):
         )
 
         conversation.save(update_fields=["updated_at"])
+
+        notify_chat_message_recipients(
+            conversation=conversation,
+            sender=request.user,
+        )
 
         return Response(
             MessageSerializer(message).data,

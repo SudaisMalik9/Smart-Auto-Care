@@ -2,18 +2,19 @@
 from django.db import transaction
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
+from django.http import FileResponse
 
-from rest_framework import generics
+from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import MultiPartParser, FormParser
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from django.http import FileResponse
-from rest_framework import status
 
 from accounts.models import User
 from accounts.permissions import IsCustomer, IsAdmin, IsWorkshopOwner
+
+from notifications.models import Notification
+from notifications.services import create_notification
 
 from .models import (
     Workshop,
@@ -49,8 +50,22 @@ class WorkshopOwnerApplicationListCreateView(generics.ListCreateAPIView):
             applicant=self.request.user
         ).order_by("-created_at")
 
+    @transaction.atomic
     def perform_create(self, serializer):
-        serializer.save(applicant=self.request.user)
+        application = serializer.save(applicant=self.request.user)
+
+        admins = User.objects.filter(role=User.Role.ADMIN)
+
+        for admin in admins:
+            create_notification(
+                recipient=admin,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="New workshop owner application",
+                message=(
+                    f"{application.applicant.username} submitted an application "
+                    f"for {application.business_name} in {application.city}."
+                ),
+            )
 
 
 class AdminWorkshopApplicationListView(generics.ListAPIView):
@@ -144,6 +159,32 @@ class AdminWorkshopApplicationReviewView(generics.UpdateAPIView):
                 phone=application.business_phone,
                 email=application.business_email,
                 is_primary=True,
+            )
+
+        applicant = application.applicant
+
+        if new_status == WorkshopOwnerApplication.Status.APPROVED:
+            create_notification(
+                recipient=applicant,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Workshop application approved",
+                message=(
+                    f"Your application for {application.business_name} "
+                    "has been approved. Your account is now a Workshop Owner."
+                ),
+            )
+
+        elif new_status == WorkshopOwnerApplication.Status.REJECTED:
+            reason = application.admin_note or "No reason provided."
+
+            create_notification(
+                recipient=applicant,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Workshop application rejected",
+                message=(
+                    f"Your application for {application.business_name} "
+                    f"was rejected. Reason: {reason}"
+                ),
             )
 
 

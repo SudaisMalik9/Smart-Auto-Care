@@ -8,6 +8,7 @@ from rest_framework.test import APITestCase
 
 from accounts.models import User
 from customers.models import CustomerProfile
+from notifications.models import Notification
 from workshops.models import Workshop, WorkshopBranch, WorkshopDepartment
 
 from .models import (
@@ -294,6 +295,32 @@ class StaffAPITestCase(APITestCase):
             MechanicInvitation.Status.PENDING,
         )
 
+    def test_invitation_notifies_existing_unassigned_mechanic(self):
+        unassigned_mechanic = User.objects.create_user(
+            username="invitedmechanic",
+            email="invitedmechanic@example.com",
+            password=self.PASSWORD,
+            role=User.Role.MECHANIC,
+        )
+        MechanicProfile.objects.create(user=unassigned_mechanic)
+
+        response = self.invite_mechanic(
+            email=unassigned_mechanic.email
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=unassigned_mechanic,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Mechanic invitation received",
+            ).exists()
+        )
+
     def test_owner_cannot_invite_for_another_workshops_branch(self):
         self.authenticate(self.owner)
 
@@ -418,6 +445,41 @@ class StaffAPITestCase(APITestCase):
             MechanicInvitation.Status.REVOKED,
         )
 
+    def test_revoking_invitation_notifies_existing_mechanic(self):
+        unassigned_mechanic = User.objects.create_user(
+            username="revokedmechanic",
+            email="revokedmechanic@example.com",
+            password=self.PASSWORD,
+            role=User.Role.MECHANIC,
+        )
+        MechanicProfile.objects.create(user=unassigned_mechanic)
+
+        invitation = self.create_invitation(
+            email=unassigned_mechanic.email
+        )
+
+        self.authenticate(self.owner)
+
+        response = self.client.post(
+            f"/api/staff/invitations/{invitation.id}/revoke/"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        invitation.refresh_from_db()
+        self.assertEqual(
+            invitation.status,
+            MechanicInvitation.Status.REVOKED,
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=unassigned_mechanic,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Mechanic invitation revoked",
+            ).exists()
+        )
+
     def test_owner_cannot_revoke_another_workshops_invitation(self):
         invitation = self.create_invitation(
             branch=self.other_branch,
@@ -477,6 +539,14 @@ class StaffAPITestCase(APITestCase):
             ).exists()
         )
 
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.owner,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Mechanic joined your workshop",
+            ).exists()
+        )
+
     def test_customer_cannot_accept_invitation_for_different_email(self):
         invitation = self.create_invitation(
             email="different@example.com"
@@ -500,7 +570,6 @@ class StaffAPITestCase(APITestCase):
             self.customer.role,
             User.Role.CUSTOMER,
         )
-
 
     def test_existing_mechanic_can_accept_invitation(self):
         unassigned_mechanic = User.objects.create_user(
@@ -538,6 +607,13 @@ class StaffAPITestCase(APITestCase):
             ).exists()
         )
 
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.owner,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Mechanic joined your workshop",
+            ).exists()
+        )
 
     def test_invalid_invitation_token_is_rejected(self):
         self.authenticate(self.mechanic)
@@ -643,6 +719,14 @@ class StaffAPITestCase(APITestCase):
             BranchStaff.objects.filter(
                 branch=self.branch,
                 user=user,
+            ).exists()
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.owner,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="New mechanic joined your workshop",
             ).exists()
         )
 

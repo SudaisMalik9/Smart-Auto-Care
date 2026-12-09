@@ -8,6 +8,7 @@ from rest_framework.test import APITestCase
 from rest_framework import status
 
 from accounts.models import User
+from notifications.models import Notification
 
 from .models import (
     Workshop,
@@ -92,6 +93,14 @@ class WorkshopOwnerApplicationTests(APITestCase):
 
         self.customer.refresh_from_db()
         self.assertEqual(self.customer.role, "CUSTOMER")
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.admin,
+                title="New workshop owner application",
+                notification_type=Notification.NotificationType.WORKSHOP,
+            ).exists()
+        )
 
     def test_application_requires_business_document(self):
         self.client.force_authenticate(user=self.customer)
@@ -212,6 +221,16 @@ class WorkshopOwnerApplicationTests(APITestCase):
         self.assertEqual(branch.city, self.application_data["city"])
         self.assertTrue(branch.is_primary)
 
+        notification = Notification.objects.get(
+            recipient=self.customer,
+            title="Workshop application approved",
+        )
+        self.assertEqual(
+            notification.notification_type,
+            Notification.NotificationType.WORKSHOP,
+        )
+        self.assertIn("has been approved", notification.message)
+
     def test_admin_can_reject_application_with_reason(self):
         application = self.create_application()
         self.client.force_authenticate(user=self.admin)
@@ -238,6 +257,19 @@ class WorkshopOwnerApplicationTests(APITestCase):
         )
         self.assertFalse(
             Workshop.objects.filter(owner=self.customer).exists()
+        )
+
+        notification = Notification.objects.get(
+            recipient=self.customer,
+            title="Workshop application rejected",
+        )
+        self.assertEqual(
+            notification.notification_type,
+            Notification.NotificationType.WORKSHOP,
+        )
+        self.assertIn(
+            "Please provide valid business details.",
+            notification.message,
         )
 
     def test_rejection_requires_reason(self):

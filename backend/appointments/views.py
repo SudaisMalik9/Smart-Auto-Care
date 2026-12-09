@@ -12,6 +12,8 @@ from rest_framework.views import APIView
 
 from accounts.models import User
 from accounts.permissions import IsCustomer
+from notifications.models import Notification
+from notifications.services import create_notification
 from staff.models import BranchStaff
 from workshops.models import WorkshopBranch
 
@@ -234,6 +236,7 @@ class AppointmentListCreateView(APIView):
             AppointmentSerializer(queryset, many=True).data
         )
 
+    @transaction.atomic
     def post(self, request):
         if request.user.role != User.Role.CUSTOMER:
             raise PermissionDenied(
@@ -262,6 +265,17 @@ class AppointmentListCreateView(APIView):
             new_status=Appointment.Status.PENDING,
             changed_by=request.user,
             note="Appointment requested by customer.",
+        )
+
+        create_notification(
+            recipient=appointment.branch.workshop.owner,
+            notification_type=Notification.NotificationType.APPOINTMENT,
+            title="New appointment requested",
+            message=(
+                f"A new appointment has been requested by "
+                f"{appointment.customer.user.username}."
+            ),
+            related_url=f"/appointments/{appointment.id}",
         )
 
         return Response(
@@ -344,6 +358,17 @@ class AppointmentConfirmView(APIView):
             "Appointment confirmed by workshop.",
         )
 
+        create_notification(
+            recipient=appointment.customer.user,
+            notification_type=Notification.NotificationType.APPOINTMENT,
+            title="Appointment confirmed",
+            message=(
+                f"Your appointment at "
+                f"{appointment.branch.workshop.name} has been confirmed."
+            ),
+            related_url=f"/appointments/{appointment.id}",
+        )
+
         return Response(
             AppointmentSerializer(appointment).data
         )
@@ -405,6 +430,14 @@ class AppointmentRejectView(APIView):
             appointment.status,
             request.user,
             reason,
+        )
+
+        create_notification(
+            recipient=appointment.customer.user,
+            notification_type=Notification.NotificationType.APPOINTMENT,
+            title="Appointment rejected",
+            message=f"Your appointment request was rejected. Reason: {reason}",
+            related_url=f"/appointments/{appointment.id}",
         )
 
         return Response(
@@ -485,6 +518,27 @@ class AppointmentCancelView(APIView):
             response_status=(
                 AppointmentAlternative.ResponseStatus.WITHDRAWN
             )
+        )
+
+        if is_customer_owner:
+            recipient = appointment.branch.workshop.owner
+            message = (
+                f"The customer cancelled appointment "
+                f"#{appointment.id}."
+            )
+        else:
+            recipient = appointment.customer.user
+            message = (
+                f"Your appointment was cancelled by the workshop. "
+                f"Reason: {reason or 'No reason provided.'}"
+            )
+
+        create_notification(
+            recipient=recipient,
+            notification_type=Notification.NotificationType.APPOINTMENT,
+            title="Appointment cancelled",
+            message=message,
+            related_url=f"/appointments/{appointment.id}",
         )
 
         return Response(
@@ -579,6 +633,17 @@ class AppointmentAlternativeListCreateView(APIView):
             "Workshop proposed an alternative appointment time.",
         )
 
+        create_notification(
+            recipient=appointment.customer.user,
+            notification_type=Notification.NotificationType.APPOINTMENT,
+            title="Alternative appointment time proposed",
+            message=(
+                "The workshop has proposed an alternative time "
+                "for your appointment. Please review and respond."
+            ),
+            related_url=f"/appointments/{appointment.id}",
+        )
+
         return Response(
             AppointmentAlternativeSerializer(alternative).data,
             status=status.HTTP_201_CREATED,
@@ -630,12 +695,22 @@ class AppointmentAlternativeRespondView(APIView):
                 alternative.proposed_datetime
             )
             appointment.status = Appointment.Status.CONFIRMED
+            notification_title = "Alternative time accepted"
+            notification_message = (
+                f"The customer accepted the alternative time "
+                f"for appointment #{appointment.id}."
+            )
 
         else:
             alternative.response_status = (
                 AppointmentAlternative.ResponseStatus.DECLINED
             )
             appointment.status = Appointment.Status.PENDING
+            notification_title = "Alternative time declined"
+            notification_message = (
+                f"The customer declined the alternative time "
+                f"for appointment #{appointment.id}."
+            )
 
         alternative.customer_response_note = note
         alternative.responded_at = timezone.now()
@@ -662,6 +737,14 @@ class AppointmentAlternativeRespondView(APIView):
             appointment.status,
             request.user,
             note or f"Customer {decision.lower()}d proposed time.",
+        )
+
+        create_notification(
+            recipient=appointment.branch.workshop.owner,
+            notification_type=Notification.NotificationType.APPOINTMENT,
+            title=notification_title,
+            message=notification_message,
+            related_url=f"/appointments/{appointment.id}",
         )
 
         return Response(
@@ -702,12 +785,27 @@ class AppointmentMechanicAssignmentView(APIView):
         serializer.is_valid(raise_exception=True)
 
         mechanic = serializer.validated_data["mechanic_id"]
+        previous_mechanic_id = appointment.assigned_mechanic_id
 
         appointment.assigned_mechanic = mechanic
 
         appointment.save(
             update_fields=["assigned_mechanic", "updated_at"]
         )
+
+        if previous_mechanic_id != mechanic.id:
+            create_notification(
+                recipient=mechanic.user,
+                notification_type=(
+                    Notification.NotificationType.MECHANIC_ASSIGNMENT
+                ),
+                title="Appointment assigned",
+                message=(
+                    f"You have been assigned appointment "
+                    f"#{appointment.id}."
+                ),
+                related_url=f"/appointments/{appointment.id}",
+            )
 
         return Response(
             AppointmentSerializer(appointment).data
@@ -749,6 +847,17 @@ class AppointmentStartView(APIView):
             "Appointment work started.",
         )
 
+        create_notification(
+            recipient=appointment.customer.user,
+            notification_type=Notification.NotificationType.APPOINTMENT,
+            title="Work started",
+            message=(
+                f"Work on your appointment at "
+                f"{appointment.branch.workshop.name} has started."
+            ),
+            related_url=f"/appointments/{appointment.id}",
+        )
+
         return Response(
             AppointmentSerializer(appointment).data
         )
@@ -787,6 +896,17 @@ class AppointmentCompleteView(APIView):
             appointment.status,
             request.user,
             "Appointment completed.",
+        )
+
+        create_notification(
+            recipient=appointment.customer.user,
+            notification_type=Notification.NotificationType.APPOINTMENT,
+            title="Appointment completed",
+            message=(
+                f"Your appointment at "
+                f"{appointment.branch.workshop.name} has been completed."
+            ),
+            related_url=f"/appointments/{appointment.id}",
         )
 
         return Response(

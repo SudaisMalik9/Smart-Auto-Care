@@ -1,3 +1,4 @@
+
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -9,9 +10,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.models import User
-
-Role = User.Role
 from customers.models import CustomerProfile
+from notifications.models import Notification
+from notifications.services import create_notification
 from staff.models import BranchStaff, MechanicProfile
 from workshops.models import WorkshopBranch
 
@@ -20,6 +21,9 @@ from .serializers import (
     AssistanceCategorySerializer,
     AssistanceRequestSerializer,
 )
+
+
+Role = User.Role
 
 
 class AssistanceCategoryListView(APIView):
@@ -83,19 +87,22 @@ class AssistanceRequestDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk):
-        assistance_request = get_object_or_404(
-            AssistanceRequest.objects.filter(
+        if request.user.role == Role.CUSTOMER:
+            queryset = AssistanceRequest.objects.filter(
                 customer__user=request.user
-            ) if request.user.role == Role.CUSTOMER else
-            AssistanceRequest.objects.filter(
+            )
+        elif request.user.role == Role.MECHANIC:
+            queryset = AssistanceRequest.objects.filter(
                 mechanic__user=request.user
-            ) if request.user.role == Role.MECHANIC else
-            AssistanceRequest.objects.filter(
+            )
+        elif request.user.role == Role.WORKSHOP_OWNER:
+            queryset = AssistanceRequest.objects.filter(
                 branch__workshop__owner=request.user
-            ) if request.user.role == Role.WORKSHOP_OWNER else
-            AssistanceRequest.objects.none(),
-            pk=pk,
-        )
+            )
+        else:
+            queryset = AssistanceRequest.objects.none()
+
+        assistance_request = get_object_or_404(queryset, pk=pk)
 
         serializer = AssistanceRequestSerializer(assistance_request)
         return Response(serializer.data)
@@ -155,12 +162,6 @@ class RequestMechanicView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        assistance_request = get_object_or_404(
-            AssistanceRequest,
-            pk=pk,
-            customer__user=request.user,
-        )
-
         branch_id = request.data.get("branch")
 
         if not branch_id:
@@ -173,12 +174,32 @@ class RequestMechanicView(APIView):
             workshop__is_active=True,
         )
 
-        if assistance_request.status != AssistanceRequest.Status.PENDING:
-            raise ValidationError("This request is no longer pending.")
+        with transaction.atomic():
+            assistance_request = get_object_or_404(
+                AssistanceRequest.objects.select_for_update(),
+                pk=pk,
+                customer__user=request.user,
+            )
 
-        assistance_request.branch = branch
-        assistance_request.status = AssistanceRequest.Status.REQUESTED
-        assistance_request.save(update_fields=["branch", "status", "updated_at"])
+            if assistance_request.status != AssistanceRequest.Status.PENDING:
+                raise ValidationError("This request is no longer pending.")
+
+            assistance_request.branch = branch
+            assistance_request.status = AssistanceRequest.Status.REQUESTED
+            assistance_request.save(
+                update_fields=["branch", "status", "updated_at"]
+            )
+
+            create_notification(
+                recipient=branch.workshop.owner,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="New roadside assistance request",
+                message=(
+                    f"{request.user.username} requested roadside assistance "
+                    f"at {branch.workshop.name} - {branch.name}."
+                ),
+                related_url="/assistance/requests/",
+            )
 
         return Response(AssistanceRequestSerializer(assistance_request).data)
 
@@ -232,6 +253,29 @@ class AcceptAssistanceRequestView(APIView):
                 ]
             )
 
+            create_notification(
+                recipient=assistance_request.customer.user,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Mechanic accepted your assistance request",
+                message=(
+                    f"{request.user.username} accepted your roadside "
+                    f"assistance request."
+                ),
+                related_url="/assistance/requests/",
+            )
+
+            create_notification(
+                recipient=assistance_request.branch.workshop.owner,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Roadside assistance request accepted",
+                message=(
+                    f"{request.user.username} accepted assistance request "
+                    f"#{assistance_request.id} at "
+                    f"{assistance_request.branch.name}."
+                ),
+                related_url="/assistance/requests/",
+            )
+
         return Response(AssistanceRequestSerializer(assistance_request).data)
 
 
@@ -239,20 +283,45 @@ class ResolveAssistanceRequestView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
-        assistance_request = get_object_or_404(
-            AssistanceRequest,
-            pk=pk,
-            mechanic__user=request.user,
-            status__in=[
-                AssistanceRequest.Status.ACCEPTED,
-                AssistanceRequest.Status.IN_PROGRESS,
-            ],
-        )
+        with transaction.atomic():
+            assistance_request = get_object_or_404(
+                AssistanceRequest.objects.select_for_update(),
+                pk=pk,
+                mechanic__user=request.user,
+                status__in=[
+                    AssistanceRequest.Status.ACCEPTED,
+                    AssistanceRequest.Status.IN_PROGRESS,
+                ],
+            )
 
-        assistance_request.status = AssistanceRequest.Status.RESOLVED
-        assistance_request.resolved_at = timezone.now()
-        assistance_request.save(
-            update_fields=["status", "resolved_at", "updated_at"]
-        )
+            assistance_request.status = AssistanceRequest.Status.RESOLVED
+            assistance_request.resolved_at = timezone.now()
+            assistance_request.save(
+                update_fields=["status", "resolved_at", "updated_at"]
+            )
+
+            branch = assistance_request.branch
+
+            create_notification(
+                recipient=assistance_request.customer.user,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Roadside assistance completed",
+                message=(
+                    f"Your roadside assistance request "
+                    f"#{assistance_request.id} has been resolved."
+                ),
+                related_url="/assistance/requests/",
+            )
+
+            create_notification(
+                recipient=branch.workshop.owner,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Roadside assistance request resolved",
+                message=(
+                    f"{request.user.username} resolved assistance request "
+                    f"#{assistance_request.id} at {branch.name}."
+                ),
+                related_url="/assistance/requests/",
+            )
 
         return Response(AssistanceRequestSerializer(assistance_request).data)
