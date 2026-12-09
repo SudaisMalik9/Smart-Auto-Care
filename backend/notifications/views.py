@@ -1,3 +1,5 @@
+
+from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -6,8 +8,12 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Notification
-from .serializers import NotificationSerializer
+from .models import Notification, DeviceToken
+from .serializers import (
+    NotificationSerializer,
+    DeviceTokenRegistrationSerializer,
+    DeviceTokenResponseSerializer,
+)
 
 
 class NotificationListView(generics.ListAPIView):
@@ -83,3 +89,96 @@ class MarkAllNotificationsReadView(APIView):
             "message": "All notifications marked as read.",
             "updated_count": updated_count,
         })
+
+
+class DeviceTokenRegistrationView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = DeviceTokenRegistrationSerializer(
+            data=request.data
+        )
+        serializer.is_valid(raise_exception=True)
+
+        token = serializer.validated_data["token"]
+        platform = serializer.validated_data["platform"]
+
+        try:
+            with transaction.atomic():
+                device_token, created = (
+                    DeviceToken.objects.get_or_create(
+                        token=token,
+                        defaults={
+                            "user": request.user,
+                            "platform": platform,
+                            "is_active": True,
+                        },
+                    )
+                )
+
+                if not created:
+                    if device_token.user_id != request.user.id:
+                        return Response(
+                            {
+                                "detail": (
+                                    "This device token is already "
+                                    "registered to another account."
+                                )
+                            },
+                            status=status.HTTP_409_CONFLICT,
+                        )
+
+                    device_token.platform = platform
+                    device_token.is_active = True
+                    device_token.save(
+                        update_fields=[
+                            "platform",
+                            "is_active",
+                            "updated_at",
+                        ]
+                    )
+
+        except IntegrityError:
+            return Response(
+                {"detail": "Device token registration conflict."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        return Response(
+            DeviceTokenResponseSerializer(device_token).data,
+            status=(
+                status.HTTP_201_CREATED
+                if created
+                else status.HTTP_200_OK
+            ),
+        )
+
+    def delete(self, request):
+        serializer = DeviceTokenRegistrationSerializer(
+            data=request.data
+        )
+        serializer.is_valid(raise_exception=True)
+
+        token = serializer.validated_data["token"]
+
+        device_token = DeviceToken.objects.filter(
+            user=request.user,
+            token=token,
+            is_active=True,
+        ).first()
+
+        if device_token is None:
+            return Response(
+                {"detail": "Active device token not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        device_token.is_active = False
+        device_token.save(
+            update_fields=["is_active", "updated_at"]
+        )
+
+        return Response(
+            {"message": "Device token deactivated."},
+            status=status.HTTP_200_OK,
+        )

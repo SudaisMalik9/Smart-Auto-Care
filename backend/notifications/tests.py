@@ -1,10 +1,9 @@
 
-
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from accounts.models import User
-from .models import Notification
+from .models import Notification, DeviceToken
 
 
 class NotificationAPITests(APITestCase):
@@ -40,6 +39,10 @@ class NotificationAPITests(APITestCase):
         )
 
         self.client.force_authenticate(user=self.user)
+
+    # --------------------------------------------------
+    # NOTIFICATION API TESTS
+    # --------------------------------------------------
 
     def test_user_can_list_own_notifications(self):
         response = self.client.get("/api/notifications/")
@@ -173,4 +176,209 @@ class NotificationAPITests(APITestCase):
         self.assertEqual(
             response.status_code,
             status.HTTP_401_UNAUTHORIZED,
+        )
+
+    # --------------------------------------------------
+    # DEVICE TOKEN API TESTS
+    # --------------------------------------------------
+
+    def test_user_can_register_android_device_token(self):
+        response = self.client.post(
+            "/api/notifications/devices/",
+            {
+                "token": "android_token_customer_001",
+                "platform": "ANDROID",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+        self.assertTrue(
+            DeviceToken.objects.filter(
+                user=self.user,
+                token="android_token_customer_001",
+                platform="ANDROID",
+                is_active=True,
+            ).exists()
+        )
+
+    def test_user_can_register_ios_device_token(self):
+        response = self.client.post(
+            "/api/notifications/devices/",
+            {
+                "token": "ios_token_customer_001",
+                "platform": "IOS",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+    def test_registering_existing_token_reactivates_it(self):
+        DeviceToken.objects.create(
+            user=self.user,
+            token="existing_inactive_token",
+            platform="ANDROID",
+            is_active=False,
+        )
+
+        response = self.client.post(
+            "/api/notifications/devices/",
+            {
+                "token": "existing_inactive_token",
+                "platform": "ANDROID",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        device = DeviceToken.objects.get(
+            token="existing_inactive_token"
+        )
+
+        self.assertTrue(device.is_active)
+
+    def test_user_cannot_claim_another_users_device_token(self):
+        DeviceToken.objects.create(
+            user=self.other_user,
+            token="another_users_device_token",
+            platform="ANDROID",
+        )
+
+        response = self.client.post(
+            "/api/notifications/devices/",
+            {
+                "token": "another_users_device_token",
+                "platform": "ANDROID",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_409_CONFLICT,
+        )
+
+        device = DeviceToken.objects.get(
+            token="another_users_device_token"
+        )
+
+        self.assertEqual(device.user, self.other_user)
+
+    def test_user_can_deactivate_own_device_token(self):
+        DeviceToken.objects.create(
+            user=self.user,
+            token="my_device_token_to_deactivate",
+            platform="ANDROID",
+        )
+
+        response = self.client.delete(
+            "/api/notifications/devices/",
+            {
+                "token": "my_device_token_to_deactivate",
+                "platform": "ANDROID",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        device = DeviceToken.objects.get(
+            token="my_device_token_to_deactivate"
+        )
+
+        self.assertFalse(device.is_active)
+
+    def test_user_cannot_deactivate_another_users_device_token(self):
+        DeviceToken.objects.create(
+            user=self.other_user,
+            token="other_users_protected_token",
+            platform="ANDROID",
+        )
+
+        response = self.client.delete(
+            "/api/notifications/devices/",
+            {
+                "token": "other_users_protected_token",
+                "platform": "ANDROID",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+        device = DeviceToken.objects.get(
+            token="other_users_protected_token"
+        )
+
+        self.assertTrue(device.is_active)
+
+    def test_device_token_registration_requires_authentication(self):
+        self.client.force_authenticate(user=None)
+
+        response = self.client.post(
+            "/api/notifications/devices/",
+            {
+                "token": "unauthenticated_device_token",
+                "platform": "ANDROID",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+        self.assertFalse(
+            DeviceToken.objects.filter(
+                token="unauthenticated_device_token"
+            ).exists()
+        )
+
+    def test_invalid_device_platform_is_rejected(self):
+        response = self.client.post(
+            "/api/notifications/devices/",
+            {
+                "token": "invalid_platform_token",
+                "platform": "WINDOWS",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    def test_empty_device_token_is_rejected(self):
+        response = self.client.post(
+            "/api/notifications/devices/",
+            {
+                "token": "",
+                "platform": "ANDROID",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
         )

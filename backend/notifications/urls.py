@@ -1,3 +1,4 @@
+
 from django.urls import path
 
 from .views import (
@@ -6,6 +7,7 @@ from .views import (
     UnreadNotificationCountView,
     MarkNotificationReadView,
     MarkAllNotificationsReadView,
+    DeviceTokenRegistrationView,
 )
 
 
@@ -24,6 +26,11 @@ urlpatterns = [
         "read-all/",
         MarkAllNotificationsReadView.as_view(),
         name="notification-read-all",
+    ),
+    path(
+        "devices/",
+        DeviceTokenRegistrationView.as_view(),
+        name="device-token-registration",
     ),
     path(
         "<int:pk>/read/",
