@@ -3,16 +3,122 @@ from django.contrib import admin
 from django.urls import path
 from website import views
 
+
 urlpatterns = [
     path("django-admin/", admin.site.urls),
 
+    # Admin
     path("admin-login/", views.admin_login, name="admin_login"),
     path("admin-dashboard/", views.admin_dashboard, name="admin_dashboard"),
     path("admin-logout/", views.admin_logout, name="admin_logout"),
+    path(
+        "admin-workshop-applications/<int:application_id>/review/",
+        views.admin_workshop_application_review,
+        name="admin_workshop_application_review",
+    ),
 
-    path("workshop-dashboard/", views.workshop_dashboard, name="workshop_dashboard"),
-    path("workshop-pairing/", views.qr_pairing, name="qr_pairing"),
+    # Workshop Owner Dashboard
+    path(
+        "workshop-dashboard/",
+        views.workshop_dashboard,
+        name="workshop_dashboard",
+    ),
 
+    # Workshop Profile
+    path(
+        "workshop-profile/<int:workshop_id>/edit/",
+        views.workshop_profile_edit,
+        name="workshop_profile_edit",
+    ),
+
+    # Workshop Branches
+    path(
+        "workshop-branches/<int:workshop_id>/add/",
+        views.workshop_branch_add,
+        name="workshop_branch_add",
+    ),
+    path(
+        "workshop-branches/<int:branch_id>/edit/",
+        views.workshop_branch_edit,
+        name="workshop_branch_edit",
+    ),
+    path(
+        "workshop-branches/<int:branch_id>/deactivate/",
+        views.workshop_branch_deactivate,
+        name="workshop_branch_deactivate",
+    ),
+
+    # Workshop Services
+    path(
+        "workshop-services/<int:branch_id>/add/",
+        views.workshop_service_add,
+        name="workshop_service_add",
+    ),
+    path(
+        "workshop-services/<int:service_id>/edit/",
+        views.workshop_service_edit,
+        name="workshop_service_edit",
+    ),
+    path(
+        "workshop-services/<int:service_id>/deactivate/",
+        views.workshop_service_deactivate,
+        name="workshop_service_deactivate",
+    ),
+
+    # Workshop Bookings
+    path(
+        "workshop-bookings/<int:appointment_id>/confirm/",
+        views.workshop_booking_confirm,
+        name="workshop_booking_confirm",
+    ),
+    path(
+        "workshop-bookings/<int:appointment_id>/reject/",
+        views.workshop_booking_reject,
+        name="workshop_booking_reject",
+    ),
+    path(
+        "workshop-bookings/<int:appointment_id>/cancel/",
+        views.workshop_booking_cancel,
+        name="workshop_booking_cancel",
+    ),
+    path(
+        "workshop-bookings/<int:appointment_id>/alternative/",
+        views.workshop_booking_alternative,
+        name="workshop_booking_alternative",
+    ),
+    path(
+        "workshop-bookings/<int:appointment_id>/assign-mechanic/",
+        views.workshop_booking_assign_mechanic,
+        name="workshop_booking_assign_mechanic",
+    ),
+    path(
+        "workshop-bookings/<int:appointment_id>/start/",
+        views.workshop_booking_start,
+        name="workshop_booking_start",
+    ),
+    path(
+        "workshop-bookings/<int:appointment_id>/complete/",
+        views.workshop_booking_complete,
+        name="workshop_booking_complete",
+    ),
+
+    # Workshop Owner Authentication
+    path(
+        "workshop-login/",
+        views.workshop_owner_login,
+        name="workshop_owner_login",
+    ),
+    path(
+        "register-workshop/",
+        views.workshop_owner_register,
+        name="workshop_owner_register",
+    ),
+    # QR Pairing
+    path(
+        "workshop-pairing/",
+        views.qr_pairing,
+        name="qr_pairing",
+    ),
     path(
         "website-api/pairing/generate/",
         views.pairing_generate,
@@ -24,5 +130,10 @@ urlpatterns = [
         name="pairing_exchange",
     ),
 
-    path("workshop-logout/", views.website_logout, name="website_logout"),
+    # Logout
+    path(
+        "workshop-logout/",
+        views.website_logout,
+        name="website_logout",
+    ),
 ]

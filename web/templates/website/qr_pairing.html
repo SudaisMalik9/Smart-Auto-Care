@@ -209,6 +209,149 @@
                 height: 210px;
             }
         }
+
+        /* Workshop Owner authentication tabs and forms */
+        .auth-tabs {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            width: 100%;
+            padding: 5px;
+            margin-bottom: 25px;
+            background: #f1f5f9;
+            border-radius: 10px;
+        }
+
+        .auth-tab {
+            border: 0;
+            border-radius: 7px;
+            padding: 11px 5px;
+            background: transparent;
+            color: #475569;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .auth-tab.active {
+            background: #14213d;
+            color: #ffffff;
+        }
+
+        .auth-panel {
+            display: none;
+            width: 100%;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .auth-panel.active {
+            display: flex;
+        }
+
+        .auth-form {
+            width: 100%;
+            max-width: 420px;
+            text-align: left;
+        }
+
+        .auth-form h2 {
+            text-align: center;
+            color: #14213d;
+        }
+
+        .auth-form .subtitle {
+            text-align: center;
+        }
+
+        .auth-form label {
+            display: block;
+            margin: 12px 0 6px;
+            color: #334155;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .auth-form input,
+        .auth-form textarea {
+            display: block;
+            width: 100%;
+            box-sizing: border-box;
+            padding: 11px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 7px;
+            background: #ffffff;
+            color: #14213d;
+            font: inherit;
+        }
+
+        .auth-form input:focus,
+        .auth-form textarea:focus {
+            outline: 2px solid #93c5fd;
+            border-color: #2563eb;
+        }
+
+        .auth-submit {
+            width: 100%;
+            margin-top: 20px;
+            padding: 13px;
+            border: 0;
+            border-radius: 8px;
+            background: #2563eb;
+            color: white;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .auth-submit:hover {
+            background: #1d4ed8;
+        }
+
+        .auth-message {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 12px;
+            margin: 10px 0 15px;
+            border-radius: 8px;
+            font-size: 13px;
+            line-height: 1.5;
+            text-align: left;
+        }
+
+        .auth-error {
+            background: #fef2f2;
+            color: #991b1b;
+            border: 1px solid #fecaca;
+        }
+
+        .auth-success {
+            background: #f0fdf4;
+            color: #166534;
+            border: 1px solid #bbf7d0;
+        }
+
+        .register-form {
+            max-height: 570px;
+            overflow-y: auto;
+            padding: 0 5px 10px;
+        }
+
+        .qr-auth-panel {
+            text-align: center;
+        }
+
+        @media (max-width: 600px) {
+            .auth-tab {
+                font-size: 11px;
+                padding: 10px 3px;
+            }
+
+            .register-form {
+                max-height: none;
+            }
+        }
+
     </style>
 </head>
 
@@ -256,7 +399,93 @@
 
         <section class="login-panel">
 
-            <h2>Scan to Login</h2>
+            <nav class="auth-tabs" id="auth-tabs" aria-label="Workshop Owner authentication">
+                <button type="button" class="auth-tab{% if active_tab == 'login' %} active{% endif %}" data-auth-tab="login-panel">
+                    Login
+                </button>
+                <button type="button" class="auth-tab{% if active_tab == 'register' %} active{% endif %}" data-auth-tab="register-panel">
+                    Register Workshop
+                </button>
+                <button type="button" class="auth-tab{% if not active_tab or active_tab == 'qr' %} active{% endif %}" data-auth-tab="qr-panel">
+                    QR Login
+                </button>
+            </nav>
+
+            <div id="login-panel" class="auth-panel{% if active_tab == 'login' %} active{% endif %}">
+                <form class="auth-form" method="post" action="{% url 'workshop_owner_login' %}">
+                    {% csrf_token %}
+                    <h2>Workshop Owner Login</h2>
+                    <p class="subtitle">Sign in using your registered email or username.</p>
+
+                    {% if active_tab == 'login' and error_message %}
+                    <div class="auth-message auth-error" role="alert">{{ error_message }}</div>
+                    {% endif %}
+
+                    <label for="owner-username">Email or Username</label>
+                    <input id="owner-username" type="text" name="username" autocomplete="username" required>
+
+                    <label for="owner-password">Password</label>
+                    <input id="owner-password" type="password" name="password" autocomplete="current-password" required>
+
+                    <button class="auth-submit" type="submit">Login to Dashboard</button>
+                </form>
+            </div>
+
+            <div id="register-panel" class="auth-panel{% if active_tab == 'register' %} active{% endif %}">
+                <form class="auth-form register-form" method="post" action="{% url 'workshop_owner_register' %}">
+                    {% csrf_token %}
+                    <h2>Register Your Workshop</h2>
+                    <p class="subtitle">Submit your details for Admin approval.</p>
+
+                    {% if active_tab == 'register' and error_message %}
+                    <div class="auth-message auth-error" role="alert">{{ error_message }}</div>
+                    {% endif %}
+
+                    {% if active_tab == 'register' and success_message %}
+                    <div class="auth-message auth-success" role="status">{{ success_message }}</div>
+                    {% endif %}
+
+                    <label for="owner-first-name">First Name *</label>
+                    <input id="owner-first-name" type="text" name="first_name" autocomplete="given-name" required>
+
+                    <label for="owner-last-name">Last Name *</label>
+                    <input id="owner-last-name" type="text" name="last_name" autocomplete="family-name" required>
+
+                    <label for="owner-register-username">Username *</label>
+                    <input id="owner-register-username" type="text" name="username" autocomplete="username" required>
+
+                    <label for="owner-register-email">Personal Email *</label>
+                    <input id="owner-register-email" type="email" name="email" autocomplete="email" required>
+
+                    <label for="owner-register-password">Password *</label>
+                    <input id="owner-register-password" type="password" name="password" autocomplete="new-password" minlength="8" required>
+
+                    <label for="owner-password-confirm">Confirm Password *</label>
+                    <input id="owner-password-confirm" type="password" name="password_confirm" autocomplete="new-password" minlength="8" required>
+
+                    <label for="business-name">Workshop / Business Name *</label>
+                    <input id="business-name" type="text" name="business_name" required>
+
+                    <label for="business-email">Workshop Email *</label>
+                    <input id="business-email" type="email" name="business_email" required>
+
+                    <label for="business-phone">Workshop Phone *</label>
+                    <input id="business-phone" type="tel" name="business_phone" required>
+
+                    <label for="business-address">Workshop Address *</label>
+                    <input id="business-address" type="text" name="business_address" required>
+
+                    <label for="business-city">City *</label>
+                    <input id="business-city" type="text" name="city" required>
+
+                    <label for="business-description">Workshop Description (Optional)</label>
+                    <textarea id="business-description" name="description" rows="3"></textarea>
+
+                    <button class="auth-submit" type="submit">Submit Workshop Registration</button>
+                </form>
+            </div>
+
+            <div id="qr-panel" class="auth-panel qr-auth-panel{% if not active_tab or active_tab == 'qr' %} active{% endif %}">            <h2>Scan to Login</h2>
 
             <p class="subtitle">
                 Use your registered Workshop Owner mobile app
@@ -296,11 +525,32 @@
                 QR login expires after 5 minutes and requires
                 approval from your authenticated Workshop Owner account.
             </p>
+            </div>
 
         </section>
 
     </main>
 
+    <script id="workshop-auth-tab-switcher">
+        document.addEventListener("DOMContentLoaded", function () {
+            const tabs = document.querySelectorAll("[data-auth-tab]");
+            const panels = document.querySelectorAll(".auth-panel");
+
+            tabs.forEach(function (tab) {
+                tab.addEventListener("click", function () {
+                    const targetId = tab.dataset.authTab;
+
+                    tabs.forEach(function (item) {
+                        item.classList.toggle("active", item === tab);
+                    });
+
+                    panels.forEach(function (panel) {
+                        panel.classList.toggle("active", panel.id === targetId);
+                    });
+                });
+            });
+        });
+    </script>
     <script src="{% static 'js/qr-pairing.js' %}" defer></script>
 
 </body>
