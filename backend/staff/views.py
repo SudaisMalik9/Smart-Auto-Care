@@ -11,6 +11,8 @@ from rest_framework.views import APIView
 
 from accounts.permissions import IsAdmin, IsMechanic, IsWorkshopOwner
 from customers.models import CustomerProfile
+from notifications.models import Notification
+from notifications.services import create_notification
 from workshops.models import WorkshopBranch, WorkshopDepartment
 
 from .models import (
@@ -150,7 +152,10 @@ class BranchStaffDetailView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        if not staff_member.branch.is_active or not staff_member.branch.workshop.is_active:
+        if (
+            not staff_member.branch.is_active
+            or not staff_member.branch.workshop.is_active
+        ):
             return Response(
                 {"detail": "Staff branch is inactive."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -251,6 +256,7 @@ class MechanicInvitationListCreateView(APIView):
             MechanicInvitationSerializer(queryset, many=True).data
         )
 
+    @transaction.atomic
     def post(self, request):
         serializer = MechanicInvitationCreateSerializer(
             data=request.data,
@@ -321,6 +327,18 @@ class MechanicInvitationListCreateView(APIView):
             invited_by=request.user,
         )
 
+        if existing_user:
+            create_notification(
+                recipient=existing_user,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Mechanic invitation received",
+                message=(
+                    f"{branch.workshop.name} invited you to join "
+                    f"{branch.name}."
+                ),
+                related_url="/staff/invitations/",
+            )
+
         return Response(
             {
                 "message": "Mechanic invitation created.",
@@ -334,11 +352,18 @@ class MechanicInvitationListCreateView(APIView):
 class MechanicInvitationRevokeView(APIView):
     permission_classes = [IsWorkshopOwner]
 
+    @transaction.atomic
     def post(self, request, invitation_id):
-        invitation = MechanicInvitation.objects.filter(
-            id=invitation_id,
-            branch__in=owner_branches(request.user),
-        ).first()
+        invitation = (
+            MechanicInvitation.objects
+            .select_for_update()
+            .select_related("branch", "branch__workshop")
+            .filter(
+                id=invitation_id,
+                branch__in=owner_branches(request.user),
+            )
+            .first()
+        )
 
         if invitation is None:
             return Response(
@@ -357,6 +382,24 @@ class MechanicInvitationRevokeView(APIView):
         invitation.status = MechanicInvitation.Status.REVOKED
         invitation.save(update_fields=["status"])
 
+        invited_mechanic = User.objects.filter(
+            email__iexact=invitation.email,
+            role=User.Role.MECHANIC,
+        ).first()
+
+        if invited_mechanic:
+            create_notification(
+                recipient=invited_mechanic,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Mechanic invitation revoked",
+                message=(
+                    f"Your invitation to join "
+                    f"{invitation.branch.workshop.name} "
+                    f"({invitation.branch.name}) was revoked."
+                ),
+                related_url="/staff/invitations/",
+            )
+
         return Response({"message": "Invitation revoked."})
 
 
@@ -373,9 +416,12 @@ class MechanicInvitationAcceptView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        if request.user.role == User.Role.CUSTOMER and not CustomerProfile.objects.filter(
-            user=request.user
-        ).exists():
+        if (
+            request.user.role == User.Role.CUSTOMER
+            and not CustomerProfile.objects.filter(
+                user=request.user
+            ).exists()
+        ):
             return Response(
                 {"detail": "Customer profile not found."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -443,9 +489,7 @@ class MechanicInvitationAcceptView(APIView):
                         status=status.HTTP_403_FORBIDDEN,
                     )
 
-                profile, created = MechanicProfile.objects.get_or_create(
-                    user=user
-                )
+                MechanicProfile.objects.get_or_create(user=user)
 
                 if BranchStaff.objects.filter(
                     branch=invitation.branch,
@@ -471,6 +515,18 @@ class MechanicInvitationAcceptView(APIView):
                         "accepted_by",
                         "accepted_at",
                     ]
+                )
+
+                create_notification(
+                    recipient=invitation.branch.workshop.owner,
+                    notification_type=Notification.NotificationType.WORKSHOP,
+                    title="Mechanic joined your workshop",
+                    message=(
+                        f"{user.get_full_name().strip() or user.username} "
+                        f"accepted the invitation and joined "
+                        f"{invitation.branch.name}."
+                    ),
+                    related_url="/staff/",
                 )
 
         except IntegrityError:
@@ -578,6 +634,17 @@ class MechanicInvitationNewAccountAcceptView(APIView):
                         "accepted_by",
                         "accepted_at",
                     ]
+                )
+
+                create_notification(
+                    recipient=invitation.branch.workshop.owner,
+                    notification_type=Notification.NotificationType.WORKSHOP,
+                    title="New mechanic joined your workshop",
+                    message=(
+                        f"{user.get_full_name().strip() or user.username} "
+                        f"registered and joined {invitation.branch.name}."
+                    ),
+                    related_url="/staff/",
                 )
 
         except IntegrityError:
