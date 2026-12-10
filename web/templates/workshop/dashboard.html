@@ -173,8 +173,17 @@
         }
 
         .dashboard-section {
+            display: none;
             margin-bottom: 30px;
             scroll-margin-top: 20px;
+        }
+
+        .dashboard-section.active {
+            display: block;
+        }
+
+        .main:not(.show-overview) .welcome {
+            display: none;
         }
 
         .section-heading {
@@ -672,10 +681,98 @@
                 padding: 22px;
             }
         }
+        .suspension-banner {
+            background: #FDECEC;
+            border: 1px solid #E6A09B;
+            border-left: 5px solid #B42318;
+            border-radius: 10px;
+            padding: 20px 22px;
+            margin: 20px 0;
+            color: #7A271A;
+        }
+
+        .suspension-banner h2 {
+            font-size: 19px;
+            margin-bottom: 8px;
+            color: #B42318;
+        }
+
+        .suspension-banner p {
+            margin: 5px 0;
+            font-size: 14px;
+        }
+
+        .suspension-banner .suspension-time {
+            font-weight: bold;
+            margin-top: 10px;
+        }
+
+
+        body.workshop-suspended::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            background: rgba(10, 25, 45, 0.38);
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+            z-index: 9998;
+        }
+
+        body.workshop-suspended .suspension-banner {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: min(760px, calc(100vw - 32px));
+            max-height: calc(100vh - 32px);
+            overflow-y: auto;
+            margin: 0;
+            z-index: 9999;
+            box-shadow: 0 18px 55px rgba(0, 0, 0, 0.28);
+        }
+
+        .reapproval-action {
+            margin-top: 18px;
+            padding-top: 16px;
+            border-top: 1px solid #E6A09B;
+        }
+
+        .reapproval-action button {
+            margin-top: 10px;
+            border: 0;
+            border-radius: 7px;
+            padding: 11px 18px;
+            background: #1565C0;
+            color: #fff;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .reapproval-action button:hover {
+            background: #102A43;
+        }
+
+        .reapproval-note {
+            margin-top: 10px !important;
+            font-size: 12px !important;
+            color: #7A271A;
+        }
+
+
+        body.workshop-suspended .topbar form {
+            position: relative;
+            z-index: 10000;
+        }
+
+        body.workshop-suspended .topbar form button {
+            position: relative;
+            z-index: 10001;
+        }
+
     </style>
 </head>
 
-<body>
+<body{% if suspension_status %} class="workshop-suspended"{% endif %}>
 <div class="layout">
 
     <aside class="sidebar">
@@ -688,7 +785,7 @@
 
         <nav aria-label="Workshop navigation">
             <a href="#overview" class="nav-item active">Home / Overview</a>
-            <a href="#workshop-profile" class="nav-item">Workshop Profile</a>
+            <a href="#workshop-management" class="nav-item">Workshop Management</a>
             <a href="#bookings" class="nav-item">Bookings</a>
             <a href="#jobs" class="nav-item">Jobs</a>
             <a href="#services" class="nav-item">Services</a>
@@ -732,6 +829,89 @@
             </p>
         </section>
 
+        {% if suspension_status %}
+            <section class="suspension-banner"
+                     id="workshopSuspensionBanner"
+                     data-until="{{ suspension_status.suspension_until|default:'' }}"
+                     data-indefinite="{{ suspension_status.indefinite|yesno:'true,false' }}">
+                <h2>Workshop Suspended</h2>
+                <p>Your workshop has been suspended.</p>
+                <p><strong>Workshop:</strong> {{ suspension_status.name }}</p>
+                <p><strong>Reason:</strong> {{ suspension_status.reason|default:"No reason provided." }}</p>
+
+                {% if suspension_status.indefinite %}
+                    <p class="suspension-time">Suspension duration: Indefinite ? No expiry</p>
+                {% else %}
+                    <p class="suspension-time">
+                        Suspension ends:
+                        <span id="suspensionEndDate">{{ suspension_status.suspension_until }}</span>
+                    </p>
+                    <p class="suspension-time">
+                        Time remaining: <span id="suspensionCountdown">Calculating...</span>
+                    </p>
+                {% endif %}
+
+                <p>You cannot perform restricted workshop operations while this suspension is active.</p>
+
+                <div class="reapproval-action">
+                    <h3>Request Re-Approval</h3>
+                    <p>Contact the Admin to request a review of your workshop suspension.</p>
+                    <button type="button" onclick="alert('Your request has NOT been submitted. Backend API integration is pending.')">
+                        Request Re-Approval
+                    </button>
+                    <p class="reapproval-note">Request submission is pending backend API integration. This button does not send a request yet.</p>
+                </div>
+            </section>
+
+            {% if not suspension_status.indefinite %}
+                <script>
+                (function () {
+                    const banner = document.getElementById("workshopSuspensionBanner");
+                    if (!banner) return;
+
+                    const untilValue = banner.dataset.until;
+                    const endTime = new Date(untilValue).getTime();
+                    const countdown = document.getElementById("suspensionCountdown");
+                    const endDate = document.getElementById("suspensionEndDate");
+
+                    if (!untilValue || !Number.isFinite(endTime)) {
+                        countdown.textContent = "End time unavailable";
+                        return;
+                    }
+
+                    if (endDate) {
+                        endDate.textContent = new Date(endTime).toLocaleString();
+                    }
+
+                    function updateCountdown() {
+                        const remaining = endTime - Date.now();
+
+                        if (remaining <= 0) {
+                            banner.style.display = "none";
+                            return;
+                        }
+
+                        const totalMinutes = Math.floor(remaining / 60000);
+                        const days = Math.floor(totalMinutes / 1440);
+                        const hours = Math.floor((totalMinutes % 1440) / 60);
+                        const minutes = totalMinutes % 60;
+
+                        countdown.textContent =
+                            days + " days, " +
+                            hours + " hours, " +
+                            minutes + " minutes";
+                    }
+
+                    updateCountdown();
+                    const timer = setInterval(function () {
+                        updateCountdown();
+                        if (endTime <= Date.now()) clearInterval(timer);
+                    }, 1000);
+                })();
+                </script>
+            {% endif %}
+        {% endif %}
+
         {% if messages %}
             <div class="dashboard-messages">
                 {% for message in messages %}
@@ -754,7 +934,7 @@
         {% endif %}
 
         <!-- Overview -->
-        <section class="dashboard-section" id="overview">
+        <section class="dashboard-section active" id="overview">
             <div class="section-heading">
                 <div>
                     <h2>Workshop Overview</h2>
@@ -814,10 +994,10 @@
         </section>
 
         <!-- Workshop Profile -->
-        <section class="dashboard-section" id="workshop-profile">
+        <section class="dashboard-section" id="workshop-management">
             <div class="section-heading">
                 <div>
-                    <h2>Workshop Profile</h2>
+                    <h2>Workshop Management</h2>
                     <p class="section-description">
                         Your workshop information and registered branches.
                     </p>
@@ -1276,7 +1456,8 @@
                         </div>
                     </div>
                 {% endfor %}
-            {% else %}
+
+                        {% else %}
                 <div class="empty-state">
                     {% if api_errors %}
                         Workshop information could not be loaded.
@@ -1285,7 +1466,20 @@
                         No workshops have been registered under your account yet.
                     {% endif %}
                 </div>
+
+{% if not api_errors %}
+    <div class="panel" style="margin-top: 18px;">
+        <h3>Workshop Not Available</h3>
+        <p class="section-description">
+            No workshop is currently linked to your account.
+            Workshop registration must be submitted through the
+            official registration process and approved by Admin.
+            Direct workshop creation from this dashboard is disabled.
+        </p>
+    </div>
+{% endif %}
             {% endif %}
+
         </section>
 
         <!-- Bookings -->
@@ -1409,7 +1603,11 @@
                                                         {{ appointment.rejection_reason }}
                                                     </span>
                                                 </div>
-                                            {% endif %}
+                                           {% endif %}
+
+
+
+
 
                                             {% if appointment.cancellation_reason %}
                                                 <div class="detail-item" style="grid-column: 1 / -1;">
@@ -1612,18 +1810,58 @@
                 </div>
             </div>
 
-            <div class="panel">
-                <span class="status status-pending">Integration Pending</span>
+            {% if workshops %}
+                {% for workshop in workshops %}
+                    {% for branch in workshop.branches %}
+                        <div class="panel">
+                            <h3>{{ workshop.name }} ? {{ branch.name }}</h3>
 
-                <h3 style="margin-top: 12px;">
-                    Repair Job Management
-                </h3>
+                            {% if branch.repair_jobs %}
+                                {% for job in branch.repair_jobs %}
+                                    <article class="booking-card">
+                                        <div class="booking-card-header">
+                                            <div>
+                                                <h3>Job #{{ job.job_number|default:job.id }}</h3>
+                                                <p>
+                                                    {{ job.vehicle_name|default:"Vehicle" }}
+                                                    {% if job.registration_number %}
+                                                        ? {{ job.registration_number }}
+                                                    {% endif %}
+                                                </p>
+                                            </div>
+                                            <span class="status status-pending">
+                                                {{ job.status|default:"Unknown"|cut:"_" }}
+                                            </span>
+                                        </div>
 
-                <p>
-                    Repair job records will appear here after the repair-job
-                    data is connected to this dashboard.
-                </p>
-            </div>
+                                        <div class="booking-details">
+                                            <p><strong>Customer:</strong> {{ job.customer_name|default:"Not available" }}</p>
+                                            <p><strong>Customer email:</strong> {{ job.customer_email|default:"Not available" }}</p>
+                                            <p><strong>Mechanic:</strong> {{ job.mechanic_name|default:"Not assigned" }}</p>
+                                            <p><strong>Received:</strong> {{ job.received_at|default:"Not available" }}</p>
+                                            {% if job.started_at %}
+                                                <p><strong>Started:</strong> {{ job.started_at }}</p>
+                                            {% endif %}
+                                            {% if job.completed_at %}
+                                                <p><strong>Completed:</strong> {{ job.completed_at }}</p>
+                                            {% endif %}
+                                            {% if job.customer_concern %}
+                                                <p><strong>Customer concern:</strong> {{ job.customer_concern }}</p>
+                                            {% endif %}
+                                        </div>
+                                    </article>
+                                {% endfor %}
+                            {% else %}
+                                <div class="empty-state">
+                                    No repair jobs are currently available for this branch.
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                {% endfor %}
+            {% else %}
+                <div class="empty-state">No workshop data is available.</div>
+            {% endif %}
         </section>
 
         <!-- Services -->
@@ -2016,18 +2254,58 @@
             </div>
 
             <div class="panel">
-                <span class="status status-pending">
-                    Integration Pending
-                </span>
+                <div class="branch-heading">
+                    <div>
+                        <h3>Workshop Notifications</h3>
+                        <p>{{ unread_notification_count }} unread notification(s)</p>
+                    </div>
 
-                <h3 style="margin-top: 12px;">
-                    Workshop Notifications
-                </h3>
+                    {% if unread_notification_count %}
+                        <form method="post" action="{% url 'workshop_notifications_mark_all_read' %}">
+                            {% csrf_token %}
+                            <button type="submit" class="service-action-button">
+                                Mark all as read
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
 
-                <p>
-                    Notification records will appear here when the notification
-                    API is connected to the dashboard.
-                </p>
+                {% if notifications %}
+                    {% for notification in notifications %}
+                        <article class="booking-card">
+                            <div class="booking-card-header">
+                                <div>
+                                    <h3>{{ notification.title }}</h3>
+                                    <p>{{ notification.created_at }}</p>
+                                </div>
+                                {% if notification.is_read %}
+                                    <span class="status status-active">Read</span>
+                                {% else %}
+                                    <span class="status status-pending">Unread</span>
+                                {% endif %}
+                            </div>
+
+                            <p>{{ notification.message }}</p>
+
+                            {% if notification.related_url %}
+                                <p><small>Related record: {{ notification.related_url }}</small></p>
+                            {% endif %}
+
+                            {% if not notification.is_read %}
+                                <form method="post" action="{% url 'workshop_notification_mark_read' notification.id %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="service-action-button">
+                                        Mark as read
+                                    </button>
+                                </form>
+                            {% endif %}
+                        </article>
+                    {% endfor %}
+                {% else %}
+                    <div class="empty-state">
+                        No notifications are currently available.
+                    </div>
+                {% endif %}
             </div>
         </section>
 
@@ -2084,38 +2362,78 @@
 </div>
 
 <script>
-    // Highlight the dashboard navigation item for the current section.
+    // Switch between Workshop Owner dashboard pages.
     (function () {
         const navItems = document.querySelectorAll(".nav-item");
         const sections = document.querySelectorAll(".dashboard-section");
+        const main = document.querySelector(".main");
+        const welcome = document.querySelector(".welcome");
 
-        if (!("IntersectionObserver" in window)) {
+        if (!sections.length || !main) {
             return;
         }
 
-        const observer = new IntersectionObserver(
-            function (entries) {
-                entries.forEach(function (entry) {
-                    if (!entry.isIntersecting) {
-                        return;
-                    }
+        function showSection(sectionId, updateHistory) {
+            const selectedSection = document.getElementById(sectionId);
 
-                    const sectionId = entry.target.id;
-
-                    navItems.forEach(function (item) {
-                        const isActive = item.getAttribute("href") === "#" + sectionId;
-                        item.classList.toggle("active", isActive);
-                    });
-                });
-            },
-            {
-                rootMargin: "-15% 0px -70% 0px"
+            if (!selectedSection || !selectedSection.classList.contains("dashboard-section")) {
+                return;
             }
-        );
 
-        sections.forEach(function (section) {
-            observer.observe(section);
+            sections.forEach(function (section) {
+                section.classList.toggle("active", section.id === sectionId);
+            });
+
+            navItems.forEach(function (item) {
+                const isActive = item.getAttribute("href") === "#" + sectionId;
+                item.classList.toggle("active", isActive);
+
+                if (isActive) {
+                    item.setAttribute("aria-current", "page");
+                } else {
+                    item.removeAttribute("aria-current");
+                }
+            });
+
+            main.classList.toggle("show-overview", sectionId === "overview");
+
+            if (updateHistory && window.location.hash !== "#" + sectionId) {
+                window.history.pushState(null, "", "#" + sectionId);
+            }
+
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+
+        // Sidebar links and internal dashboard shortcuts.
+        document.querySelectorAll('a[href^="#"]').forEach(function (link) {
+            link.addEventListener("click", function (event) {
+                const sectionId = link.getAttribute("href").substring(1);
+                const target = document.getElementById(sectionId);
+
+                if (target && target.classList.contains("dashboard-section")) {
+                    event.preventDefault();
+                    showSection(sectionId, true);
+                }
+            });
         });
+
+        // Support browser Back and Forward buttons.
+        window.addEventListener("popstate", function () {
+            const sectionId = window.location.hash.substring(1);
+            const validSection = Array.from(sections).some(function (section) {
+                return section.id === sectionId;
+            });
+
+            showSection(validSection ? sectionId : "overview", false);
+        });
+
+        // Open the requested page when loading a dashboard URL.
+        const initialId = window.location.hash.substring(1);
+        const validInitialSection = Array.from(sections).some(function (section) {
+            return section.id === initialId;
+        });
+
+        showSection(validInitialSection ? initialId : "overview", false);
     })();
 </script>
 

@@ -1,0 +1,81 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Workshop Application Status | Smart Auto Care</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 32px 16px; background: #F5F7FB; color: #102A43; font-family: Arial, sans-serif; }
+        .container { max-width: 820px; margin: 0 auto; }
+        .panel { background: #fff; border-radius: 12px; padding: 26px; margin-bottom: 20px; box-shadow: 0 3px 14px rgba(16,42,67,.07); }
+        h1, h2 { margin-top: 0; }
+        .muted { color: #64748b; line-height: 1.6; }
+        .status { display: inline-block; padding: 7px 12px; border-radius: 20px; background: #e2e8f0; font-weight: 700; }
+        .PENDING { background: #fef3c7; color: #92400e; }
+        .APPROVED { background: #dcfce7; color: #166534; }
+        .REJECTED { background: #fee2e2; color: #991b1b; }
+        label { display: block; margin: 13px 0 6px; font-weight: 600; }
+        input, textarea { width: 100%; padding: 11px; border: 1px solid #cbd5e1; border-radius: 7px; font: inherit; }
+        button, .link { display: inline-block; margin-top: 18px; padding: 12px 18px; border: 0; border-radius: 7px; background: #1565C0; color: white; text-decoration: none; font-weight: 700; cursor: pointer; }
+        .error { padding: 12px; background: #fee2e2; color: #991b1b; border-radius: 7px; margin-bottom: 14px; }
+        .success { padding: 12px; background: #dcfce7; color: #166534; border-radius: 7px; margin-bottom: 14px; }
+    </style>
+</head>
+<body>
+<main class="container">
+    <section class="panel">
+        <h1>Workshop Application Status</h1>
+        <p class="muted">Your application is reviewed by the Smart Auto Care administrator. Once approved, sign in again to access the Workshop Owner Dashboard.</p>
+        {% if error_message %}<div class="error" role="alert">{{ error_message }}</div>{% endif %}
+        {% if success_message %}<div class="success" role="status">{{ success_message }}</div>{% endif %}
+        {% if latest_application %}
+            <h2>{{ latest_application.business_name|default:"Your workshop application" }}</h2>
+            <p>Status: <span class="status {{ latest_application.status }}">{{ latest_application.status }}</span></p>
+            <p class="muted">Submitted: {{ latest_application.created_at|default:"?" }}</p>
+            {% if latest_application.admin_note %}
+                <h3>Admin feedback</h3>
+                <p>{{ latest_application.admin_note }}</p>
+            {% endif %}
+            {% if latest_application.status == "APPROVED" %}
+                <p>Your application is approved. Please log out and sign in again to enter the Workshop Owner Dashboard.</p>
+                <form method="post" action="{% url 'website_logout' %}">
+                    {% csrf_token %}
+                    <button type="submit">Log out</button>
+                </form>
+            {% elif latest_application.status == "PENDING" %}
+                <p>Your application is waiting for Admin review. You do not need to submit it again.</p>
+            {% endif %}
+        {% else %}
+            <p>No workshop application was found for this account.</p>
+        {% endif %}
+    </section>
+
+    {% if not latest_application or latest_application.status == "REJECTED" %}
+    <section class="panel">
+        <h2>{% if latest_application %}Resubmit Workshop Application{% else %}Submit Workshop Application{% endif %}</h2>
+        <p class="muted">Please review your details and upload the required business document.</p>
+        <form method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            <label for="business-name">Workshop / Business Name *</label>
+            <input id="business-name" name="business_name" required value="{{ latest_application.business_name|default:'' }}">
+            <label for="business-email">Workshop Email *</label>
+            <input id="business-email" type="email" name="business_email" required value="{{ latest_application.business_email|default:'' }}">
+            <label for="business-phone">Workshop Phone *</label>
+            <input id="business-phone" name="business_phone" required value="{{ latest_application.business_phone|default:'' }}">
+            <label for="business-address">Workshop Address *</label>
+            <input id="business-address" name="business_address" required value="{{ latest_application.business_address|default:'' }}">
+            <label for="city">City *</label>
+            <input id="city" name="city" required value="{{ latest_application.city|default:'' }}">
+            <label for="description">Workshop Description</label>
+            <textarea id="description" name="description" rows="3">{{ latest_application.description|default:'' }}</textarea>
+            <label for="business-document">Business Registration / Verification Document *</label>
+            <input id="business-document" type="file" name="business_document" accept=".pdf,.jpg,.jpeg,.png" required>
+            <button type="submit">Submit Application</button>
+        </form>
+    </section>
+    {% endif %}
+</main>
+</body>
+</html>

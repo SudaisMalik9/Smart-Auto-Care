@@ -10,6 +10,17 @@ urlpatterns = [
     # Admin
     path("admin-login/", views.admin_login, name="admin_login"),
     path("admin-dashboard/", views.admin_dashboard, name="admin_dashboard"),
+    path(
+        "admin-workshop-moderation/<int:workshop_id>/history/",
+        views.admin_workshop_moderation_history,
+        name="admin_workshop_moderation_history",
+    ),
+    path(
+        "admin-workshop-moderation/<int:workshop_id>/<str:action>/",
+        views.admin_workshop_moderation_action,
+        name="admin_workshop_moderation_action",
+    ),
+
     path("admin-logout/", views.admin_logout, name="admin_logout"),
     path(
         "admin-workshop-applications/<int:application_id>/review/",
@@ -22,6 +33,11 @@ urlpatterns = [
         "workshop-dashboard/",
         views.workshop_dashboard,
         name="workshop_dashboard",
+    ),
+    path(
+        "workshop-create/",
+        views.workshop_create,
+        name="workshop_create",
     ),
 
     # Workshop Profile
@@ -102,6 +118,18 @@ urlpatterns = [
         name="workshop_booking_complete",
     ),
 
+    # Workshop Owner Notifications
+    path(
+        "workshop-notifications/<int:notification_id>/read/",
+        views.workshop_notification_mark_read,
+        name="workshop_notification_mark_read",
+    ),
+    path(
+        "workshop-notifications/read-all/",
+        views.workshop_notifications_mark_all_read,
+        name="workshop_notifications_mark_all_read",
+    ),
+
     # Workshop Owner Authentication
     path(
         "workshop-login/",
@@ -112,6 +140,11 @@ urlpatterns = [
         "register-workshop/",
         views.workshop_owner_register,
         name="workshop_owner_register",
+    ),
+    path(
+        "workshop-applications/",
+        views.workshop_application_status,
+        name="workshop_application_status",
     ),
     # QR Pairing
     path(
