@@ -189,6 +189,10 @@ class AdminAuthenticationTests(TestCase):
                 200,
                 [],
             ),
+            (
+                200,
+                [],
+            ),
         ]
 
         response = self.client.get(reverse("admin_dashboard"))
@@ -207,7 +211,12 @@ class AdminAuthenticationTests(TestCase):
             "admin-test-token",
         )
 
-        self.assertEqual(mock_backend.call_count, 2)
+        mock_backend.assert_any_call(
+            "auth/admin/users/",
+            "admin-test-token",
+        )
+
+        self.assertEqual(mock_backend.call_count, 3)
 
     @patch("website.views.backend_get")
     def test_dashboard_rejects_non_admin_profile(self, mock_backend):

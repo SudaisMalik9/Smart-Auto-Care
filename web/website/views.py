@@ -380,6 +380,34 @@ def admin_dashboard(request):
                 "Unable to load workshop applications from the backend.",
             )
 
+        users_status, users_data = backend_get(
+            "auth/admin/users/",
+            token,
+        )
+
+        users_error = ""
+        if users_status == 200:
+            platform_users = extract_api_items(users_data)
+        else:
+            platform_users = []
+            users_error = backend_error_message(
+                users_data,
+                "Unable to load platform users from the backend.",
+            )
+
+        moderation_status, moderation_data = backend_get(
+            "workshops/admin/moderation/workshops/", token,
+        )
+        if moderation_status == 200:
+            workshop_moderation = extract_api_items(moderation_data)
+            moderation_error = ""
+        else:
+            workshop_moderation = []
+            moderation_error = backend_error_message(
+                moderation_data,
+                "Unable to load workshop moderation data.",
+            )
+
         return render(
             request,
             "admin/dashboard.html",
@@ -387,6 +415,11 @@ def admin_dashboard(request):
                 "admin_user": request.session["admin_user"],
                 "workshop_applications": workshop_applications,
                 "applications_error": applications_error,
+                "platform_users": platform_users,
+                "users_error": users_error,
+                "platform_user_count": len(platform_users),
+                "workshop_moderation": workshop_moderation,
+                "moderation_error": moderation_error,
             },
         )
 
@@ -398,6 +431,74 @@ def admin_dashboard(request):
         )
 
     return redirect("admin_login")
+
+
+
+
+# ---------------------------------------------------------
+# ADMIN WORKSHOP MODERATION PROXY
+# ---------------------------------------------------------
+
+@require_POST
+def admin_workshop_moderation_action(request, workshop_id, action):
+    token = request.session.get("admin_access_token")
+    if not request.session.get("admin_authenticated") or not token:
+        return JsonResponse(
+            {"success": False, "message": "Admin session expired. Please login again."},
+            status=401,
+        )
+
+    if action not in ("suspend", "reactivate"):
+        return JsonResponse({"success": False, "message": "Invalid moderation action."}, status=400)
+
+    try:
+        payload = json.loads(request.body.decode("utf-8") or "{}")
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"success": False, "message": "Invalid request data."}, status=400)
+
+    if not isinstance(payload, dict):
+        return JsonResponse({"success": False, "message": "Invalid request data."}, status=400)
+
+    endpoint = f"workshops/admin/moderation/workshops/{workshop_id}/{action}/"
+    backend_status, response_data = backend_authenticated_request(
+        endpoint, token, "POST", payload,
+    )
+
+    success = 200 <= backend_status < 300
+    return JsonResponse(
+        {
+            "success": success,
+            "message": (
+                "Workshop suspension updated successfully."
+                if success
+                else backend_error_message(response_data, "Moderation action failed.")
+            ),
+        },
+        status=backend_status if backend_status >= 400 else 200,
+    )
+
+
+def admin_workshop_moderation_history(request, workshop_id):
+    token = request.session.get("admin_access_token")
+    if not request.session.get("admin_authenticated") or not token:
+        return JsonResponse(
+            {"success": False, "message": "Admin session expired. Please login again."},
+            status=401,
+        )
+
+    backend_status, response_data = backend_authenticated_request(
+        f"workshops/admin/moderation/workshops/{workshop_id}/history/",
+        token, "GET", {},
+    )
+    if not (200 <= backend_status < 300):
+        return JsonResponse(
+            {
+                "success": False,
+                "message": backend_error_message(response_data, "Unable to load history."),
+            },
+            status=backend_status,
+        )
+    return JsonResponse({"success": True, "history": response_data})
 
 
 # ---------------------------------------------------------
@@ -751,7 +852,28 @@ def workshop_dashboard(request):
                     )
                 )
 
-        # Fetch notifications for the authenticated Workshop Owner.
+    # Fetch suspension status for the authenticated Workshop Owner.
+    suspension_status = None
+    suspension_code, suspension_data = backend_get(
+        "workshops/owner/suspension-status/",
+        token,
+    )
+
+    if suspension_code == 401:
+        request.session.flush()
+        return redirect("qr_pairing")
+
+    if suspension_code == 200:
+        suspension_records = extract_api_items(suspension_data)
+        suspension_status = next(
+            (
+                item for item in suspension_records
+                if item.get("is_suspended")
+            ),
+            None,
+        )
+
+    # Fetch notifications for the authenticated Workshop Owner.
     status_code, notification_data = backend_get(
         "notifications/",
         token,
@@ -811,6 +933,7 @@ def workshop_dashboard(request):
         "total_active_services": total_active_services,
         "notifications": notifications,
         "unread_notification_count": unread_notification_count,
+        "suspension_status": suspension_status,
         "api_errors": api_errors,
         "api_error": api_errors[0] if api_errors else "",
     }

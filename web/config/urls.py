@@ -10,6 +10,17 @@ urlpatterns = [
     # Admin
     path("admin-login/", views.admin_login, name="admin_login"),
     path("admin-dashboard/", views.admin_dashboard, name="admin_dashboard"),
+    path(
+        "admin-workshop-moderation/<int:workshop_id>/history/",
+        views.admin_workshop_moderation_history,
+        name="admin_workshop_moderation_history",
+    ),
+    path(
+        "admin-workshop-moderation/<int:workshop_id>/<str:action>/",
+        views.admin_workshop_moderation_action,
+        name="admin_workshop_moderation_action",
+    ),
+
     path("admin-logout/", views.admin_logout, name="admin_logout"),
     path(
         "admin-workshop-applications/<int:application_id>/review/",
