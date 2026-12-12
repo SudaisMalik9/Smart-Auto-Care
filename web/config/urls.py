@@ -150,6 +150,28 @@ urlpatterns = [
         views.workshop_notifications_mark_all_read,
         name="workshop_notifications_mark_all_read",
     ),
+    path(
+        "workshop-notifications/<int:notification_id>/delete/",
+        views.workshop_notification_delete,
+        name="workshop_notification_delete",
+    ),
+
+    # Workshop Departments
+    path(
+        "workshop-departments/<int:branch_id>/add/",
+        views.workshop_department_add,
+        name="workshop_department_add",
+    ),
+    path(
+        "workshop-departments/<int:department_id>/edit/",
+        views.workshop_department_edit,
+        name="workshop_department_edit",
+    ),
+    path(
+        "workshop-departments/<int:department_id>/deactivate/",
+        views.workshop_department_deactivate,
+        name="workshop_department_deactivate",
+    ),
 
     # Workshop Owner Authentication
     path(

@@ -2954,3 +2954,155 @@ def workshop_branch_deactivate(request, branch_id):
 # SHARED WORKSHOP OWNER ACTION HELPERS
 # ---------------------------------------------------------
 
+def _dashboard_section_redirect(section):
+    return redirect(reverse("workshop_dashboard") + f"#{section}")
+
+
+def _handle_owner_api_response(
+    request,
+    status_code,
+    data,
+    success_message,
+    fallback_error,
+    section,
+):
+    if status_code == 401:
+        _clear_website_session(request)
+        return redirect("qr_pairing")
+
+    if 200 <= status_code < 300:
+        messages.success(request, success_message)
+    else:
+        messages.error(
+            request,
+            backend_error_message(data, fallback_error),
+        )
+
+    return _dashboard_section_redirect(section)
+
+
+# ---------------------------------------------------------
+# WORKSHOP OWNER NOTIFICATION DELETE
+# ---------------------------------------------------------
+
+@require_POST
+def workshop_notification_delete(request, notification_id):
+    token = _booking_owner_token(request)
+    if not token:
+        return redirect("qr_pairing")
+
+    status_code, data = backend_authenticated_request(
+        f"notifications/{notification_id}/",
+        token,
+        "DELETE",
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Notification deleted.",
+        "Unable to delete notification.",
+        "notifications",
+    )
+
+
+# ---------------------------------------------------------
+# WORKSHOP DEPARTMENT MANAGEMENT
+# ---------------------------------------------------------
+
+def _department_form_payload(request):
+    name = request.POST.get("name", "").strip()
+    description = request.POST.get("description", "").strip()
+
+    if not name:
+        return None, "Department name is required."
+
+    if len(name) > 100:
+        return None, "Department name cannot exceed 100 characters."
+
+    return {"name": name, "description": description}, None
+
+
+@require_POST
+def workshop_department_add(request, branch_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    payload, error = _department_form_payload(request)
+    if error:
+        messages.error(request, error)
+        return _dashboard_section_redirect("workshop-management")
+
+    status_code, data = backend_authenticated_request(
+        f"workshops/branches/{branch_id}/departments/",
+        token,
+        "POST",
+        payload,
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Department added successfully.",
+        "Unable to add department.",
+        "workshop-management",
+    )
+
+
+@require_POST
+def workshop_department_edit(request, department_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    payload, error = _department_form_payload(request)
+    if error:
+        messages.error(request, error)
+        return _dashboard_section_redirect("workshop-management")
+
+    status_code, data = backend_authenticated_request(
+        f"workshops/departments/{department_id}/",
+        token,
+        "PATCH",
+        payload,
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Department updated successfully.",
+        "Unable to update department.",
+        "workshop-management",
+    )
+
+
+@require_POST
+def workshop_department_deactivate(request, department_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    status_code, data = backend_authenticated_request(
+        f"workshops/departments/{department_id}/",
+        token,
+        "DELETE",
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Department deactivated successfully.",
+        "Unable to deactivate department.",
+        "workshop-management",
+    )
+
+
+# ---------------------------------------------------------
+# BRANCH OPERATING HOURS MANAGEMENT
+# ---------------------------------------------------------
+
