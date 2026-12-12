@@ -3474,3 +3474,224 @@ def workshop_staff_working_hours_delete(request, staff_id, hours_id):
 # REPAIR JOBS, INSPECTIONS & TASKS MANAGEMENT
 # ---------------------------------------------------------
 
+@require_POST
+def workshop_repair_create(request):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    appointment_text = request.POST.get("appointment_id", "").strip()
+    if not appointment_text.isdigit():
+        messages.error(request, "Select a valid confirmed or in-progress booking.")
+        return _dashboard_section_redirect("bookings")
+
+    payload = {
+        "appointment_id": int(appointment_text),
+        "customer_concern": request.POST.get("customer_concern", "").strip(),
+        "internal_notes": request.POST.get("internal_notes", "").strip(),
+    }
+
+    mechanic_text = request.POST.get("assigned_mechanic", "").strip()
+    if mechanic_text:
+        if not mechanic_text.isdigit():
+            messages.error(request, "Select a valid mechanic.")
+            return _dashboard_section_redirect("bookings")
+        payload["assigned_mechanic"] = int(mechanic_text)
+
+    status_code, data = backend_authenticated_request(
+        "repairs/",
+        token,
+        "POST",
+        payload,
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Repair job created successfully.",
+        "Unable to create repair job.",
+        "jobs",
+    )
+
+
+@require_POST
+def workshop_repair_status_update(request, repair_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    new_status = request.POST.get("status", "").strip().upper()
+    note = request.POST.get("note", "").strip()
+
+    if new_status not in REPAIR_STATUS_LABELS:
+        messages.error(request, "Select a valid repair status.")
+        return _dashboard_section_redirect("jobs")
+
+    status_code, data = backend_authenticated_request(
+        f"repairs/{repair_id}/status/",
+        token,
+        "POST",
+        {"status": new_status, "note": note},
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Repair job status updated.",
+        "Unable to update repair job status.",
+        "jobs",
+    )
+
+
+@require_POST
+def workshop_repair_inspection_add(request, repair_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    findings = request.POST.get("findings", "").strip()
+    recommended_work = request.POST.get("recommended_work", "").strip()
+    cost_text = request.POST.get("estimated_cost", "0").strip() or "0"
+
+    if not findings:
+        messages.error(request, "Inspection findings are required.")
+        return _dashboard_section_redirect("jobs")
+
+    try:
+        estimated_cost = Decimal(cost_text)
+    except (InvalidOperation, ValueError):
+        messages.error(request, "Enter a valid estimated cost.")
+        return _dashboard_section_redirect("jobs")
+
+    if not estimated_cost.is_finite() or estimated_cost < 0:
+        messages.error(request, "Estimated cost cannot be negative.")
+        return _dashboard_section_redirect("jobs")
+
+    status_code, data = backend_authenticated_request(
+        f"repairs/{repair_id}/inspections/",
+        token,
+        "POST",
+        {
+            "findings": findings,
+            "recommended_work": recommended_work,
+            "estimated_cost": str(estimated_cost),
+        },
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Inspection recorded and sent for customer approval.",
+        "Unable to record inspection.",
+        "jobs",
+    )
+
+
+@require_POST
+def workshop_repair_task_add(request, repair_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    title = request.POST.get("title", "").strip()
+    description = request.POST.get("description", "").strip()
+    minutes_text = request.POST.get("estimated_minutes", "0").strip() or "0"
+    mechanic_text = request.POST.get("assigned_mechanic", "").strip()
+
+    if not title:
+        messages.error(request, "Task title is required.")
+        return _dashboard_section_redirect("jobs")
+
+    if len(title) > 200:
+        messages.error(request, "Task title cannot exceed 200 characters.")
+        return _dashboard_section_redirect("jobs")
+
+    try:
+        estimated_minutes = int(minutes_text)
+    except (TypeError, ValueError):
+        messages.error(request, "Enter a valid estimated duration in minutes.")
+        return _dashboard_section_redirect("jobs")
+
+    if estimated_minutes < 0:
+        messages.error(request, "Estimated minutes cannot be negative.")
+        return _dashboard_section_redirect("jobs")
+
+    assigned_mechanic = None
+    if mechanic_text:
+        if not mechanic_text.isdigit():
+            messages.error(request, "Select a valid mechanic.")
+            return _dashboard_section_redirect("jobs")
+        assigned_mechanic = int(mechanic_text)
+
+    payload = {
+        "title": title,
+        "description": description,
+        "estimated_minutes": estimated_minutes,
+        "assigned_mechanic": assigned_mechanic,
+    }
+
+    status_code, data = backend_authenticated_request(
+        f"repairs/{repair_id}/tasks/",
+        token,
+        "POST",
+        payload,
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Repair task added successfully.",
+        "Unable to add repair task.",
+        "jobs",
+    )
+
+
+@require_POST
+def workshop_repair_task_update(request, repair_id, task_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    task_status = request.POST.get("status", "").strip().upper()
+    valid_statuses = {choice[0] for choice in REPAIR_TASK_STATUS_CHOICES}
+    if task_status not in valid_statuses:
+        messages.error(request, "Select a valid task status.")
+        return _dashboard_section_redirect("jobs")
+
+    payload = {"status": task_status}
+
+    if "assigned_mechanic" in request.POST:
+        mechanic_text = request.POST.get("assigned_mechanic", "").strip()
+        if mechanic_text:
+            if not mechanic_text.isdigit():
+                messages.error(request, "Select a valid mechanic.")
+                return _dashboard_section_redirect("jobs")
+            payload["assigned_mechanic"] = int(mechanic_text)
+        else:
+            payload["assigned_mechanic"] = None
+
+    status_code, data = backend_authenticated_request(
+        f"repairs/{repair_id}/tasks/{task_id}/",
+        token,
+        "PATCH",
+        payload,
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Repair task updated successfully.",
+        "Unable to update repair task.",
+        "jobs",
+    )
+
+
+# ---------------------------------------------------------
+# BILLING, INVOICES & CASH PAYMENTS
+# ---------------------------------------------------------
+

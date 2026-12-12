@@ -227,6 +227,33 @@ urlpatterns = [
         name="workshop_staff_working_hours_delete",
     ),
 
+    # Workshop Repair Jobs, Inspections & Tasks
+    path(
+        "workshop-repairs/create/",
+        views.workshop_repair_create,
+        name="workshop_repair_create",
+    ),
+    path(
+        "workshop-repairs/<int:repair_id>/status/",
+        views.workshop_repair_status_update,
+        name="workshop_repair_status_update",
+    ),
+    path(
+        "workshop-repairs/<int:repair_id>/inspections/add/",
+        views.workshop_repair_inspection_add,
+        name="workshop_repair_inspection_add",
+    ),
+    path(
+        "workshop-repairs/<int:repair_id>/tasks/add/",
+        views.workshop_repair_task_add,
+        name="workshop_repair_task_add",
+    ),
+    path(
+        "workshop-repairs/<int:repair_id>/tasks/<int:task_id>/update/",
+        views.workshop_repair_task_update,
+        name="workshop_repair_task_update",
+    ),
+
     # Workshop Owner Authentication
     path(
         "workshop-login/",
