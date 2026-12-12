@@ -56,6 +56,16 @@ urlpatterns = [
         name="workshop_dashboard",
     ),
     path(
+        "workshop-api/live-status/",
+        views.workshop_live_status,
+        name="workshop_live_status",
+    ),
+    path(
+        "workshop-api/application-live-status/",
+        views.workshop_application_live_status,
+        name="workshop_application_live_status",
+    ),
+    path(
         "workshop-create/",
         views.workshop_create,
         name="workshop_create",

@@ -1528,6 +1528,26 @@ def workshop_dashboard(request):
 
     total_branches = 0
     total_active_services = 0
+    total_bookings = 0
+    total_repair_jobs = 0
+    total_staff = 0
+    total_pending_invitations = 0
+    total_invoices = 0
+    total_collected = Decimal("0.00")
+    total_balance_due = Decimal("0.00")
+    invitations_error = ""
+    billing_error = ""
+
+    # Fetch mechanic skill lookup catalog so skill IDs render as readable names.
+    skills_status, skills_data = backend_get("staff/skills/", token)
+    if skills_status == 401:
+        _clear_website_session(request)
+        return redirect("qr_pairing")
+    skill_name_by_id = {
+        s.get("id"): s.get("name", "")
+        for s in (extract_api_items(skills_data) if skills_status == 200 else [])
+        if isinstance(s, dict)
+    }
 
     for workshop in workshops:
         workshop_id = workshop.get("id")
@@ -1567,10 +1587,14 @@ def workshop_dashboard(request):
                 branch["services"] = []
                 branch["departments"] = []
                 branch["operating_hours"] = []
+                branch["operating_hours_by_day"] = []
                 branch["appointments"] = []
                 branch["staff"] = []
                 branch["mechanics"] = []
+                branch["invitations"] = []
                 branch["repair_jobs"] = []
+                branch["invoices"] = []
+                branch["eligible_invoice_jobs"] = []
                 continue
 
             # Fetch branch services.
@@ -1625,6 +1649,12 @@ def workshop_dashboard(request):
                     )
                 )
 
+            dept_name_by_id = {
+                dept.get("id"): dept.get("name", "")
+                for dept in branch["departments"]
+                if isinstance(dept, dict)
+            }
+
             # Fetch branch operating hours.
             status_code, hours_data = backend_get(
                 f"workshops/branches/{branch_id}/operating-hours/",
@@ -1648,6 +1678,27 @@ def workshop_dashboard(request):
                     )
                 )
 
+            hours_map = {}
+            for item in branch["operating_hours"]:
+                if isinstance(item, dict) and item.get("weekday") is not None:
+                    try:
+                        hours_map[int(item["weekday"])] = item
+                    except (TypeError, ValueError):
+                        pass
+
+            branch["operating_hours_by_day"] = []
+            for day_num, day_label in WEEKDAY_CHOICES:
+                rec = hours_map.get(day_num)
+                opening_raw = str(rec.get("opening_time") or "") if rec else ""
+                closing_raw = str(rec.get("closing_time") or "") if rec else ""
+                branch["operating_hours_by_day"].append({
+                    "weekday": day_num,
+                    "day_name": day_label,
+                    "record": rec,
+                    "opening_input": opening_raw[:5] if len(opening_raw) >= 5 else "",
+                    "closing_input": closing_raw[:5] if len(closing_raw) >= 5 else "",
+                })
+
             # Fetch appointments for this branch.
             status_code, appointment_data = backend_get(
                 f"appointments/?branch={branch_id}",
@@ -1664,14 +1715,17 @@ def workshop_dashboard(request):
                 )
             else:
                 branch["appointments"] = []
-                api_errors.append(
-                    backend_error_message(
-                        appointment_data,
-                        "Unable to load branch bookings.",
+                if status_code != 404:
+                    api_errors.append(
+                        backend_error_message(
+                            appointment_data,
+                            "Unable to load branch bookings.",
+                        )
                     )
-                )
 
-            # Fetch branch staff for mechanic assignment.
+            total_bookings += len(branch["appointments"])
+
+            # Fetch branch staff for mechanic assignment and management.
             status_code, staff_data = backend_get(
                 f"staff/?branch={branch_id}",
                 token,
@@ -1682,25 +1736,102 @@ def workshop_dashboard(request):
                 return redirect("qr_pairing")
 
             if status_code == 200:
-                branch["staff"] = extract_api_items(staff_data)
+                staff_list = extract_api_items(staff_data)
+                for member in staff_list:
+                    if not isinstance(member, dict):
+                        continue
+                    member["display_name"] = _format_staff_display_name(member)
+                    dept_ids = member.get("departments") or []
+                    member["department_names"] = [
+                        dept_name_by_id.get(did, f"Department #{did}")
+                        for did in dept_ids
+                    ]
+                    mprofile = member.get("mechanic_profile")
+                    if isinstance(mprofile, dict):
+                        raw_skills = mprofile.get("skills") or []
+                        member["mechanic_skill_names"] = [
+                            skill_name_by_id.get(sid, f"Skill #{sid}")
+                            for sid in raw_skills
+                        ]
+                        member["mechanic_bio"] = str(
+                            mprofile.get("bio") or ""
+                        ).strip()
+                    else:
+                        member["mechanic_skill_names"] = []
+                        member["mechanic_bio"] = ""
+                    wh_map = {}
+                    for wh in member.get("working_hours") or []:
+                        if isinstance(wh, dict) and wh.get("weekday") is not None:
+                            try:
+                                wh_map[int(wh["weekday"])] = wh
+                            except (TypeError, ValueError):
+                                pass
+                    wh_rows = []
+                    for day_num, day_label in WEEKDAY_CHOICES:
+                        wrec = wh_map.get(day_num)
+                        s_raw = str(wrec.get("start_time") or "") if wrec else ""
+                        e_raw = str(wrec.get("end_time") or "") if wrec else ""
+                        wh_rows.append({
+                            "weekday": day_num,
+                            "day_name": day_label,
+                            "record": wrec,
+                            "start_input": s_raw[:5] if len(s_raw) >= 5 else "",
+                            "end_input": e_raw[:5] if len(e_raw) >= 5 else "",
+                        })
+                    member["working_hours_by_day"] = wh_rows
 
+                branch["staff"] = staff_list
                 branch["mechanics"] = [
                     staff_member
                     for staff_member in branch["staff"]
-                    if (
-                        staff_member.get("mechanic_profile")
-                        and staff_member.get("is_active")
+                    if isinstance(staff_member, dict)
+                    and staff_member.get("is_active")
+                    and (
+                        staff_member.get("position") == "MECHANIC"
+                        or staff_member.get("mechanic_profile")
                     )
                 ]
             else:
                 branch["staff"] = []
                 branch["mechanics"] = []
-                api_errors.append(
-                    backend_error_message(
-                        staff_data,
-                        "Unable to load branch staff.",
+                if status_code != 404:
+                    api_errors.append(
+                        backend_error_message(
+                            staff_data,
+                            "Unable to load branch staff.",
+                        )
                     )
-                )
+
+            total_staff += len(branch["staff"])
+
+            # Fetch mechanic invitations for this branch.
+            inv_status, inv_data = backend_get(
+                f"staff/invitations/?branch={branch_id}",
+                token,
+            )
+            if inv_status == 401:
+                _clear_website_session(request)
+                return redirect("qr_pairing")
+            if inv_status == 200:
+                branch["invitations"] = extract_api_items(inv_data)
+            else:
+                branch["invitations"] = []
+                if inv_status == 404 and not invitations_error:
+                    invitations_error = (
+                        "Mechanic invitations API is not enabled on the currently running backend."
+                    )
+                elif inv_status != 404 and not invitations_error:
+                    invitations_error = backend_error_message(
+                        inv_data,
+                        "Unable to load mechanic invitations.",
+                    )
+
+            total_pending_invitations += sum(
+                1
+                for inv in branch["invitations"]
+                if isinstance(inv, dict)
+                and str(inv.get("status", "")).upper() == "PENDING"
+            )
 
             # Fetch repair jobs for this branch.
             status_code, repair_data = backend_get(
@@ -1716,12 +1847,135 @@ def workshop_dashboard(request):
                 branch["repair_jobs"] = extract_api_items(repair_data)
             else:
                 branch["repair_jobs"] = []
-                api_errors.append(
-                    backend_error_message(
-                        repair_data,
-                        "Unable to load repair jobs.",
+                if status_code != 404:
+                    api_errors.append(
+                        backend_error_message(
+                            repair_data,
+                            "Unable to load repair jobs.",
+                        )
                     )
+
+            total_repair_jobs += len(branch["repair_jobs"])
+
+            # Fetch invoices for this branch.
+            bill_status, bill_data = backend_get(
+                f"billing/invoices/?branch={branch_id}",
+                token,
+            )
+            if bill_status == 401:
+                _clear_website_session(request)
+                return redirect("qr_pairing")
+            if bill_status == 200:
+                invoices = extract_api_items(bill_data)
+                for inv in invoices:
+                    if not isinstance(inv, dict):
+                        continue
+                    inv_id = inv.get("id")
+                    if inv_id:
+                        pay_status, pay_data = backend_get(
+                            f"billing/invoices/{inv_id}/payments/",
+                            token,
+                        )
+                        if pay_status == 401:
+                            _clear_website_session(request)
+                            return redirect("qr_pairing")
+                        inv["payments"] = (
+                            extract_api_items(pay_data)
+                            if pay_status == 200
+                            else []
+                        )
+                    else:
+                        inv["payments"] = []
+                    total_collected += _safe_decimal(inv.get("amount_paid"))
+                    total_balance_due += _safe_decimal(inv.get("balance_due"))
+                branch["invoices"] = invoices
+            else:
+                branch["invoices"] = []
+                if bill_status == 404 and not billing_error:
+                    billing_error = (
+                        "Billing & invoices API is not enabled on the currently running backend."
+                    )
+                elif bill_status != 404 and not billing_error:
+                    billing_error = backend_error_message(
+                        bill_data,
+                        "Unable to load branch invoices.",
+                    )
+
+            total_invoices += len(branch["invoices"])
+
+            # Cross-link appointments <-> repair jobs <-> invoices.
+            job_appointment_ids = {
+                job.get("appointment")
+                for job in branch["repair_jobs"]
+                if isinstance(job, dict) and job.get("appointment") is not None
+            }
+            invoiced_job_ids = {
+                inv.get("repair_job") or inv.get("repair_job_id")
+                for inv in branch["invoices"]
+                if isinstance(inv, dict)
+            }
+
+            for appt in branch["appointments"]:
+                if isinstance(appt, dict):
+                    appt["has_repair_job"] = appt.get("id") in job_appointment_ids
+
+            eligible_invoice_jobs = []
+            for job in branch["repair_jobs"]:
+                if not isinstance(job, dict):
+                    continue
+                cur_status = str(job.get("status", "")).upper()
+                job["status_label"] = REPAIR_STATUS_LABELS.get(
+                    cur_status,
+                    cur_status.replace("_", " ").title() or "Unknown",
                 )
+                job["allowed_next_statuses"] = [
+                    (code, REPAIR_STATUS_LABELS.get(code, code))
+                    for code in REPAIR_ALLOWED_TRANSITIONS.get(cur_status, [])
+                ]
+                has_inv = job.get("id") in invoiced_job_ids
+                job["has_invoice"] = has_inv
+                if cur_status != "CANCELLED" and not has_inv:
+                    eligible_invoice_jobs.append(job)
+
+            branch["eligible_invoice_jobs"] = eligible_invoice_jobs
+
+    # Fetch customer chat conversations for the authenticated Workshop Owner.
+    chat_status, chat_data = backend_get("chat/conversations/", token)
+    if chat_status == 401:
+        _clear_website_session(request)
+        return redirect("qr_pairing")
+    if chat_status == 200:
+        chat_conversations = extract_api_items(chat_data)
+        chat_error = ""
+    else:
+        chat_conversations = []
+        chat_error = (
+            "Customer chat API is not enabled on the currently running backend."
+            if chat_status == 404
+            else backend_error_message(
+                chat_data,
+                "Unable to load customer conversations.",
+            )
+        )
+
+    # Fetch roadside assistance requests for the authenticated Workshop Owner.
+    assist_status, assist_data = backend_get("assistance/requests/", token)
+    if assist_status == 401:
+        _clear_website_session(request)
+        return redirect("qr_pairing")
+    if assist_status == 200:
+        assistance_requests = extract_api_items(assist_data)
+        assistance_error = ""
+    else:
+        assistance_requests = []
+        assistance_error = (
+            "Roadside assistance API is not enabled on the currently running backend."
+            if assist_status == 404
+            else backend_error_message(
+                assist_data,
+                "Unable to load roadside assistance requests.",
+            )
+        )
 
     # Fetch suspension status for the authenticated Workshop Owner.
     suspension_status = None
@@ -1756,9 +2010,15 @@ def workshop_dashboard(request):
 
     if status_code == 200:
         notifications = extract_api_items(notification_data)
+        notifications_error = ""
     else:
         # Keep the dashboard available if notifications are unavailable.
         notifications = []
+        notifications_error = (
+            "Notifications API is not enabled on the currently running backend."
+            if status_code == 404
+            else ""
+        )
 
     status_code, unread_data = backend_get(
         "notifications/unread-count/",
@@ -1793,6 +2053,21 @@ def workshop_dashboard(request):
         selected_branches[0] if selected_branches else None,
     )
 
+    initial_live_fingerprint = _compute_workshop_live_fingerprint(
+        workshops=workshops,
+        suspension_status=suspension_status,
+        unread_notification_count=unread_notification_count,
+        total_branches=total_branches,
+        total_active_services=total_active_services,
+        total_bookings=total_bookings,
+        total_repair_jobs=total_repair_jobs,
+        total_staff=total_staff,
+        total_pending_invitations=total_pending_invitations,
+        total_invoices=total_invoices,
+        total_chat_conversations=len(chat_conversations),
+        total_assistance_requests=len(assistance_requests),
+    )
+
     context = {
         "website_user": user,
         "workshops": workshops,
@@ -1802,9 +2077,30 @@ def workshop_dashboard(request):
         "total_workshops": len(workshops),
         "total_branches": total_branches,
         "total_active_services": total_active_services,
+        "total_bookings": total_bookings,
+        "total_repair_jobs": total_repair_jobs,
+        "total_staff": total_staff,
+        "total_pending_invitations": total_pending_invitations,
+        "total_invoices": total_invoices,
+        "total_collected": total_collected,
+        "total_balance_due": total_balance_due,
+        "invitations_error": invitations_error,
+        "billing_error": billing_error,
+        "chat_conversations": chat_conversations,
+        "total_chat_conversations": len(chat_conversations),
+        "chat_error": chat_error,
+        "assistance_requests": assistance_requests,
+        "total_assistance_requests": len(assistance_requests),
+        "assistance_error": assistance_error,
         "notifications": notifications,
+        "notifications_error": notifications_error,
         "unread_notification_count": unread_notification_count,
         "suspension_status": suspension_status,
+        "initial_live_fingerprint": initial_live_fingerprint,
+        "weekday_choices": WEEKDAY_CHOICES,
+        "staff_position_choices": STAFF_POSITION_CHOICES,
+        "repair_task_status_choices": REPAIR_TASK_STATUS_CHOICES,
+        "invoice_item_type_choices": INVOICE_ITEM_TYPE_CHOICES,
         "api_errors": api_errors,
         "api_error": api_errors[0] if api_errors else "",
     }
@@ -1813,6 +2109,191 @@ def workshop_dashboard(request):
         request,
         "workshop/dashboard.html",
         context,
+    )
+
+
+def _compute_workshop_live_fingerprint(
+    workshops,
+    suspension_status,
+    unread_notification_count,
+    total_branches,
+    total_active_services,
+    total_bookings,
+    total_repair_jobs,
+    total_staff,
+    total_pending_invitations,
+    total_invoices,
+    total_chat_conversations,
+    total_assistance_requests,
+):
+    snapshot = {
+        "workshops": [
+            (
+                w.get("id"),
+                w.get("name"),
+                w.get("updated_at"),
+                w.get("is_active"),
+            )
+            for w in workshops
+            if isinstance(w, dict)
+        ],
+        "suspension": suspension_status or None,
+        "unread": unread_notification_count,
+        "counts": [
+            total_branches,
+            total_active_services,
+            total_bookings,
+            total_repair_jobs,
+            total_staff,
+            total_pending_invitations,
+            total_invoices,
+            total_chat_conversations,
+            total_assistance_requests,
+        ],
+    }
+    raw = json.dumps(snapshot, sort_keys=True, default=str).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:24]
+
+
+def workshop_live_status(request):
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
+
+    if not request.session.get("website_authenticated"):
+        return JsonResponse(
+            {
+                "success": False,
+                "authenticated": False,
+                "redirect_url": reverse("qr_pairing"),
+            },
+            status=401,
+        )
+
+    user = request.session.get("website_user", {})
+    token = request.session.get("website_access_token")
+    if user.get("role") != "WORKSHOP_OWNER" or not token:
+        _clear_website_session(request)
+        return JsonResponse(
+            {
+                "success": False,
+                "authenticated": False,
+                "redirect_url": reverse("qr_pairing"),
+            },
+            status=401,
+        )
+
+    susp_code, susp_data = backend_get("workshops/owner/suspension-status/", token)
+    if susp_code == 401:
+        _clear_website_session(request)
+        return JsonResponse(
+            {
+                "success": False,
+                "authenticated": False,
+                "redirect_url": reverse("qr_pairing"),
+            },
+            status=401,
+        )
+    suspension_status = None
+    if susp_code == 200:
+        records = extract_api_items(susp_data)
+        suspension_status = next(
+            (item for item in records if isinstance(item, dict) and item.get("is_suspended")),
+            None,
+        )
+
+    ws_code, ws_data = backend_get("workshops/", token)
+    if ws_code == 401:
+        _clear_website_session(request)
+        return JsonResponse(
+            {
+                "success": False,
+                "authenticated": False,
+                "redirect_url": reverse("qr_pairing"),
+            },
+            status=401,
+        )
+    workshops = extract_api_items(ws_data) if ws_code == 200 else []
+
+    total_branches = 0
+    total_active_services = 0
+    total_bookings = 0
+    total_repair_jobs = 0
+    total_staff = 0
+    total_pending_invitations = 0
+    total_invoices = 0
+
+    for workshop in workshops:
+        wid = workshop.get("id") if isinstance(workshop, dict) else None
+        if not wid:
+            continue
+        br_code, br_data = backend_get(f"workshops/{wid}/branches/", token)
+        if br_code != 200:
+            continue
+        branches = extract_api_items(br_data)
+        total_branches += len(branches)
+        for branch in branches:
+            bid = branch.get("id") if isinstance(branch, dict) else None
+            if not bid:
+                continue
+            sc, sd = backend_get(f"workshops/branches/{bid}/services/", token)
+            if sc == 200:
+                total_active_services += sum(
+                    1 for s in extract_api_items(sd) if isinstance(s, dict) and s.get("is_active")
+                )
+            ac, ad = backend_get(f"appointments/?branch={bid}", token)
+            if ac == 200:
+                total_bookings += len(extract_api_items(ad))
+            rc, rd = backend_get(f"repairs/?branch={bid}", token)
+            if rc == 200:
+                total_repair_jobs += len(extract_api_items(rd))
+            stc, std = backend_get(f"staff/?branch={bid}", token)
+            if stc == 200:
+                total_staff += len(extract_api_items(std))
+            ic, idata = backend_get(f"staff/invitations/?branch={bid}", token)
+            if ic == 200:
+                total_pending_invitations += sum(
+                    1
+                    for inv in extract_api_items(idata)
+                    if isinstance(inv, dict) and str(inv.get("status", "")).upper() == "PENDING"
+                )
+            bc, bd = backend_get(f"billing/invoices/?branch={bid}", token)
+            if bc == 200:
+                total_invoices += len(extract_api_items(bd))
+
+    cc, cd = backend_get("chat/conversations/", token)
+    total_chat_conversations = len(extract_api_items(cd)) if cc == 200 else 0
+
+    asc, asd = backend_get("assistance/requests/", token)
+    total_assistance_requests = len(extract_api_items(asd)) if asc == 200 else 0
+
+    uc, ud = backend_get("notifications/unread-count/", token)
+    unread_notification_count = (
+        ud.get("unread_count", 0) if uc == 200 and isinstance(ud, dict) else 0
+    )
+
+    fingerprint = _compute_workshop_live_fingerprint(
+        workshops=workshops,
+        suspension_status=suspension_status,
+        unread_notification_count=unread_notification_count,
+        total_branches=total_branches,
+        total_active_services=total_active_services,
+        total_bookings=total_bookings,
+        total_repair_jobs=total_repair_jobs,
+        total_staff=total_staff,
+        total_pending_invitations=total_pending_invitations,
+        total_invoices=total_invoices,
+        total_chat_conversations=total_chat_conversations,
+        total_assistance_requests=total_assistance_requests,
+    )
+
+    return JsonResponse(
+        {
+            "success": True,
+            "authenticated": True,
+            "suspension_status": suspension_status,
+            "unread_notification_count": unread_notification_count,
+            "fingerprint": fingerprint,
+        }
     )
 
 
@@ -2676,6 +3157,61 @@ def workshop_application_status(request):
         "error_message": error_message,
         "success_message": success_message,
     })
+
+
+def workshop_application_live_status(request):
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
+
+    if not request.session.get("website_authenticated"):
+        return JsonResponse(
+            {"success": False, "authenticated": False, "redirect_url": reverse("workshop_owner_login")},
+            status=401,
+        )
+
+    token = request.session.get("website_access_token")
+    if not token:
+        _clear_website_session(request)
+        return JsonResponse(
+            {"success": False, "authenticated": False, "redirect_url": reverse("workshop_owner_login")},
+            status=401,
+        )
+
+    prof_code, prof_data = backend_get("auth/profile/", token)
+    if prof_code == 401:
+        _clear_website_session(request)
+        return JsonResponse(
+            {"success": False, "authenticated": False, "redirect_url": reverse("workshop_owner_login")},
+            status=401,
+        )
+
+    if prof_code == 200 and isinstance(prof_data, dict) and prof_data.get("role") == "WORKSHOP_OWNER":
+        request.session["website_user"] = {
+            "id": prof_data.get("id"),
+            "username": prof_data.get("username", ""),
+            "email": prof_data.get("email", ""),
+            "first_name": prof_data.get("first_name", ""),
+            "last_name": prof_data.get("last_name", ""),
+            "role": prof_data.get("role"),
+        }
+        return JsonResponse(
+            {
+                "success": True,
+                "approved_redirect": reverse("workshop_dashboard"),
+                "latest_application": {"status": "APPROVED"},
+            }
+        )
+
+    app_code, app_data = backend_get("workshops/applications/", token)
+    apps = extract_api_items(app_data) if app_code == 200 else []
+    latest_app = apps[0] if apps else None
+    return JsonResponse(
+        {
+            "success": True,
+            "approved_redirect": "",
+            "latest_application": latest_app,
+        }
+    )
 
 
 def qr_pairing(request):
