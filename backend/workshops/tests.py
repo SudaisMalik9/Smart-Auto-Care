@@ -798,3 +798,257 @@ class WorkshopManagementAPITests(APITestCase):
             response.status_code,
             status.HTTP_404_NOT_FOUND,
         )
+
+
+class PublicWorkshopDiscoveryTests(APITestCase):
+
+    def setUp(self):
+        from datetime import time, timedelta
+        from django.utils import timezone
+        from appointments.models import Appointment
+        from customers.models import CustomerProfile, CustomerVehicle
+
+        self.Appointment = Appointment
+        self.timezone = timezone
+        self.timedelta = timedelta
+        self.time = time
+
+        self.customer = User.objects.create_user(
+            username="discovery_customer",
+            email="discovery_customer@example.com",
+            password="StrongPassword!123",
+            role="CUSTOMER",
+        )
+        self.customer_profile = CustomerProfile.objects.create(
+            user=self.customer,
+            phone="03001112222",
+            city="Islamabad",
+        )
+        self.vehicle = CustomerVehicle.objects.create(
+            customer=self.customer_profile,
+            make="Honda",
+            model="Civic",
+            year=2022,
+            registration_number="ICT-101",
+        )
+
+        self.owner_a = User.objects.create_user(
+            username="disc_owner_a",
+            email="disc_owner_a@example.com",
+            password="StrongPassword!123",
+            role="WORKSHOP_OWNER",
+        )
+        self.owner_b = User.objects.create_user(
+            username="disc_owner_b",
+            email="disc_owner_b@example.com",
+            password="StrongPassword!123",
+            role="WORKSHOP_OWNER",
+        )
+
+        self.workshop_a = Workshop.objects.create(
+            owner=self.owner_a,
+            name="Apex Auto Care",
+            description="Full service center",
+            email="apex@example.com",
+            phone="03001110001",
+        )
+        self.branch_a = WorkshopBranch.objects.create(
+            workshop=self.workshop_a,
+            name="Blue Area Branch",
+            address="Jinnah Avenue",
+            city="Islamabad",
+            is_primary=True,
+        )
+        self.dept_a = WorkshopDepartment.objects.create(
+            branch=self.branch_a,
+            name="Engine & Oil",
+        )
+        self.service_oil = WorkshopService.objects.create(
+            branch=self.branch_a,
+            department=self.dept_a,
+            name="Oil Change",
+            description="Synthetic oil change",
+            price="3500.00",
+            estimated_duration_minutes=60,
+        )
+        self.service_inactive = WorkshopService.objects.create(
+            branch=self.branch_a,
+            name="Archived Service",
+            price="9000.00",
+            estimated_duration_minutes=60,
+            is_active=False,
+        )
+
+        self.workshop_b = Workshop.objects.create(
+            owner=self.owner_b,
+            name="Lahore Brake Hub",
+            description="Brake specialists",
+            email="lahore@example.com",
+            phone="03002220002",
+        )
+        self.branch_b = WorkshopBranch.objects.create(
+            workshop=self.workshop_b,
+            name="Gulberg Branch",
+            address="Main Boulevard",
+            city="Lahore",
+            is_primary=True,
+        )
+        WorkshopService.objects.create(
+            branch=self.branch_b,
+            name="Brake Pad Replacement",
+            price="4500.00",
+            estimated_duration_minutes=60,
+        )
+
+        # Inactive workshop should never appear in public discovery.
+        self.inactive_workshop = Workshop.objects.create(
+            owner=self.owner_b,
+            name="Closed Forever Motors",
+            is_active=False,
+        )
+        WorkshopBranch.objects.create(
+            workshop=self.inactive_workshop,
+            name="Closed Branch",
+            address="Nowhere",
+            city="Islamabad",
+            is_primary=True,
+        )
+
+        self.client.force_authenticate(user=self.customer)
+
+    def test_unauthenticated_user_cannot_access_public_workshops(self):
+        self.client.force_authenticate(user=None)
+        response = self.client.get("/api/workshops/public/")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_customer_can_list_only_active_workshops_and_filter(self):
+        response = self.client.get("/api/workshops/public/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        names = [item["name"] for item in response.data]
+        self.assertEqual(names, ["Apex Auto Care", "Lahore Brake Hub"])
+        self.assertEqual(response.data[0]["branches"][0]["service_count"], 1)
+        self.assertEqual(response.data[0]["branches"][0]["min_price"], "3500.00")
+
+        by_city = self.client.get("/api/workshops/public/?city=islamabad")
+        self.assertEqual(by_city.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["name"] for item in by_city.data], ["Apex Auto Care"])
+
+        by_service = self.client.get("/api/workshops/public/?service=brake")
+        self.assertEqual(by_service.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            [item["name"] for item in by_service.data],
+            ["Lahore Brake Hub"],
+        )
+
+        by_search = self.client.get("/api/workshops/public/?search=Jinnah")
+        self.assertEqual(by_search.status_code, status.HTTP_200_OK)
+        self.assertEqual([item["name"] for item in by_search.data], ["Apex Auto Care"])
+
+    def test_customer_can_view_public_workshop_detail_and_active_services_only(self):
+        response = self.client.get(f"/api/workshops/public/{self.workshop_a.id}/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["name"], "Apex Auto Care")
+        branch_data = response.data["branches"][0]
+        service_names = [s["name"] for s in branch_data["services"]]
+        self.assertEqual(service_names, ["Oil Change"])
+        self.assertEqual(branch_data["services"][0]["department_name"], "Engine & Oil")
+
+        inactive_response = self.client.get(
+            f"/api/workshops/public/{self.inactive_workshop.id}/"
+        )
+        self.assertEqual(inactive_response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_customer_can_list_public_branches_and_branch_services(self):
+        branches_res = self.client.get(
+            f"/api/workshops/public/branches/?workshop={self.workshop_a.id}"
+        )
+        self.assertEqual(branches_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(branches_res.data), 1)
+        self.assertEqual(branches_res.data[0]["name"], "Blue Area Branch")
+
+        services_res = self.client.get(
+            f"/api/workshops/public/branches/{self.branch_a.id}/services/"
+            f"?department={self.dept_a.id}"
+        )
+        self.assertEqual(services_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(services_res.data), 1)
+        self.assertEqual(services_res.data[0]["name"], "Oil Change")
+
+    def test_available_slots_respect_operating_hours_and_existing_bookings(self):
+        from datetime import datetime
+
+        tomorrow = self.timezone.localdate() + self.timedelta(days=2)
+        BranchOperatingHours.objects.create(
+            branch=self.branch_a,
+            weekday=tomorrow.weekday(),
+            is_closed=False,
+            opening_time=self.time(9, 0),
+            closing_time=self.time(12, 0),
+        )
+
+        tz = self.timezone.get_current_timezone()
+        booked_start = self.timezone.make_aware(
+            datetime.combine(tomorrow, self.time(10, 0)),
+            tz,
+        )
+        self.Appointment.objects.create(
+            customer=self.customer_profile,
+            vehicle=self.vehicle,
+            branch=self.branch_a,
+            service=self.service_oil,
+            preferred_datetime=booked_start,
+            scheduled_datetime=booked_start,
+            status=self.Appointment.Status.CONFIRMED,
+        )
+
+        # Cancelled booking at 09:00 must NOT block the 09:00 slot.
+        cancelled_start = self.timezone.make_aware(
+            datetime.combine(tomorrow, self.time(9, 0)),
+            tz,
+        )
+        self.Appointment.objects.create(
+            customer=self.customer_profile,
+            vehicle=self.vehicle,
+            branch=self.branch_a,
+            service=self.service_oil,
+            preferred_datetime=cancelled_start,
+            status=self.Appointment.Status.CANCELLED,
+        )
+
+        response = self.client.get(
+            f"/api/workshops/public/branches/{self.branch_a.id}/available-slots/"
+            f"?date={tomorrow.isoformat()}&service={self.service_oil.id}"
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(response.data["is_closed"])
+        self.assertEqual(response.data["capacity"], 1)
+        start_times = [slot["start_time"] for slot in response.data["slots"]]
+        self.assertEqual(start_times, ["09:00", "11:00"])
+
+    def test_available_slots_returns_empty_when_branch_closed_and_validates_inputs(self):
+        target_day = self.timezone.localdate() + self.timedelta(days=3)
+        BranchOperatingHours.objects.create(
+            branch=self.branch_a,
+            weekday=target_day.weekday(),
+            is_closed=True,
+        )
+
+        closed_res = self.client.get(
+            f"/api/workshops/public/branches/{self.branch_a.id}/available-slots/"
+            f"?date={target_day.isoformat()}"
+        )
+        self.assertEqual(closed_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(closed_res.data["is_closed"])
+        self.assertEqual(closed_res.data["slots"], [])
+
+        past_day = self.timezone.localdate() - self.timedelta(days=1)
+        past_res = self.client.get(
+            f"/api/workshops/public/branches/{self.branch_a.id}/available-slots/"
+            f"?date={past_day.isoformat()}"
+        )
+        self.assertEqual(past_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        missing_date = self.client.get(
+            f"/api/workshops/public/branches/{self.branch_a.id}/available-slots/"
+        )
+        self.assertEqual(missing_date.status_code, status.HTTP_400_BAD_REQUEST)

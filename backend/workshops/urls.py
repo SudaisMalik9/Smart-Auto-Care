@@ -16,6 +16,11 @@ from .views import (
     WorkshopDepartmentDetailView,
     WorkshopServiceListCreateView,
     WorkshopServiceDetailView,
+    PublicWorkshopListView,
+    PublicWorkshopDetailView,
+    PublicBranchListView,
+    PublicBranchServiceListView,
+    PublicBranchAvailableSlotsView,
 )
 
 urlpatterns = [
@@ -39,6 +44,33 @@ urlpatterns = [
         "admin/applications/<int:pk>/document/",
         AdminWorkshopApplicationDocumentView.as_view(),
         name="admin-workshop-application-document",
+    ),
+
+    # Public / customer workshop discovery
+    path(
+        "public/",
+        PublicWorkshopListView.as_view(),
+        name="public-workshop-list",
+    ),
+    path(
+        "public/<int:pk>/",
+        PublicWorkshopDetailView.as_view(),
+        name="public-workshop-detail",
+    ),
+    path(
+        "public/branches/",
+        PublicBranchListView.as_view(),
+        name="public-branch-list",
+    ),
+    path(
+        "public/branches/<int:branch_pk>/services/",
+        PublicBranchServiceListView.as_view(),
+        name="public-branch-service-list",
+    ),
+    path(
+        "public/branches/<int:branch_pk>/available-slots/",
+        PublicBranchAvailableSlotsView.as_view(),
+        name="public-branch-available-slots",
     ),
 
     # Workshop

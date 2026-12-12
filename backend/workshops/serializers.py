@@ -286,3 +286,137 @@ class WorkshopServiceSerializer(serializers.ModelSerializer):
             })
 
         return attrs
+
+
+class PublicWorkshopServiceSerializer(serializers.ModelSerializer):
+    department_name = serializers.CharField(
+        source="department.name",
+        read_only=True,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = WorkshopService
+        fields = [
+            "id",
+            "branch",
+            "department",
+            "department_name",
+            "name",
+            "description",
+            "price",
+            "estimated_duration_minutes",
+        ]
+        read_only_fields = fields
+
+
+class PublicWorkshopBranchSummarySerializer(serializers.ModelSerializer):
+    workshop_id = serializers.IntegerField(source="workshop.id", read_only=True)
+    workshop_name = serializers.CharField(source="workshop.name", read_only=True)
+    operating_hours = BranchOperatingHoursSerializer(many=True, read_only=True)
+    service_count = serializers.SerializerMethodField()
+    min_price = serializers.SerializerMethodField()
+
+    class Meta:
+        model = WorkshopBranch
+        fields = [
+            "id",
+            "workshop_id",
+            "workshop_name",
+            "name",
+            "address",
+            "city",
+            "phone",
+            "email",
+            "is_primary",
+            "operating_hours",
+            "service_count",
+            "min_price",
+        ]
+        read_only_fields = fields
+
+    def _active_services(self, obj):
+        if hasattr(obj, "active_services"):
+            return obj.active_services
+        return list(obj.services.filter(is_active=True))
+
+    def get_service_count(self, obj):
+        return len(self._active_services(obj))
+
+    def get_min_price(self, obj):
+        services = self._active_services(obj)
+        if not services:
+            return None
+        return str(min(service.price for service in services))
+
+
+class PublicWorkshopBranchDetailSerializer(PublicWorkshopBranchSummarySerializer):
+    departments = serializers.SerializerMethodField()
+    services = serializers.SerializerMethodField()
+
+    class Meta(PublicWorkshopBranchSummarySerializer.Meta):
+        fields = PublicWorkshopBranchSummarySerializer.Meta.fields + [
+            "departments",
+            "services",
+        ]
+        read_only_fields = fields
+
+    def get_departments(self, obj):
+        departments = (
+            obj.active_departments
+            if hasattr(obj, "active_departments")
+            else obj.departments.filter(is_active=True).order_by("name")
+        )
+        return WorkshopDepartmentSerializer(departments, many=True).data
+
+    def get_services(self, obj):
+        services = self._active_services(obj)
+        return PublicWorkshopServiceSerializer(services, many=True).data
+
+
+class PublicWorkshopListSerializer(serializers.ModelSerializer):
+    branches = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Workshop
+        fields = [
+            "id",
+            "name",
+            "description",
+            "email",
+            "phone",
+            "branches",
+        ]
+        read_only_fields = fields
+
+    def get_branches(self, obj):
+        branches = (
+            obj.active_branches
+            if hasattr(obj, "active_branches")
+            else obj.branches.filter(is_active=True).order_by("-is_primary", "name")
+        )
+        return PublicWorkshopBranchSummarySerializer(branches, many=True).data
+
+
+class PublicWorkshopDetailSerializer(serializers.ModelSerializer):
+    branches = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Workshop
+        fields = [
+            "id",
+            "name",
+            "description",
+            "email",
+            "phone",
+            "branches",
+        ]
+        read_only_fields = fields
+
+    def get_branches(self, obj):
+        branches = (
+            obj.active_branches
+            if hasattr(obj, "active_branches")
+            else obj.branches.filter(is_active=True).order_by("-is_primary", "name")
+        )
+        return PublicWorkshopBranchDetailSerializer(branches, many=True).data
