@@ -421,6 +421,172 @@ WEBSITE_SESSION_KEYS = (
     "website_pairing_code",
 )
 
+ALLOWED_BUSINESS_DOC_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png", ".webp"}
+MAX_BUSINESS_DOC_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+def _clear_admin_session(request):
+    for key in ADMIN_SESSION_KEYS:
+        request.session.pop(key, None)
+    if not list(request.session.keys()):
+        request.session.flush()
+
+
+def _clear_website_session(request):
+    for key in WEBSITE_SESSION_KEYS:
+        request.session.pop(key, None)
+    if not list(request.session.keys()):
+        request.session.flush()
+
+
+def _application_documents_dir():
+    configured = getattr(settings, "APPLICATION_DOCUMENTS_DIR", None)
+    if configured:
+        return Path(configured)
+    return Path(settings.BASE_DIR) / "media" / "application_documents"
+
+
+def _validate_business_document(uploaded_file):
+    if not uploaded_file:
+        return False, "Please upload your workshop business document."
+
+    filename = str(getattr(uploaded_file, "name", "") or "").strip()
+    ext = Path(filename).suffix.lower()
+    if ext not in ALLOWED_BUSINESS_DOC_EXTENSIONS:
+        return (
+            False,
+            "Business document must be a JPG, JPEG, PNG, WEBP, or PDF file.",
+        )
+
+    size = getattr(uploaded_file, "size", None)
+    if size is not None:
+        if size <= 0:
+            return False, "Uploaded business document file is empty."
+        if size > MAX_BUSINESS_DOC_BYTES:
+            return False, "Business document must not exceed 5 MB."
+
+    return True, ""
+
+
+def _read_uploaded_file_bytes(uploaded_file):
+    if not uploaded_file:
+        return b""
+    try:
+        if hasattr(uploaded_file, "seek"):
+            uploaded_file.seek(0)
+        raw = uploaded_file.read()
+        if hasattr(uploaded_file, "seek"):
+            uploaded_file.seek(0)
+        return raw if isinstance(raw, (bytes, bytearray)) else b""
+    except Exception:
+        return b""
+
+
+def _save_local_application_document(application_id, uploaded_file, raw_bytes=None):
+    try:
+        app_id = int(application_id)
+    except (TypeError, ValueError):
+        return False
+
+    if raw_bytes is None:
+        raw_bytes = _read_uploaded_file_bytes(uploaded_file)
+    if not raw_bytes:
+        return False
+
+    orig_name = str(getattr(uploaded_file, "name", "") or f"document_{app_id}")
+    orig_name = orig_name.replace("\\", "/").split("/")[-1]
+    safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(orig_name).stem).strip("._") or "document"
+    ext = Path(orig_name).suffix.lower()
+    if ext not in ALLOWED_BUSINESS_DOC_EXTENSIONS:
+        ext = ".bin"
+    stored_filename = f"app_{app_id}_{safe_stem[:60]}{ext}"
+
+    content_type = (
+        getattr(uploaded_file, "content_type", None)
+        or mimetypes.guess_type(orig_name)[0]
+        or "application/octet-stream"
+    )
+
+    try:
+        doc_dir = _application_documents_dir()
+        doc_dir.mkdir(parents=True, exist_ok=True)
+        for existing in doc_dir.glob(f"app_{app_id}_*"):
+            try:
+                existing.unlink()
+            except OSError:
+                pass
+        file_path = doc_dir / stored_filename
+        file_path.write_bytes(bytes(raw_bytes))
+        meta_path = doc_dir / f"app_{app_id}.meta.json"
+        meta_path.write_text(
+            json.dumps(
+                {
+                    "stored_filename": stored_filename,
+                    "original_filename": orig_name,
+                    "content_type": content_type,
+                }
+            ),
+            encoding="utf-8",
+        )
+        return True
+    except OSError:
+        return False
+
+
+def _get_local_application_document(application_id):
+    try:
+        app_id = int(application_id)
+    except (TypeError, ValueError):
+        return None
+
+    doc_dir = _application_documents_dir()
+    meta_path = doc_dir / f"app_{app_id}.meta.json"
+    if not meta_path.is_file():
+        return None
+
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        stored_name = str(meta.get("stored_filename", "")).strip()
+        if not stored_name or "/" in stored_name or "\\" in stored_name:
+            return None
+        file_path = (doc_dir / stored_name).resolve()
+        if doc_dir.resolve() not in file_path.parents or not file_path.is_file():
+            return None
+        content = file_path.read_bytes()
+        content_type = (
+            str(meta.get("content_type") or "").strip()
+            or mimetypes.guess_type(stored_name)[0]
+            or "application/octet-stream"
+        )
+        original_filename = str(meta.get("original_filename") or stored_name).strip()
+        return content, content_type, original_filename
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def _has_local_application_document(application_id):
+    try:
+        app_id = int(application_id)
+    except (TypeError, ValueError):
+        return False
+    return (_application_documents_dir() / f"app_{app_id}.meta.json").is_file()
+
+
+def _enrich_applications_with_documents(applications):
+    enriched = []
+    for item in applications:
+        if not isinstance(item, dict):
+            continue
+        rec = dict(item)
+        app_id = rec.get("id")
+        has_local = _has_local_application_document(app_id)
+        has_backend = bool(rec.get("has_business_document"))
+        rec["has_local_document"] = has_local
+        rec["has_viewable_document"] = has_backend or has_local
+        enriched.append(rec)
+    return enriched
+
+
 def _format_staff_display_name(member):
     if not isinstance(member, dict):
         return "Staff Member"
@@ -1802,82 +1968,96 @@ def workshop_owner_register(request):
             error_message = "Passwords do not match."
         elif len(password) < 8:
             error_message = "Password must contain at least 8 characters."
-        elif not business_document:
-            error_message = "Please upload your workshop business document."
         else:
-            registration_payload = {
-                "username": username,
-                "email": email,
-                "first_name": first_name,
-                "last_name": last_name,
-                "password": password,
-                "password_confirm": password_confirm,
-            }
-
-            register_status, register_data = backend_post(
-                "auth/register/",
-                registration_payload,
-            )
-
-            if register_status not in (200, 201):
-                error_message = backend_error_message(
-                    register_data,
-                    "Registration failed. Please check your details.",
-                )
+            doc_valid, doc_error = _validate_business_document(business_document)
+            if not doc_valid:
+                error_message = doc_error
             else:
-                login_status, login_data = backend_post(
-                    "auth/login/",
-                    {"email": email, "password": password},
+                raw_doc_bytes = _read_uploaded_file_bytes(business_document)
+                registration_payload = {
+                    "username": username,
+                    "email": email,
+                    "first_name": first_name,
+                    "last_name": last_name,
+                    "password": password,
+                    "password_confirm": password_confirm,
+                }
+
+                register_status, register_data = backend_post(
+                    "auth/register/",
+                    registration_payload,
                 )
 
-                token = login_data.get("token") if isinstance(login_data, dict) else None
-                user = login_data.get("user") or {} if isinstance(login_data, dict) else {}
-
-                if login_status != 200 or not token or not isinstance(user, dict):
-                    error_message = (
-                        "Your account was created, but we could not submit "
-                        "the workshop application automatically. Please try "
-                        "logging in or contact the administrator."
-                    )
-                elif user.get("role") != "CUSTOMER":
-                    error_message = (
-                        "Your account was created, but its current role does "
-                        "not allow a new workshop application."
+                if register_status not in (200, 201):
+                    error_message = backend_error_message(
+                        register_data,
+                        "Registration failed. Please check your details.",
                     )
                 else:
-                    application_payload = {
-                        "business_name": business_name,
-                        "business_email": business_email,
-                        "business_phone": business_phone,
-                        "business_address": business_address,
-                        "city": city,
-                        "description": description,
-                        "business_document": business_document,
-                    }
-
-                    app_status, app_data = backend_authenticated_request(
-                        "workshops/applications/",
-                        token,
-                        "POST",
-                        application_payload,
+                    login_status, login_data = backend_post(
+                        "auth/login/",
+                        {"email": email, "password": password},
                     )
 
-                    if app_status in (200, 201):
-                        success_message = (
-                            "Your account and workshop application have been "
-                            "submitted successfully. Your application is pending "
-                            "Admin approval. You can log in to the Workshop "
-                            "Owner Dashboard after approval."
+                    token = login_data.get("token") if isinstance(login_data, dict) else None
+                    user = login_data.get("user") or {} if isinstance(login_data, dict) else {}
+
+                    if login_status != 200 or not token or not isinstance(user, dict):
+                        error_message = (
+                            "Your account was created, but we could not submit "
+                            "the workshop application automatically. Please try "
+                            "logging in or contact the administrator."
+                        )
+                    elif user.get("role") != "CUSTOMER":
+                        error_message = (
+                            "Your account was created, but its current role does "
+                            "not allow a new workshop application."
                         )
                     else:
-                        error_message = (
-                            "Your account was created, but the workshop "
-                            "application was not submitted: "
-                            + backend_error_message(
-                                app_data,
-                                "Please sign in and contact the administrator."
-                            )
+                        application_payload = {
+                            "business_name": business_name,
+                            "business_email": business_email,
+                            "business_phone": business_phone,
+                            "business_address": business_address,
+                            "city": city,
+                            "description": description,
+                            "business_document": business_document,
+                        }
+
+                        app_status, app_data = backend_authenticated_request(
+                            "workshops/applications/",
+                            token,
+                            "POST",
+                            application_payload,
                         )
+
+                        if app_status in (200, 201):
+                            created_app_id = (
+                                app_data.get("id")
+                                if isinstance(app_data, dict)
+                                else None
+                            )
+                            if created_app_id:
+                                _save_local_application_document(
+                                    created_app_id,
+                                    business_document,
+                                    raw_doc_bytes,
+                                )
+                            success_message = (
+                                "Your account and workshop application have been "
+                                "submitted successfully. Your application is pending "
+                                "Admin approval. You can log in to the Workshop "
+                                "Owner Dashboard after approval."
+                            )
+                        else:
+                            error_message = (
+                                "Your account was created, but the workshop "
+                                "application was not submitted: "
+                                + backend_error_message(
+                                    app_data,
+                                    "Please sign in and contact the administrator."
+                                )
+                            )
 
     return render(request, "website/qr_pairing.html", {
         "active_tab": "register",
@@ -1947,35 +2127,51 @@ def workshop_application_status(request):
             ]):
                 error_message = "Complete all required fields and upload the business document."
             else:
-                payload = {
-                    "business_name": business_name,
-                    "business_email": business_email,
-                    "business_phone": business_phone,
-                    "business_address": business_address,
-                    "city": city,
-                    "description": description,
-                    "business_document": business_document,
-                }
-                submit_status, submit_data = backend_authenticated_request(
-                    "workshops/applications/",
-                    token,
-                    "POST",
-                    payload,
-                )
-
-                if submit_status in (200, 201):
-                    success_message = "Your new workshop application has been submitted and is pending Admin approval."
-                    status_code, application_data = backend_get(
+                doc_valid, doc_error = _validate_business_document(business_document)
+                if not doc_valid:
+                    error_message = doc_error
+                else:
+                    raw_doc_bytes = _read_uploaded_file_bytes(business_document)
+                    payload = {
+                        "business_name": business_name,
+                        "business_email": business_email,
+                        "business_phone": business_phone,
+                        "business_address": business_address,
+                        "city": city,
+                        "description": description,
+                        "business_document": business_document,
+                    }
+                    submit_status, submit_data = backend_authenticated_request(
                         "workshops/applications/",
                         token,
+                        "POST",
+                        payload,
                     )
-                    applications = extract_api_items(application_data) if status_code == 200 else []
-                    latest_application = applications[0] if applications else submit_data
-                else:
-                    error_message = backend_error_message(
-                        submit_data,
-                        "Application submission failed. Please check your details and try again.",
-                    )
+
+                    if submit_status in (200, 201):
+                        submitted_app_id = (
+                            submit_data.get("id")
+                            if isinstance(submit_data, dict)
+                            else None
+                        )
+                        if submitted_app_id:
+                            _save_local_application_document(
+                                submitted_app_id,
+                                business_document,
+                                raw_doc_bytes,
+                            )
+                        success_message = "Your new workshop application has been submitted and is pending Admin approval."
+                        status_code, application_data = backend_get(
+                            "workshops/applications/",
+                            token,
+                        )
+                        applications = extract_api_items(application_data) if status_code == 200 else []
+                        latest_application = applications[0] if applications else submit_data
+                    else:
+                        error_message = backend_error_message(
+                            submit_data,
+                            "Application submission failed. Please check your details and try again.",
+                        )
 
     return render(request, "website/application_status.html", {
         "applications": applications,
