@@ -254,6 +254,23 @@ urlpatterns = [
         name="workshop_repair_task_update",
     ),
 
+    # Workshop Billing, Invoices & Payments
+    path(
+        "workshop-billing/invoices/create/",
+        views.workshop_invoice_create,
+        name="workshop_invoice_create",
+    ),
+    path(
+        "workshop-billing/invoices/<int:invoice_id>/bill-image/",
+        views.workshop_invoice_bill_image_upload,
+        name="workshop_invoice_bill_image_upload",
+    ),
+    path(
+        "workshop-billing/invoices/<int:invoice_id>/payments/add/",
+        views.workshop_invoice_payment_add,
+        name="workshop_invoice_payment_add",
+    ),
+
     # Workshop Owner Authentication
     path(
         "workshop-login/",

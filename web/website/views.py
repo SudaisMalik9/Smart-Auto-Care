@@ -3695,3 +3695,228 @@ def workshop_repair_task_update(request, repair_id, task_id):
 # BILLING, INVOICES & CASH PAYMENTS
 # ---------------------------------------------------------
 
+@require_POST
+def workshop_invoice_create(request):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    repair_job_text = request.POST.get("repair_job_id", "").strip()
+    if not repair_job_text.isdigit():
+        messages.error(request, "Select a valid repair job.")
+        return _dashboard_section_redirect("billing")
+
+    discount_text = request.POST.get("discount", "0").strip() or "0"
+    tax_text = request.POST.get("tax", "0").strip() or "0"
+    due_date = request.POST.get("due_date", "").strip() or None
+    notes = request.POST.get("notes", "").strip()
+
+    try:
+        discount = Decimal(discount_text)
+        tax = Decimal(tax_text)
+    except (InvalidOperation, ValueError):
+        messages.error(request, "Enter valid numeric values for discount and tax.")
+        return _dashboard_section_redirect("billing")
+
+    if not discount.is_finite() or discount < 0 or not tax.is_finite() or tax < 0:
+        messages.error(request, "Discount and tax cannot be negative.")
+        return _dashboard_section_redirect("billing")
+
+    item_types = request.POST.getlist("item_type")
+    item_descriptions = request.POST.getlist("item_description")
+    item_quantities = request.POST.getlist("item_quantity")
+    item_unit_prices = request.POST.getlist("item_unit_price")
+
+    valid_item_types = {choice[0] for choice in INVOICE_ITEM_TYPE_CHOICES}
+    items = []
+    subtotal = Decimal("0.00")
+
+    row_count = max(
+        len(item_types),
+        len(item_descriptions),
+        len(item_quantities),
+        len(item_unit_prices),
+    )
+
+    for idx in range(row_count):
+        itype = (
+            item_types[idx].strip().upper()
+            if idx < len(item_types)
+            else "LABOR"
+        )
+        desc = (
+            item_descriptions[idx].strip()
+            if idx < len(item_descriptions)
+            else ""
+        )
+        qty_text = (
+            item_quantities[idx].strip()
+            if idx < len(item_quantities)
+            else ""
+        )
+        price_text = (
+            item_unit_prices[idx].strip()
+            if idx < len(item_unit_prices)
+            else ""
+        )
+
+        # Skip completely blank rows
+        if not desc and not qty_text and not price_text:
+            continue
+
+        if itype not in valid_item_types:
+            messages.error(request, "Select a valid invoice item type.")
+            return _dashboard_section_redirect("billing")
+
+        if not desc:
+            messages.error(request, "Each invoice item requires a description.")
+            return _dashboard_section_redirect("billing")
+
+        try:
+            qty = int(qty_text)
+            unit_price = Decimal(price_text)
+        except (TypeError, ValueError, InvalidOperation):
+            messages.error(request, "Enter valid quantity and unit price for each item.")
+            return _dashboard_section_redirect("billing")
+
+        if qty <= 0:
+            messages.error(request, "Item quantity must be greater than zero.")
+            return _dashboard_section_redirect("billing")
+
+        if not unit_price.is_finite() or unit_price < 0:
+            messages.error(request, "Item unit price cannot be negative.")
+            return _dashboard_section_redirect("billing")
+
+        subtotal += qty * unit_price
+        items.append({
+            "item_type": itype,
+            "description": desc,
+            "quantity": qty,
+            "unit_price": str(unit_price),
+        })
+
+    if not items:
+        messages.error(request, "Add at least one invoice line item.")
+        return _dashboard_section_redirect("billing")
+
+    if discount > subtotal:
+        messages.error(request, "Discount cannot exceed the subtotal.")
+        return _dashboard_section_redirect("billing")
+
+    if subtotal - discount + tax <= Decimal("0.00"):
+        messages.error(request, "Invoice total must be greater than zero.")
+        return _dashboard_section_redirect("billing")
+
+    payload = {
+        "repair_job_id": int(repair_job_text),
+        "discount": str(discount),
+        "tax": str(tax),
+        "notes": notes,
+        "items": items,
+    }
+    if due_date:
+        payload["due_date"] = due_date
+
+    status_code, data = backend_authenticated_request(
+        "billing/invoices/",
+        token,
+        "POST",
+        payload,
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Invoice created successfully.",
+        "Unable to create invoice.",
+        "billing",
+    )
+
+
+@require_POST
+def workshop_invoice_bill_image_upload(request, invoice_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    bill_image = request.FILES.get("bill_image")
+    if not bill_image:
+        messages.error(request, "Please select a JPG, JPEG, or PNG bill image.")
+        return _dashboard_section_redirect("billing")
+
+    filename = str(getattr(bill_image, "name", "")).lower()
+    if not (
+        filename.endswith(".jpg")
+        or filename.endswith(".jpeg")
+        or filename.endswith(".png")
+    ):
+        messages.error(request, "Bill image must be a JPG, JPEG, or PNG file.")
+        return _dashboard_section_redirect("billing")
+
+    if getattr(bill_image, "size", 0) > 5 * 1024 * 1024:
+        messages.error(request, "Bill image must not exceed 5 MB.")
+        return _dashboard_section_redirect("billing")
+
+    status_code, data = backend_authenticated_request(
+        f"billing/invoices/{invoice_id}/bill-image/",
+        token,
+        "PATCH",
+        {"bill_image": bill_image},
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Bill image uploaded successfully.",
+        "Unable to upload bill image.",
+        "billing",
+    )
+
+
+@require_POST
+def workshop_invoice_payment_add(request, invoice_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    amount_text = request.POST.get("amount", "").strip()
+    reference_number = request.POST.get("reference_number", "").strip()
+    notes = request.POST.get("notes", "").strip()
+
+    try:
+        amount = Decimal(amount_text)
+    except (InvalidOperation, ValueError):
+        messages.error(request, "Enter a valid payment amount.")
+        return _dashboard_section_redirect("billing")
+
+    if not amount.is_finite() or amount <= Decimal("0.00"):
+        messages.error(request, "Payment amount must be greater than zero.")
+        return _dashboard_section_redirect("billing")
+
+    status_code, data = backend_authenticated_request(
+        f"billing/invoices/{invoice_id}/payments/",
+        token,
+        "POST",
+        {
+            "amount": str(amount),
+            "reference_number": reference_number,
+            "notes": notes,
+        },
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Cash payment recorded successfully.",
+        "Unable to record payment.",
+        "billing",
+    )
+
+
+# ---------------------------------------------------------
+# WORKSHOP CUSTOMER CHAT
+# ---------------------------------------------------------
+
