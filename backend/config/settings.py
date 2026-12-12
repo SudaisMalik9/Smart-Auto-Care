@@ -23,9 +23,9 @@ SECRET_KEY = os.getenv("SECRET_KEY")
 DEBUG = os.getenv("DEBUG", "False").lower() == "true"
 
 ALLOWED_HOSTS = [
-    "localhost",
-    "127.0.0.1",
-    "192.168.100.3",
+    host.strip()
+    for host in os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    if host.strip()
 ]
 
 
@@ -176,6 +176,19 @@ DEFAULT_FROM_EMAIL = os.getenv(
 )
 
 
+# Push Notifications (FCM HTTP v1 for delivery only; safe console fallback)
+PUSH_NOTIFICATION_BACKEND = os.getenv(
+    "PUSH_NOTIFICATION_BACKEND",
+    "console",
+)
+FCM_PROJECT_ID = os.getenv("FCM_PROJECT_ID", "")
+FCM_SERVICE_ACCOUNT_FILE = os.getenv("FCM_SERVICE_ACCOUNT_FILE", "")
+FCM_SERVICE_ACCOUNT_JSON = os.getenv("FCM_SERVICE_ACCOUNT_JSON", "")
+FCM_REQUEST_TIMEOUT_SECONDS = int(
+    os.getenv("FCM_REQUEST_TIMEOUT_SECONDS", "5")
+)
+
+
 
 # Django REST Framework
 REST_FRAMEWORK = {
@@ -200,6 +213,12 @@ REST_FRAMEWORK = {
 
 # CORS
 CORS_ALLOW_ALL_ORIGINS = False
+
+CORS_ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
 
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^http://localhost:\d+$",

@@ -3,9 +3,9 @@ name: Smart Auto Care Backend CI
 
 on:
   pull_request:
-    branches: [develop]
+    branches: [main, develop]
   push:
-    branches: [develop, feature/backend]
+    branches: [main, develop, feature/backend]
   workflow_dispatch:
 
 permissions:
@@ -48,6 +48,7 @@ jobs:
       DB_PASSWORD: postgres
       DB_HOST: 127.0.0.1
       DB_PORT: 5432
+      PUSH_NOTIFICATION_BACKEND: console
 
     steps:
       - name: Checkout repository
@@ -74,5 +75,5 @@ jobs:
       - name: Check migrations
         run: python manage.py makemigrations --check --dry-run
 
-      - name: Run Django authentication tests
-        run: python manage.py test accounts customers workshops --verbosity 2
+      - name: Run full Django backend test suite
+        run: python manage.py test --verbosity 2

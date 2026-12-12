@@ -1,7 +1,7 @@
 
 from rest_framework import serializers
 
-from .models import Notification, DeviceToken
+from .models import Notification, DeviceToken, PushDeliveryLog
 
 
 class NotificationSerializer(serializers.ModelSerializer):
@@ -40,5 +40,32 @@ class DeviceTokenResponseSerializer(serializers.ModelSerializer):
             "is_active",
             "created_at",
             "updated_at",
+        ]
+        read_only_fields = fields
+
+
+class PushDeliveryLogSerializer(serializers.ModelSerializer):
+    platform = serializers.CharField(
+        source="device_token.platform",
+        read_only=True,
+    )
+    notification_title = serializers.CharField(
+        source="notification.title",
+        read_only=True,
+    )
+
+    class Meta:
+        model = PushDeliveryLog
+        fields = [
+            "id",
+            "notification",
+            "notification_title",
+            "device_token",
+            "platform",
+            "provider",
+            "status",
+            "provider_message_id",
+            "error_message",
+            "created_at",
         ]
         read_only_fields = fields

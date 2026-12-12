@@ -8,6 +8,8 @@ from .views import (
     MarkNotificationReadView,
     MarkAllNotificationsReadView,
     DeviceTokenRegistrationView,
+    PushDeliveryLogListView,
+    TestPushNotificationView,
 )
 
 
@@ -31,6 +33,16 @@ urlpatterns = [
         "devices/",
         DeviceTokenRegistrationView.as_view(),
         name="device-token-registration",
+    ),
+    path(
+        "devices/test-push/",
+        TestPushNotificationView.as_view(),
+        name="device-test-push",
+    ),
+    path(
+        "deliveries/",
+        PushDeliveryLogListView.as_view(),
+        name="push-delivery-list",
     ),
     path(
         "<int:pk>/read/",

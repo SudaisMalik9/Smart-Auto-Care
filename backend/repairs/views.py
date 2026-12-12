@@ -666,13 +666,14 @@ class RepairTaskListCreateView(APIView):
 
 class RepairTaskDetailView(APIView):
 
+    @transaction.atomic
     def patch(self, request, repair_id, task_id):
         repair_job = get_object_or_404(
-            RepairJob.objects.select_related("branch"),
+            RepairJob.objects.select_related("branch", "branch__workshop"),
             pk=repair_id,
         )
         task = get_object_or_404(
-            RepairTask.objects.select_related(
+            RepairTask.objects.select_for_update(of=("self",)).select_related(
                 "assigned_mechanic",
                 "assigned_mechanic__user",
             ),
@@ -705,6 +706,7 @@ class RepairTaskDetailView(APIView):
                 )
 
         old_status = task.status
+        old_mechanic_id = task.assigned_mechanic_id
 
         serializer = RepairTaskSerializer(
             task,
@@ -722,12 +724,37 @@ class RepairTaskDetailView(APIView):
         ):
             updated_task.completed_at = timezone.now()
             updated_task.save(update_fields=["completed_at"])
+
+            owner = repair_job.branch.workshop.owner
+            if request.user.id != owner.id:
+                create_notification(
+                    recipient=owner,
+                    notification_type=Notification.NotificationType.REPAIR_UPDATE,
+                    title="Repair task completed",
+                    message=(
+                        f"{request.user.username} completed task "
+                        f"'{updated_task.title}' on repair job #{repair_job.id}."
+                    ),
+                    related_url=f"/repairs/{repair_job.id}",
+                )
         elif (
             updated_task.status != RepairTask.Status.COMPLETED
             and old_status == RepairTask.Status.COMPLETED
         ):
             updated_task.completed_at = None
             updated_task.save(update_fields=["completed_at"])
+
+        if (
+            updated_task.assigned_mechanic_id
+            and updated_task.assigned_mechanic_id != old_mechanic_id
+        ):
+            create_notification(
+                recipient=updated_task.assigned_mechanic.user,
+                notification_type=Notification.NotificationType.MECHANIC_ASSIGNMENT,
+                title="Repair task assigned",
+                message=f"You have been assigned: {updated_task.title}.",
+                related_url=f"/repairs/{repair_job.id}",
+            )
 
         return Response(RepairTaskSerializer(updated_task).data)
 

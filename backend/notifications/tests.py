@@ -471,3 +471,297 @@ class NotificationServiceTests(TestCase):
                 title="Test",
                 message="   ",
             )
+
+
+class PushNotificationDeliveryTests(APITestCase):
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="push_customer",
+            email="push_customer@example.com",
+            password="TestPass123!",
+            role="CUSTOMER",
+        )
+        self.other_user = User.objects.create_user(
+            username="push_other",
+            email="push_other@example.com",
+            password="TestPass123!",
+            role="CUSTOMER",
+        )
+        self.admin = User.objects.create_user(
+            username="push_admin",
+            email="push_admin@example.com",
+            password="TestPass123!",
+            role="ADMIN",
+        )
+        self.android_device = DeviceToken.objects.create(
+            user=self.user,
+            token="fcm_android_token_001",
+            platform=DeviceToken.Platform.ANDROID,
+            is_active=True,
+        )
+        self.web_device = DeviceToken.objects.create(
+            user=self.user,
+            token="fcm_web_token_001",
+            platform=DeviceToken.Platform.WEB,
+            is_active=True,
+        )
+        self.inactive_device = DeviceToken.objects.create(
+            user=self.user,
+            token="fcm_inactive_token_001",
+            platform=DeviceToken.Platform.IOS,
+            is_active=False,
+        )
+        self.client.force_authenticate(user=self.user)
+
+    def test_user_can_list_own_active_devices(self):
+        DeviceToken.objects.create(
+            user=self.other_user,
+            token="other_user_device_001",
+            platform=DeviceToken.Platform.ANDROID,
+            is_active=True,
+        )
+
+        response = self.client.get("/api/notifications/devices/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 2)
+        platforms = {item["platform"] for item in response.data}
+        self.assertEqual(platforms, {"ANDROID", "WEB"})
+
+    def test_create_notification_dispatches_console_push_on_commit(self):
+        from django.test import override_settings
+        from .models import PushDeliveryLog
+
+        with override_settings(PUSH_NOTIFICATION_BACKEND="console"):
+            with self.captureOnCommitCallbacks(execute=True):
+                notification = create_notification(
+                    recipient=self.user,
+                    notification_type=Notification.NotificationType.APPOINTMENT,
+                    title="Booking confirmed",
+                    message="Your service slot is confirmed.",
+                    related_url="/appointments/42",
+                )
+
+        logs = PushDeliveryLog.objects.filter(notification=notification)
+        self.assertEqual(logs.count(), 2)
+        self.assertTrue(
+            all(
+                log.provider == "console"
+                and log.status == PushDeliveryLog.Status.SENT
+                for log in logs
+            )
+        )
+
+    def test_rolled_back_transaction_does_not_dispatch_push(self):
+        from django.db import transaction
+        from django.test import override_settings
+        from .models import PushDeliveryLog
+
+        with override_settings(PUSH_NOTIFICATION_BACKEND="console"):
+            try:
+                with self.captureOnCommitCallbacks(execute=True):
+                    with transaction.atomic():
+                        create_notification(
+                            recipient=self.user,
+                            title="Should not send",
+                            message="This transaction rolls back.",
+                        )
+                        raise RuntimeError("Simulated rollback")
+            except RuntimeError:
+                pass
+
+        self.assertEqual(PushDeliveryLog.objects.count(), 0)
+
+    def test_fcm_backend_falls_back_safely_to_console_without_credentials(self):
+        from django.test import override_settings
+        from .models import PushDeliveryLog
+        from .push import ConsolePushProvider, dispatch_push_for_notification, get_push_provider
+
+        with override_settings(
+            PUSH_NOTIFICATION_BACKEND="fcm",
+            FCM_PROJECT_ID="",
+            FCM_SERVICE_ACCOUNT_FILE="",
+            FCM_SERVICE_ACCOUNT_JSON="",
+        ):
+            provider = get_push_provider()
+            self.assertIsInstance(provider, ConsolePushProvider)
+
+            notification = create_notification(
+                recipient=self.user,
+                title="Fallback check",
+                message="Should safely fall back to console.",
+                send_push=False,
+            )
+            logs = dispatch_push_for_notification(notification.id)
+            self.assertEqual(len(logs), 2)
+            self.assertEqual(logs[0].provider, "console")
+            self.assertEqual(logs[0].status, PushDeliveryLog.Status.SENT)
+
+    def test_fcm_v1_provider_sends_payload_and_records_message_id(self):
+        from unittest.mock import MagicMock, patch
+        from .models import PushDeliveryLog
+        from .push import FCMv1PushProvider, dispatch_push_for_notification
+
+        notification = create_notification(
+            recipient=self.user,
+            notification_type=Notification.NotificationType.REPAIR_UPDATE,
+            title="Repair ready",
+            message="Your vehicle is ready for pickup.",
+            related_url="/repairs/7",
+            send_push=False,
+        )
+
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.content = b'{"name": "projects/demo/messages/12345"}'
+        mock_response.json.return_value = {
+            "name": "projects/demo/messages/12345"
+        }
+
+        provider = FCMv1PushProvider(
+            project_id="demo-project",
+            service_account_json='{"project_id": "demo-project"}',
+        )
+
+        with patch.object(
+            provider, "_load_credentials", return_value="fake-oauth-token"
+        ), patch(
+            "notifications.push.requests.post", return_value=mock_response
+        ) as mock_post:
+            logs = dispatch_push_for_notification(
+                notification.id,
+                provider=provider,
+            )
+
+        self.assertEqual(len(logs), 2)
+        self.assertEqual(mock_post.call_count, 2)
+        sent_payload = mock_post.call_args_list[0].kwargs["json"]
+        self.assertEqual(sent_payload["message"]["token"], "fcm_android_token_001")
+        self.assertEqual(
+            sent_payload["message"]["data"]["notification_id"],
+            str(notification.id),
+        )
+        self.assertIn("android", sent_payload["message"])
+        self.assertTrue(
+            all(
+                log.provider == "fcm_v1"
+                and log.status == PushDeliveryLog.Status.SENT
+                and log.provider_message_id == "projects/demo/messages/12345"
+                for log in logs
+            )
+        )
+
+    def test_fcm_v1_unregistered_token_is_automatically_deactivated(self):
+        from unittest.mock import MagicMock, patch
+        from .models import PushDeliveryLog
+        from .push import FCMv1PushProvider, dispatch_push_for_notification
+
+        self.web_device.is_active = False
+        self.web_device.save(update_fields=["is_active"])
+
+        notification = create_notification(
+            recipient=self.user,
+            title="Token check",
+            message="Testing unregistered token cleanup.",
+            send_push=False,
+        )
+
+        mock_response = MagicMock()
+        mock_response.status_code = 404
+        mock_response.json.return_value = {
+            "error": {
+                "code": 404,
+                "message": "Requested entity was not found.",
+                "status": "NOT_FOUND",
+                "details": [{"errorCode": "UNREGISTERED"}],
+            }
+        }
+
+        provider = FCMv1PushProvider(
+            project_id="demo-project",
+            service_account_json='{"project_id": "demo-project"}',
+        )
+
+        with patch.object(
+            provider, "_load_credentials", return_value="fake-oauth-token"
+        ), patch("notifications.push.requests.post", return_value=mock_response):
+            logs = dispatch_push_for_notification(
+                notification.id,
+                provider=provider,
+            )
+
+        self.assertEqual(len(logs), 1)
+        self.assertEqual(logs[0].status, PushDeliveryLog.Status.FAILED)
+        self.assertIn("UNREGISTERED", logs[0].error_message)
+        self.android_device.refresh_from_db()
+        self.assertFalse(self.android_device.is_active)
+
+    def test_push_network_error_is_isolated_and_logged(self):
+        from unittest.mock import patch
+        import requests as req_lib
+        from .models import PushDeliveryLog
+        from .push import FCMv1PushProvider, dispatch_push_for_notification
+
+        notification = create_notification(
+            recipient=self.user,
+            title="Timeout test",
+            message="Should not raise on network timeout.",
+            send_push=False,
+        )
+
+        provider = FCMv1PushProvider(
+            project_id="demo-project",
+            service_account_json='{"project_id": "demo-project"}',
+        )
+
+        with patch.object(
+            provider, "_load_credentials", return_value="fake-oauth-token"
+        ), patch(
+            "notifications.push.requests.post",
+            side_effect=req_lib.Timeout("FCM request timed out"),
+        ):
+            logs = dispatch_push_for_notification(
+                notification.id,
+                provider=provider,
+            )
+
+        self.assertEqual(len(logs), 2)
+        self.assertTrue(
+            all(log.status == PushDeliveryLog.Status.FAILED for log in logs)
+        )
+        self.android_device.refresh_from_db()
+        self.assertTrue(self.android_device.is_active)
+
+    def test_push_test_endpoint_and_delivery_logs_permissions(self):
+        from django.test import override_settings
+
+        with override_settings(PUSH_NOTIFICATION_BACKEND="console"):
+            res = self.client.post(
+                "/api/notifications/devices/test-push/",
+                {"title": "Ping", "message": "Hello device"},
+                format="json",
+            )
+
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res.data["deliveries"]), 2)
+
+        own_logs = self.client.get("/api/notifications/deliveries/")
+        self.assertEqual(own_logs.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(own_logs.data), 2)
+
+        self.client.force_authenticate(user=self.other_user)
+        other_logs = self.client.get("/api/notifications/deliveries/")
+        self.assertEqual(other_logs.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(other_logs.data), 0)
+
+        no_device_res = self.client.post(
+            "/api/notifications/devices/test-push/",
+            {},
+            format="json",
+        )
+        self.assertEqual(no_device_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        self.client.force_authenticate(user=self.admin)
+        admin_logs = self.client.get("/api/notifications/deliveries/")
+        self.assertEqual(admin_logs.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(admin_logs.data), 2)

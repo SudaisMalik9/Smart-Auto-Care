@@ -1,5 +1,8 @@
 
+from datetime import datetime, timedelta
+
 from django.db import transaction
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from django.http import FileResponse
@@ -7,6 +10,7 @@ from django.http import FileResponse
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -33,6 +37,10 @@ from .serializers import (
     BranchOperatingHoursSerializer,
     WorkshopDepartmentSerializer,
     WorkshopServiceSerializer,
+    PublicWorkshopListSerializer,
+    PublicWorkshopDetailSerializer,
+    PublicWorkshopBranchDetailSerializer,
+    PublicWorkshopServiceSerializer,
 )
 
 
@@ -520,3 +528,382 @@ class WorkshopServiceDetailView(
     def perform_destroy(self, instance):
         instance.is_active = False
         instance.save(update_fields=["is_active", "updated_at"])
+
+
+# -------------------------------------------------
+# PUBLIC / CUSTOMER WORKSHOP DISCOVERY
+# -------------------------------------------------
+
+def _public_branch_prefetches():
+    return [
+        Prefetch(
+            "operating_hours",
+            queryset=BranchOperatingHours.objects.order_by("weekday"),
+        ),
+        Prefetch(
+            "departments",
+            queryset=WorkshopDepartment.objects.filter(
+                is_active=True
+            ).order_by("name"),
+            to_attr="active_departments",
+        ),
+        Prefetch(
+            "services",
+            queryset=WorkshopService.objects.filter(
+                is_active=True
+            ).select_related("department").order_by("name"),
+            to_attr="active_services",
+        ),
+    ]
+
+
+class PublicWorkshopListView(generics.ListAPIView):
+    serializer_class = PublicWorkshopListSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        active_branches_qs = WorkshopBranch.objects.filter(
+            is_active=True
+        ).select_related("workshop").prefetch_related(
+            *_public_branch_prefetches()
+        ).order_by("-is_primary", "name")
+
+        queryset = Workshop.objects.filter(
+            is_active=True,
+            branches__is_active=True,
+        ).prefetch_related(
+            Prefetch(
+                "branches",
+                queryset=active_branches_qs,
+                to_attr="active_branches",
+            )
+        ).distinct().order_by("name")
+
+        city = (self.request.query_params.get("city") or "").strip()
+        service = (self.request.query_params.get("service") or "").strip()
+        search = (self.request.query_params.get("search") or "").strip()
+
+        if city:
+            queryset = queryset.filter(
+                branches__is_active=True,
+                branches__city__icontains=city,
+            )
+
+        if service:
+            queryset = queryset.filter(
+                branches__is_active=True,
+                branches__services__is_active=True,
+                branches__services__name__icontains=service,
+            )
+
+        if search:
+            queryset = queryset.filter(
+                Q(name__icontains=search)
+                | Q(description__icontains=search)
+                | Q(branches__is_active=True, branches__name__icontains=search)
+                | Q(branches__is_active=True, branches__city__icontains=search)
+                | Q(
+                    branches__is_active=True,
+                    branches__address__icontains=search,
+                )
+                | Q(
+                    branches__is_active=True,
+                    branches__services__is_active=True,
+                    branches__services__name__icontains=search,
+                )
+            )
+
+        return queryset.distinct()
+
+
+class PublicWorkshopDetailView(generics.RetrieveAPIView):
+    serializer_class = PublicWorkshopDetailSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        active_branches_qs = WorkshopBranch.objects.filter(
+            is_active=True
+        ).select_related("workshop").prefetch_related(
+            *_public_branch_prefetches()
+        ).order_by("-is_primary", "name")
+
+        return Workshop.objects.filter(
+            is_active=True,
+            branches__is_active=True,
+        ).prefetch_related(
+            Prefetch(
+                "branches",
+                queryset=active_branches_qs,
+                to_attr="active_branches",
+            )
+        ).distinct()
+
+
+class PublicBranchListView(generics.ListAPIView):
+    serializer_class = PublicWorkshopBranchDetailSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = WorkshopBranch.objects.filter(
+            is_active=True,
+            workshop__is_active=True,
+        ).select_related("workshop").prefetch_related(
+            *_public_branch_prefetches()
+        ).order_by("workshop__name", "-is_primary", "name")
+
+        workshop_id = (self.request.query_params.get("workshop") or "").strip()
+        city = (self.request.query_params.get("city") or "").strip()
+        service = (self.request.query_params.get("service") or "").strip()
+        search = (self.request.query_params.get("search") or "").strip()
+
+        if workshop_id:
+            if not workshop_id.isdigit():
+                raise ValidationError({"workshop": "Provide a valid workshop ID."})
+            queryset = queryset.filter(workshop_id=int(workshop_id))
+
+        if city:
+            queryset = queryset.filter(city__icontains=city)
+
+        if service:
+            queryset = queryset.filter(
+                services__is_active=True,
+                services__name__icontains=service,
+            )
+
+        if search:
+            queryset = queryset.filter(
+                Q(name__icontains=search)
+                | Q(city__icontains=search)
+                | Q(address__icontains=search)
+                | Q(workshop__name__icontains=search)
+                | Q(services__is_active=True, services__name__icontains=search)
+            )
+
+        return queryset.distinct()
+
+
+class PublicBranchServiceListView(generics.ListAPIView):
+    serializer_class = PublicWorkshopServiceSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_branch(self):
+        return get_object_or_404(
+            WorkshopBranch,
+            pk=self.kwargs["branch_pk"],
+            is_active=True,
+            workshop__is_active=True,
+        )
+
+    def get_queryset(self):
+        branch = self.get_branch()
+        queryset = WorkshopService.objects.filter(
+            branch=branch,
+            is_active=True,
+        ).select_related("department").order_by("name")
+
+        department_id = (
+            self.request.query_params.get("department") or ""
+        ).strip()
+        search = (self.request.query_params.get("search") or "").strip()
+
+        if department_id:
+            if not department_id.isdigit():
+                raise ValidationError(
+                    {"department": "Provide a valid department ID."}
+                )
+            queryset = queryset.filter(department_id=int(department_id))
+
+        if search:
+            queryset = queryset.filter(
+                Q(name__icontains=search) | Q(description__icontains=search)
+            )
+
+        return queryset
+
+
+class PublicBranchAvailableSlotsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, branch_pk):
+        from appointments.models import Appointment
+        from staff.models import BranchStaff
+
+        branch = get_object_or_404(
+            WorkshopBranch.objects.select_related("workshop"),
+            pk=branch_pk,
+            is_active=True,
+            workshop__is_active=True,
+        )
+
+        raw_date = (request.query_params.get("date") or "").strip()
+        if not raw_date:
+            raise ValidationError(
+                {"date": "A date query parameter (YYYY-MM-DD) is required."}
+            )
+
+        try:
+            target_date = datetime.strptime(raw_date, "%Y-%m-%d").date()
+        except ValueError:
+            raise ValidationError(
+                {"date": "Invalid date format. Use YYYY-MM-DD."}
+            )
+
+        today = timezone.localdate()
+        if target_date < today:
+            raise ValidationError(
+                {"date": "Choose today or a future date."}
+            )
+
+        service = None
+        raw_service = (request.query_params.get("service") or "").strip()
+        if raw_service:
+            if not raw_service.isdigit():
+                raise ValidationError({"service": "Provide a valid service ID."})
+            service = WorkshopService.objects.select_related("department").filter(
+                pk=int(raw_service),
+                branch=branch,
+                is_active=True,
+            ).first()
+            if service is None:
+                raise ValidationError(
+                    {"service": "Selected service is not available at this branch."}
+                )
+
+        slot_duration_minutes = (
+            service.estimated_duration_minutes if service else 60
+        )
+
+        operating_hours = BranchOperatingHours.objects.filter(
+            branch=branch,
+            weekday=target_date.weekday(),
+        ).first()
+
+        if (
+            operating_hours is None
+            or operating_hours.is_closed
+            or not operating_hours.opening_time
+            or not operating_hours.closing_time
+        ):
+            return Response(
+                {
+                    "branch": branch.id,
+                    "workshop_name": branch.workshop.name,
+                    "branch_name": branch.name,
+                    "date": raw_date,
+                    "service": service.id if service else None,
+                    "slot_duration_minutes": slot_duration_minutes,
+                    "is_closed": True,
+                    "capacity": 0,
+                    "slots": [],
+                }
+            )
+
+        mechanics_qs = BranchStaff.objects.filter(
+            branch=branch,
+            position=BranchStaff.Position.MECHANIC,
+            is_active=True,
+            user__is_active=True,
+        )
+        if service and service.department_id:
+            dept_mechanics = mechanics_qs.filter(
+                departments=service.department_id
+            ).distinct().count()
+            capacity = dept_mechanics or mechanics_qs.count() or 1
+        else:
+            capacity = mechanics_qs.count() or 1
+
+        tz = timezone.get_current_timezone()
+        day_start = timezone.make_aware(
+            datetime.combine(target_date, operating_hours.opening_time),
+            tz,
+        )
+        day_end = timezone.make_aware(
+            datetime.combine(target_date, operating_hours.closing_time),
+            tz,
+        )
+
+        active_statuses = [
+            Appointment.Status.PENDING,
+            Appointment.Status.CONFIRMED,
+            Appointment.Status.ALTERNATIVE_PROPOSED,
+            Appointment.Status.CUSTOMER_RESPONSE_REQUIRED,
+            Appointment.Status.IN_PROGRESS,
+        ]
+
+        day_window_start = timezone.make_aware(
+            datetime.combine(target_date, datetime.min.time()),
+            tz,
+        )
+        day_window_end = day_window_start + timedelta(days=1)
+
+        appointments = Appointment.objects.filter(
+            branch=branch,
+            status__in=active_statuses,
+        ).filter(
+            Q(
+                scheduled_datetime__gte=day_window_start,
+                scheduled_datetime__lt=day_window_end,
+            )
+            | Q(
+                scheduled_datetime__isnull=True,
+                preferred_datetime__gte=day_window_start,
+                preferred_datetime__lt=day_window_end,
+            )
+        ).select_related("service")
+
+        busy_intervals = []
+        for appt in appointments:
+            appt_start = appt.scheduled_datetime or appt.preferred_datetime
+            appt_duration = (
+                appt.service.estimated_duration_minutes
+                if appt.service_id
+                else 60
+            )
+            busy_intervals.append(
+                (appt_start, appt_start + timedelta(minutes=appt_duration))
+            )
+
+        slot_delta = timedelta(minutes=slot_duration_minutes)
+        step_delta = timedelta(minutes=min(slot_duration_minutes, 60))
+        now = timezone.now()
+
+        slots = []
+        cursor = day_start
+        while cursor + slot_delta <= day_end:
+            slot_end = cursor + slot_delta
+            if cursor > now:
+                overlapping = sum(
+                    1
+                    for busy_start, busy_end in busy_intervals
+                    if cursor < busy_end and busy_start < slot_end
+                )
+                remaining = max(capacity - overlapping, 0)
+                if remaining > 0:
+                    slots.append(
+                        {
+                            "start_datetime": cursor.isoformat(),
+                            "end_datetime": slot_end.isoformat(),
+                            "start_time": timezone.localtime(cursor, tz).strftime(
+                                "%H:%M"
+                            ),
+                            "end_time": timezone.localtime(slot_end, tz).strftime(
+                                "%H:%M"
+                            ),
+                            "remaining_capacity": remaining,
+                        }
+                    )
+            cursor += step_delta
+
+        return Response(
+            {
+                "branch": branch.id,
+                "workshop_name": branch.workshop.name,
+                "branch_name": branch.name,
+                "date": raw_date,
+                "service": service.id if service else None,
+                "slot_duration_minutes": slot_duration_minutes,
+                "is_closed": False,
+                "capacity": capacity,
+                "slots": slots,
+            }
+        )

@@ -72,3 +72,48 @@ class DeviceToken(models.Model):
 
     def __str__(self):
         return f"{self.user} - {self.platform}"
+
+
+class PushDeliveryLog(models.Model):
+    class Status(models.TextChoices):
+        SENT = "SENT", "Sent"
+        FAILED = "FAILED", "Failed"
+        SKIPPED = "SKIPPED", "Skipped"
+
+    notification = models.ForeignKey(
+        Notification,
+        on_delete=models.CASCADE,
+        related_name="push_deliveries",
+    )
+    device_token = models.ForeignKey(
+        DeviceToken,
+        on_delete=models.CASCADE,
+        related_name="push_deliveries",
+    )
+    provider = models.CharField(max_length=30)
+    status = models.CharField(
+        max_length=15,
+        choices=Status.choices,
+    )
+    provider_message_id = models.CharField(max_length=255, blank=True)
+    error_message = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["notification", "status"],
+                name="push_log_notif_status_idx",
+            ),
+            models.Index(
+                fields=["device_token", "created_at"],
+                name="push_log_device_date_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"Push #{self.pk} ({self.provider}:{self.status}) "
+            f"for notification #{self.notification_id}"
+        )
