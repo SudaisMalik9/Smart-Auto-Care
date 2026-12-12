@@ -587,6 +587,238 @@ def _enrich_applications_with_documents(applications):
     return enriched
 
 
+def _enrich_platform_users(platform_users, workshop_applications, workshop_moderation):
+    latest_app_by_username = {}
+    for app in workshop_applications:
+        if not isinstance(app, dict):
+            continue
+        uname = str(app.get("applicant_username", "")).strip().lower()
+        if uname and uname not in latest_app_by_username:
+            latest_app_by_username[uname] = app
+
+    suspended_owners = set()
+    for w in workshop_moderation:
+        if isinstance(w, dict) and w.get("is_suspended"):
+            owner = str(w.get("owner_username") or w.get("owner") or "").strip().lower()
+            if owner:
+                suspended_owners.add(owner)
+
+    enriched = []
+    for user in platform_users:
+        if not isinstance(user, dict):
+            continue
+        rec = dict(user)
+        is_active = bool(rec.get("is_active", True))
+        role = str(rec.get("role", "")).strip().upper()
+        uname = str(rec.get("username", "")).strip().lower()
+        latest_app = latest_app_by_username.get(uname)
+        app_status = (
+            str(latest_app.get("status", "")).strip().upper()
+            if isinstance(latest_app, dict)
+            else ""
+        )
+        app_note = (
+            str(latest_app.get("admin_note", "")).strip()
+            if isinstance(latest_app, dict)
+            else ""
+        )
+
+        if not is_active:
+            effective_status = "inactive"
+            status_label = "Inactive"
+            status_badge_class = "status-rejected"
+        elif uname and uname in suspended_owners:
+            effective_status = "suspended"
+            status_label = "Workshop Suspended"
+            status_badge_class = "status-rejected"
+        elif role != "WORKSHOP_OWNER" and app_status == "REJECTED":
+            effective_status = "rejected"
+            status_label = "Application Rejected"
+            status_badge_class = "status-rejected"
+        elif role != "WORKSHOP_OWNER" and app_status == "PENDING":
+            effective_status = "pending"
+            status_label = "Pending Approval"
+            status_badge_class = "status-pending"
+        else:
+            effective_status = "active"
+            status_label = "Active"
+            status_badge_class = "status-approved"
+
+        rec["effective_status"] = effective_status
+        rec["status_label"] = status_label
+        rec["status_badge_class"] = status_badge_class
+        rec["application_status"] = app_status
+        rec["application_note"] = app_note
+        enriched.append(rec)
+    return enriched
+
+
+def _fetch_admin_dashboard_data(token):
+    applications_status, applications_data = backend_get(
+        "workshops/admin/applications/",
+        token,
+    )
+    applications_error = ""
+    if applications_status == 200:
+        workshop_applications = _enrich_applications_with_documents(
+            extract_api_items(applications_data)
+        )
+    else:
+        workshop_applications = []
+        applications_error = backend_error_message(
+            applications_data,
+            "Unable to load workshop applications from the backend.",
+        )
+
+    users_status, users_data = backend_get(
+        "auth/admin/users/",
+        token,
+    )
+    users_error = ""
+    if users_status == 200:
+        raw_platform_users = extract_api_items(users_data)
+    else:
+        raw_platform_users = []
+        users_error = backend_error_message(
+            users_data,
+            "Unable to load platform users from the backend.",
+        )
+
+    moderation_status, moderation_data = backend_get(
+        "workshops/admin/moderation/workshops/",
+        token,
+    )
+    if moderation_status == 200:
+        workshop_moderation = extract_api_items(moderation_data)
+        moderation_error = ""
+    else:
+        workshop_moderation = []
+        moderation_error = backend_error_message(
+            moderation_data,
+            "Unable to load workshop moderation data.",
+        )
+
+    platform_users = _enrich_platform_users(
+        raw_platform_users,
+        workshop_applications,
+        workshop_moderation,
+    )
+
+    notif_status, notif_data = backend_get("notifications/", token)
+    if notif_status == 200:
+        admin_notifications = extract_api_items(notif_data)
+        admin_notifications_error = ""
+    else:
+        admin_notifications = []
+        admin_notifications_error = (
+            ""
+            if notif_status == 404
+            else backend_error_message(
+                notif_data,
+                "Unable to load admin notifications.",
+            )
+        )
+
+    unread_status, unread_data = backend_get(
+        "notifications/unread-count/", token
+    )
+    admin_unread_notification_count = (
+        unread_data.get("unread_count", 0)
+        if unread_status == 200 and isinstance(unread_data, dict)
+        else 0
+    )
+
+    # Platform-wide analytics endpoints (available on latest backend).
+    appt_status, appt_data = backend_get("appointments/", token)
+    platform_appointments = (
+        extract_api_items(appt_data) if appt_status == 200 else []
+    )
+
+    rep_status, rep_data = backend_get("repairs/", token)
+    platform_repairs = (
+        extract_api_items(rep_data) if rep_status == 200 else []
+    )
+
+    inv_status, inv_data = backend_get("billing/invoices/", token)
+    platform_invoices = (
+        extract_api_items(inv_data) if inv_status == 200 else []
+    )
+
+    staff_status, staff_data = backend_get("staff/", token)
+    platform_staff = (
+        extract_api_items(staff_data) if staff_status == 200 else []
+    )
+
+    completed_repairs = sum(
+        1
+        for job in platform_repairs
+        if isinstance(job, dict)
+        and str(job.get("status", "")).upper() == "COMPLETED"
+    )
+    completed_appointments = sum(
+        1
+        for appt in platform_appointments
+        if isinstance(appt, dict)
+        and str(appt.get("status", "")).upper() == "COMPLETED"
+    )
+    platform_revenue_collected = sum(
+        (
+            _safe_decimal(inv.get("amount_paid"))
+            for inv in platform_invoices
+            if isinstance(inv, dict)
+        ),
+        Decimal("0.00"),
+    )
+    platform_balance_due = sum(
+        (
+            _safe_decimal(inv.get("balance_due"))
+            for inv in platform_invoices
+            if isinstance(inv, dict)
+        ),
+        Decimal("0.00"),
+    )
+    analytics_endpoints_partial = any(
+        code == 404
+        for code in (appt_status, rep_status, inv_status, staff_status)
+    )
+
+    platform_stats = {
+        "total_users": len(platform_users),
+        "total_workshops": len(workshop_moderation),
+        "suspended_workshops": sum(
+            1
+            for w in workshop_moderation
+            if isinstance(w, dict) and w.get("is_suspended")
+        ),
+        "total_staff": len(platform_staff),
+        "total_appointments": len(platform_appointments),
+        "completed_appointments": completed_appointments,
+        "total_repairs": len(platform_repairs),
+        "completed_repairs": completed_repairs,
+        "total_invoices": len(platform_invoices),
+        "revenue_collected": str(platform_revenue_collected),
+        "balance_due": str(platform_balance_due),
+        "analytics_endpoints_partial": analytics_endpoints_partial,
+    }
+
+    return {
+        "workshop_applications": workshop_applications,
+        "applications_error": applications_error,
+        "platform_users": platform_users,
+        "users_error": users_error,
+        "platform_user_count": len(platform_users),
+        "workshop_moderation": workshop_moderation,
+        "moderation_error": moderation_error,
+        "admin_notifications": admin_notifications,
+        "admin_notifications_error": admin_notifications_error,
+        "admin_unread_notification_count": admin_unread_notification_count,
+        "platform_stats": platform_stats,
+        "platform_appointments": platform_appointments[:20],
+        "platform_repairs": platform_repairs[:20],
+        "platform_invoices": platform_invoices[:20],
+    }
+
+
 def _format_staff_display_name(member):
     if not isinstance(member, dict):
         return "Staff Member"
@@ -736,65 +968,13 @@ def admin_dashboard(request):
             "role": profile.get("role"),
         }
 
-        applications_status, applications_data = backend_get(
-            "workshops/admin/applications/",
-            token,
-        )
-
-        applications_error = ""
-
-        if applications_status == 200:
-            workshop_applications = extract_api_items(
-                applications_data
-            )
-        else:
-            workshop_applications = []
-            applications_error = backend_error_message(
-                applications_data,
-                "Unable to load workshop applications from the backend.",
-            )
-
-        users_status, users_data = backend_get(
-            "auth/admin/users/",
-            token,
-        )
-
-        users_error = ""
-        if users_status == 200:
-            platform_users = extract_api_items(users_data)
-        else:
-            platform_users = []
-            users_error = backend_error_message(
-                users_data,
-                "Unable to load platform users from the backend.",
-            )
-
-        moderation_status, moderation_data = backend_get(
-            "workshops/admin/moderation/workshops/", token,
-        )
-        if moderation_status == 200:
-            workshop_moderation = extract_api_items(moderation_data)
-            moderation_error = ""
-        else:
-            workshop_moderation = []
-            moderation_error = backend_error_message(
-                moderation_data,
-                "Unable to load workshop moderation data.",
-            )
+        context = _fetch_admin_dashboard_data(token)
+        context["admin_user"] = request.session["admin_user"]
 
         return render(
             request,
             "admin/dashboard.html",
-            {
-                "admin_user": request.session["admin_user"],
-                "workshop_applications": workshop_applications,
-                "applications_error": applications_error,
-                "platform_users": platform_users,
-                "users_error": users_error,
-                "platform_user_count": len(platform_users),
-                "workshop_moderation": workshop_moderation,
-                "moderation_error": moderation_error,
-            },
+            context,
         )
 
     _clear_admin_session(request)
@@ -807,11 +987,68 @@ def admin_dashboard(request):
     return redirect("admin_login")
 
 
+def admin_live_status(request):
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
+
+    token = request.session.get("admin_access_token")
+    if not request.session.get("admin_authenticated") or not token:
+        return JsonResponse(
+            {
+                "success": False,
+                "authenticated": False,
+                "message": "Admin session expired. Please login again.",
+                "redirect_url": reverse("admin_login"),
+            },
+            status=401,
+        )
+
+    status_code, profile = backend_get("auth/profile/", token)
+    if status_code == 401 or (status_code == 200 and profile.get("role") != "ADMIN"):
+        _clear_admin_session(request)
+        return JsonResponse(
+            {
+                "success": False,
+                "authenticated": False,
+                "message": "Admin session expired. Please login again.",
+                "redirect_url": reverse("admin_login"),
+            },
+            status=401,
+        )
+    if status_code != 200:
+        return JsonResponse(
+            {
+                "success": False,
+                "message": backend_error_message(
+                    profile, "Unable to sync admin status from backend."
+                ),
+            },
+            status=status_code if 400 <= status_code <= 599 else 503,
+        )
+
+    data = _fetch_admin_dashboard_data(token)
+    return JsonResponse(
+        {
+            "success": True,
+            "authenticated": True,
+            "applications": data["workshop_applications"],
+            "applications_error": data["applications_error"],
+            "moderation": data["workshop_moderation"],
+            "moderation_error": data["moderation_error"],
+            "platform_users": data["platform_users"],
+            "users_error": data["users_error"],
+            "notifications": data["admin_notifications"],
+            "notifications_error": data["admin_notifications_error"],
+            "unread_notification_count": data["admin_unread_notification_count"],
+            "platform_stats": data["platform_stats"],
+            "platform_appointments": data["platform_appointments"],
+            "platform_repairs": data["platform_repairs"],
+            "platform_invoices": data["platform_invoices"],
+        }
+    )
 
 
-# ---------------------------------------------------------
-# ADMIN WORKSHOP MODERATION PROXY
-# ---------------------------------------------------------
+
 
 @require_POST
 def admin_workshop_moderation_action(request, workshop_id, action):
