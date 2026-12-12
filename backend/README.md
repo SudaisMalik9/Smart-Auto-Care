@@ -60,12 +60,12 @@ python manage.py test --verbosity 2
 python manage.py runserver
 ```
 
-## Push Notifications (FCM HTTP v1)
+## Push & Gmail Email Notifications
 
-Every business event routed through `notifications.services.create_notification()` creates an in-app `Notification` record inside the active database transaction and schedules push delivery via `transaction.on_commit(...)`:
+Every business event routed through `notifications.services.create_notification()` creates an in-app `Notification` record inside the active database transaction and schedules **both push and email delivery** via `transaction.on_commit(...)` (so rolled-back transactions never send notifications and transport errors never fail API requests):
 
-- **Local / CI default (`PUSH_NOTIFICATION_BACKEND=console`):** Logs structured FCM HTTP v1 payloads and records `PushDeliveryLog` entries with no external network calls.
-- **Production (`PUSH_NOTIFICATION_BACKEND=fcm`):** Authenticates via Google OAuth2 service-account credentials against `https://fcm.googleapis.com/v1/projects/{FCM_PROJECT_ID}/messages:send`, records `provider_message_id`, and automatically deactivates `UNREGISTERED` / invalid device tokens. If credentials are missing, it safely falls back to `console` mode without failing API requests.
+- **Gmail SMTP (`EMAIL_BACKEND`):** Defaults to `django.core.mail.backends.console.EmailBackend` in dev/CI. To enable live Gmail notifications (including mechanic invitation emails with acceptance tokens), set `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`, `EMAIL_HOST=smtp.gmail.com`, `EMAIL_PORT=587`, `EMAIL_USE_TLS=True`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` (16-character Google App Password), and `DEFAULT_FROM_EMAIL` in `backend/.env`. Test via `POST /api/notifications/test-email/`.
+- **FCM HTTP v1 Push (`PUSH_NOTIFICATION_BACKEND`):** Defaults to `console` mode. Set `PUSH_NOTIFICATION_BACKEND=fcm`, `FCM_PROJECT_ID`, and `FCM_SERVICE_ACCOUNT_FILE` (or `FCM_SERVICE_ACCOUNT_JSON`) to deliver real pushes to Android/iOS/Web devices via `https://fcm.googleapis.com/v1/projects/{FCM_PROJECT_ID}/messages:send`. Stale `UNREGISTERED` tokens are automatically deactivated. If credentials are missing, it safely falls back to `console` mode.
 - **Testing push delivery:** Register a device via `POST /api/notifications/devices/`, trigger a test push via `POST /api/notifications/devices/test-push/`, and inspect logs at `GET /api/notifications/deliveries/`.
 
 ## Important Notes

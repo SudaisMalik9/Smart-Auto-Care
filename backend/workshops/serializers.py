@@ -3,6 +3,8 @@ from rest_framework import serializers
 
 from .models import (
     Workshop,
+    WorkshopModerationLog,
+    WorkshopReapprovalRequest,
     WorkshopOwnerApplication,
     WorkshopBranch,
     BranchOperatingHours,
@@ -420,3 +422,243 @@ class PublicWorkshopDetailSerializer(serializers.ModelSerializer):
             else obj.branches.filter(is_active=True).order_by("-is_primary", "name")
         )
         return PublicWorkshopBranchDetailSerializer(branches, many=True).data
+
+
+class WorkshopModerationSerializer(serializers.ModelSerializer):
+    workshop_id = serializers.IntegerField(source="id", read_only=True)
+    owner_username = serializers.CharField(source="owner.username", read_only=True)
+    owner = serializers.CharField(source="owner.username", read_only=True)
+    reason = serializers.CharField(source="suspension_reason", read_only=True)
+    indefinite = serializers.BooleanField(
+        source="suspension_is_indefinite",
+        read_only=True,
+    )
+    suspended_by_username = serializers.CharField(
+        source="suspended_by.username",
+        read_only=True,
+        allow_null=True,
+    )
+    latest_reapproval_request = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Workshop
+        fields = [
+            "id",
+            "workshop_id",
+            "name",
+            "owner",
+            "owner_username",
+            "is_active",
+            "is_suspended",
+            "reason",
+            "suspension_reason",
+            "indefinite",
+            "suspension_is_indefinite",
+            "suspension_until",
+            "suspended_at",
+            "suspended_by_username",
+            "latest_reapproval_request",
+        ]
+        read_only_fields = fields
+
+    def get_latest_reapproval_request(self, obj):
+        latest = obj.reapproval_requests.order_by("-created_at").first()
+        if latest is None:
+            return None
+        return {
+            "id": latest.id,
+            "status": latest.status,
+            "message": latest.message,
+            "admin_note": latest.admin_note,
+            "created_at": latest.created_at,
+            "reviewed_at": latest.reviewed_at,
+        }
+
+
+class WorkshopSuspendSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=1000, trim_whitespace=True)
+    indefinite = serializers.BooleanField(default=False)
+    duration = serializers.IntegerField(required=False, allow_null=True)
+    unit = serializers.ChoiceField(
+        choices=["minutes", "hours", "days"],
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+    )
+
+    def validate_reason(self, value):
+        if not value.strip():
+            raise serializers.ValidationError("A suspension reason is required.")
+        return value.strip()
+
+    def validate(self, attrs):
+        indefinite = attrs.get("indefinite", False)
+        duration = attrs.get("duration")
+        unit = (attrs.get("unit") or "").strip().lower()
+
+        has_duration = duration is not None
+        has_unit = bool(unit)
+
+        if indefinite and (has_duration or has_unit):
+            raise serializers.ValidationError(
+                "Choose either a timed suspension duration OR indefinite "
+                "suspension — both cannot be selected at the same time."
+            )
+
+        if not indefinite:
+            if not has_duration or duration < 1 or duration > 525600:
+                raise serializers.ValidationError(
+                    {
+                        "duration": (
+                            "Enter a positive whole number between 1 and "
+                            "525600 for temporary suspension."
+                        )
+                    }
+                )
+            if unit not in ("minutes", "hours", "days"):
+                raise serializers.ValidationError(
+                    {"unit": "Select a valid unit: minutes, hours, or days."}
+                )
+            attrs["unit"] = unit
+        else:
+            attrs["duration"] = None
+            attrs["unit"] = ""
+
+        return attrs
+
+
+class WorkshopReactivateSerializer(serializers.Serializer):
+    reason = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=1000,
+        default="Suspension lifted by admin",
+    )
+
+
+class WorkshopModerationLogSerializer(serializers.ModelSerializer):
+    performed_by_username = serializers.CharField(
+        source="performed_by.username",
+        read_only=True,
+        allow_null=True,
+    )
+    action_display = serializers.CharField(
+        source="get_action_display",
+        read_only=True,
+    )
+
+    class Meta:
+        model = WorkshopModerationLog
+        fields = [
+            "id",
+            "workshop",
+            "action",
+            "action_display",
+            "reason",
+            "indefinite",
+            "duration",
+            "unit",
+            "suspension_until",
+            "performed_by_username",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class WorkshopReapprovalRequestSerializer(serializers.ModelSerializer):
+    workshop_name = serializers.CharField(source="workshop.name", read_only=True)
+    requested_by_username = serializers.CharField(
+        source="requested_by.username",
+        read_only=True,
+    )
+    reviewed_by_username = serializers.CharField(
+        source="reviewed_by.username",
+        read_only=True,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = WorkshopReapprovalRequest
+        fields = [
+            "id",
+            "workshop",
+            "workshop_name",
+            "requested_by_username",
+            "message",
+            "status",
+            "admin_note",
+            "reviewed_by_username",
+            "reviewed_at",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "workshop_name",
+            "requested_by_username",
+            "status",
+            "admin_note",
+            "reviewed_by_username",
+            "reviewed_at",
+            "created_at",
+            "updated_at",
+        ]
+
+    def validate_message(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError(
+                "Please explain why your workshop should be re-approved."
+            )
+        if len(cleaned) > 2000:
+            raise serializers.ValidationError(
+                "Message must not exceed 2000 characters."
+            )
+        return cleaned
+
+    def validate_workshop(self, workshop):
+        request = self.context.get("request")
+        if request and workshop.owner_id != request.user.id:
+            raise serializers.ValidationError(
+                "You can only request re-approval for your own workshop."
+            )
+
+        workshop.refresh_suspension_status(save=True)
+        if not workshop.is_suspended:
+            raise serializers.ValidationError(
+                "This workshop is not currently suspended."
+            )
+
+        if WorkshopReapprovalRequest.objects.filter(
+            workshop=workshop,
+            status=WorkshopReapprovalRequest.Status.PENDING,
+        ).exists():
+            raise serializers.ValidationError(
+                "A pending re-approval request already exists for this workshop."
+            )
+
+        return workshop
+
+
+class WorkshopReapprovalReviewSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WorkshopReapprovalRequest
+        fields = ["status", "admin_note"]
+
+    def validate_status(self, value):
+        if value not in (
+            WorkshopReapprovalRequest.Status.APPROVED,
+            WorkshopReapprovalRequest.Status.REJECTED,
+        ):
+            raise serializers.ValidationError(
+                "Re-approval request can only be APPROVED or REJECTED."
+            )
+        return value
+
+    def validate(self, attrs):
+        if attrs["status"] == WorkshopReapprovalRequest.Status.REJECTED:
+            if not (attrs.get("admin_note") or "").strip():
+                raise serializers.ValidationError(
+                    {"admin_note": "A rejection reason is required."}
+                )
+        return attrs

@@ -3,6 +3,7 @@ import hashlib
 import secrets
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from rest_framework import generics, status
@@ -11,12 +12,13 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import WebsitePairingCode
-from .permissions import IsWorkshopOwner
+from .models import User, WebsitePairingCode
+from .permissions import IsAdmin, IsWorkshopOwner
 from .serializers import (
     RegistrationSerializer,
     LoginSerializer,
     UserProfileSerializer,
+    AdminUserSerializer,
 )
 
 
@@ -75,6 +77,35 @@ class ProfileView(generics.RetrieveAPIView):
 
     def get_object(self):
         return self.request.user
+
+
+class AdminUserListView(generics.ListAPIView):
+    serializer_class = AdminUserSerializer
+    permission_classes = [IsAdmin]
+
+    def get_queryset(self):
+        queryset = User.objects.all().order_by("-date_joined", "id")
+
+        role = (self.request.query_params.get("role") or "").strip().upper()
+        if role:
+            queryset = queryset.filter(role=role)
+
+        is_active = (self.request.query_params.get("is_active") or "").strip().lower()
+        if is_active in ("true", "1"):
+            queryset = queryset.filter(is_active=True)
+        elif is_active in ("false", "0"):
+            queryset = queryset.filter(is_active=False)
+
+        search = (self.request.query_params.get("search") or "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(username__icontains=search)
+                | Q(email__icontains=search)
+                | Q(first_name__icontains=search)
+                | Q(last_name__icontains=search)
+            )
+
+        return queryset
 
 
 class WebsitePairingGenerateView(APIView):

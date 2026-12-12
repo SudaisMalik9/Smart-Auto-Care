@@ -1,6 +1,7 @@
 
 from django.db import transaction
 
+from .email import send_email_for_notification
 from .models import Notification
 from .push import dispatch_push_for_notification
 
@@ -13,10 +14,11 @@ def create_notification(
     message,
     related_url="",
     send_push=True,
+    send_email=True,
 ):
     """
-    Create an in-app notification for a user and schedule push delivery
-    after the enclosing database transaction commits.
+    Create an in-app notification for a user and schedule push and email
+    delivery after the enclosing database transaction commits.
 
     Call this function inside the business operation's database
     transaction whenever the notification must be atomic with that
@@ -39,10 +41,15 @@ def create_notification(
         related_url=related_url.strip(),
     )
 
-    if send_push:
+    if send_push or send_email:
         notification_id = notification.id
-        transaction.on_commit(
-            lambda: dispatch_push_for_notification(notification_id)
-        )
+
+        def _deliver():
+            if send_push:
+                dispatch_push_for_notification(notification_id)
+            if send_email:
+                send_email_for_notification(notification_id)
+
+        transaction.on_commit(_deliver)
 
     return notification

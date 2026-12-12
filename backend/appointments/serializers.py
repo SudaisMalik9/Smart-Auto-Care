@@ -60,6 +60,12 @@ class AppointmentCreateSerializer(serializers.ModelSerializer):
                 "service": "The selected service does not belong to this branch."
             })
 
+        branch.workshop.refresh_suspension_status()
+        if branch.workshop.is_suspended:
+            raise serializers.ValidationError({
+                "branch": "This workshop is currently suspended and cannot accept new appointments."
+            })
+
         return attrs
 
 

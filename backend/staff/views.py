@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 
 from accounts.permissions import IsAdmin, IsMechanic, IsWorkshopOwner
 from customers.models import CustomerProfile
+from notifications.email import send_mechanic_invitation_email
 from notifications.models import Notification
 from notifications.services import create_notification
 from workshops.models import WorkshopBranch, WorkshopDepartment
@@ -337,7 +338,25 @@ class MechanicInvitationListCreateView(APIView):
                     f"{branch.name}."
                 ),
                 related_url="/staff/invitations/",
+                send_email=False,
             )
+
+        inv_email = invitation.email
+        inv_workshop = branch.workshop.name
+        inv_branch = branch.name
+        inv_by = request.user.get_full_name() or request.user.username
+        inv_token = str(invitation.token)
+        inv_expires = invitation.expires_at
+        transaction.on_commit(
+            lambda: send_mechanic_invitation_email(
+                recipient_email=inv_email,
+                workshop_name=inv_workshop,
+                branch_name=inv_branch,
+                invited_by_name=inv_by,
+                acceptance_token=inv_token,
+                expires_at=inv_expires,
+            )
+        )
 
         return Response(
             {

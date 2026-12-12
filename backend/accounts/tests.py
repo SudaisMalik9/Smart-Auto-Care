@@ -213,3 +213,61 @@ class AuthenticationAPITests(APITestCase):
                     self.assertTrue(result)
                 else:
                     self.assertFalse(result)
+
+
+class AdminUserDirectoryTests(APITestCase):
+
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username="dir_admin",
+            email="dir_admin@example.com",
+            password="TestPassword!7391",
+            role=User.Role.ADMIN,
+        )
+        self.owner = User.objects.create_user(
+            username="dir_owner",
+            email="dir_owner@example.com",
+            password="TestPassword!7391",
+            first_name="Bilal",
+            last_name="Khan",
+            role=User.Role.WORKSHOP_OWNER,
+        )
+        self.customer = User.objects.create_user(
+            username="dir_customer",
+            email="dir_customer@example.com",
+            password="TestPassword!7391",
+            role=User.Role.CUSTOMER,
+            is_active=False,
+        )
+
+    def test_admin_can_list_and_filter_platform_users(self):
+        self.client.force_authenticate(user=self.admin)
+
+        res = self.client.get("/api/auth/admin/users/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res.data), 3)
+        usernames = {item["username"] for item in res.data}
+        self.assertEqual(usernames, {"dir_admin", "dir_owner", "dir_customer"})
+        self.assertIn("is_active", res.data[0])
+        self.assertIn("date_joined", res.data[0])
+
+        by_role = self.client.get("/api/auth/admin/users/?role=WORKSHOP_OWNER")
+        self.assertEqual(by_role.status_code, status.HTTP_200_OK)
+        self.assertEqual([u["username"] for u in by_role.data], ["dir_owner"])
+
+        by_active = self.client.get("/api/auth/admin/users/?is_active=false")
+        self.assertEqual(by_active.status_code, status.HTTP_200_OK)
+        self.assertEqual([u["username"] for u in by_active.data], ["dir_customer"])
+
+        by_search = self.client.get("/api/auth/admin/users/?search=Bilal")
+        self.assertEqual(by_search.status_code, status.HTTP_200_OK)
+        self.assertEqual([u["username"] for u in by_search.data], ["dir_owner"])
+
+    def test_non_admin_cannot_access_admin_users_directory(self):
+        self.client.force_authenticate(user=self.owner)
+        res = self.client.get("/api/auth/admin/users/")
+        self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(user=None)
+        unauth_res = self.client.get("/api/auth/admin/users/")
+        self.assertEqual(unauth_res.status_code, status.HTTP_401_UNAUTHORIZED)
