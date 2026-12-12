@@ -2526,3 +2526,237 @@ class AdminAnalyticsAndMechanicSkillsTests(TestCase):
         self.assertContains(res, "10 years hybrid and EFI specialist")
 
 
+class DocumentViewerUserStatusSuspensionAndLiveSyncTests(TestCase):
+
+    def _login_admin(self):
+        session = self.client.session
+        session["admin_authenticated"] = True
+        session["admin_access_token"] = "admin-token"
+        session["admin_user"] = {"id": 1, "username": "admin", "role": "ADMIN"}
+        session.save()
+
+    def _login_owner(self):
+        session = self.client.session
+        session["website_authenticated"] = True
+        session["website_access_token"] = "owner-token"
+        session["website_user"] = {"id": 10, "username": "owner1", "role": "WORKSHOP_OWNER"}
+        session.save()
+
+    @patch("website.views.backend_get_binary")
+    @patch("website.views.backend_authenticated_request")
+    @patch("website.views.backend_post")
+    def test_uploaded_workshop_document_is_viewable_inline_by_admin_even_on_local_backend(
+        self, mock_post, mock_req, mock_bin
+    ):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with override_settings(APPLICATION_DOCUMENTS_DIR=tmpdir):
+                mock_post.side_effect = [
+                    (201, {"id": 88}),
+                    (200, {"token": "new-tok", "user": {"id": 88, "username": "newowner", "role": "CUSTOMER"}}),
+                ]
+                mock_req.return_value = (201, {"id": 77, "status": "PENDING"})
+
+                img_file = SimpleUploadedFile(
+                    "billbook.png", b"\x89PNG\r\n\x1a\nfake-image-bytes", content_type="image/png"
+                )
+                reg_res = self.client.post(
+                    reverse("workshop_owner_register"),
+                    {
+                        "username": "newowner",
+                        "email": "newowner@example.com",
+                        "first_name": "New",
+                        "last_name": "Owner",
+                        "password": "StrongPassword123",
+                        "password_confirm": "StrongPassword123",
+                        "business_name": "Star Auto",
+                        "business_email": "star@example.com",
+                        "business_phone": "03001234567",
+                        "business_address": "Main St",
+                        "city": "Lahore",
+                        "description": "Full service",
+                        "business_document": img_file,
+                    },
+                )
+                self.assertEqual(reg_res.status_code, 200)
+                self.assertContains(reg_res, "submitted successfully")
+
+                # Admin views the document inline even when local backend returns 404.
+                self._login_admin()
+                mock_bin.return_value = (404, b"", "", "", "Not found")
+                doc_res = self.client.get(
+                    reverse("admin_workshop_application_document", args=[77]) + "?mode=inline"
+                )
+                self.assertEqual(doc_res.status_code, 200)
+                self.assertEqual(doc_res["Content-Type"], "image/png")
+                self.assertIn("inline", doc_res["Content-Disposition"])
+                self.assertEqual(doc_res["X-Frame-Options"], "SAMEORIGIN")
+                self.assertEqual(doc_res.content, b"\x89PNG\r\n\x1a\nfake-image-bytes")
+
+    @patch("website.views.backend_post")
+    def test_workshop_registration_rejects_invalid_document_extension(self, mock_post):
+        bad_file = SimpleUploadedFile("virus.exe", b"MZ...", content_type="application/octet-stream")
+        res = self.client.post(
+            reverse("workshop_owner_register"),
+            {
+                "username": "badowner",
+                "email": "bad@example.com",
+                "first_name": "Bad",
+                "last_name": "Owner",
+                "password": "StrongPassword123",
+                "password_confirm": "StrongPassword123",
+                "business_name": "Bad Auto",
+                "business_email": "bad@auto.com",
+                "business_phone": "03001234567",
+                "business_address": "Main St",
+                "city": "Lahore",
+                "description": "",
+                "business_document": bad_file,
+            },
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "JPG, JPEG, PNG, WEBP, or PDF")
+        mock_post.assert_not_called()
+
+    @patch("website.views.backend_get")
+    def test_user_management_shows_rejected_application_status_instead_of_active(self, mock_get):
+        self._login_admin()
+
+        def fake_get(endpoint, token):
+            if endpoint == "auth/profile/":
+                return (200, {"id": 1, "username": "admin", "email": "admin@example.com", "role": "ADMIN"})
+            if endpoint == "workshops/admin/applications/":
+                return (200, [
+                    {"id": 5, "applicant_username": "rejected_user", "business_name": "Fake Auto", "status": "REJECTED", "admin_note": "Blurry document"},
+                    {"id": 6, "applicant_username": "pending_user", "business_name": "New Auto", "status": "PENDING", "admin_note": ""},
+                ])
+            if endpoint == "auth/admin/users/":
+                return (200, [
+                    {"id": 2, "username": "rejected_user", "email": "r@e.com", "first_name": "Rej", "last_name": "User", "role": "CUSTOMER", "is_active": True},
+                    {"id": 3, "username": "pending_user", "email": "p@e.com", "first_name": "Pen", "last_name": "User", "role": "CUSTOMER", "is_active": True},
+                    {"id": 4, "username": "susp_owner", "email": "s@e.com", "first_name": "Susp", "last_name": "Owner", "role": "WORKSHOP_OWNER", "is_active": True},
+                ])
+            if endpoint == "workshops/admin/moderation/workshops/":
+                return (200, [{"id": 9, "name": "Susp Auto", "owner": "susp_owner", "is_suspended": True}])
+            if endpoint == "notifications/unread-count/":
+                return (200, {"unread_count": 0})
+            return (200, [])
+
+        mock_get.side_effect = fake_get
+        res = self.client.get(reverse("admin_dashboard"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Application Rejected")
+        self.assertContains(res, "Blurry document")
+        self.assertContains(res, "Pending Approval")
+        self.assertContains(res, "Workshop Suspended")
+
+    @patch("website.views.backend_authenticated_request")
+    def test_suspension_blocks_both_timed_and_indefinite_selected_simultaneously(self, mock_req):
+        self._login_admin()
+
+        # Selecting BOTH indefinite=true AND duration/unit must be rejected with 400.
+        res = self.client.post(
+            reverse("admin_workshop_moderation_action", args=[5, "suspend"]),
+            '{"reason": "Violation", "indefinite": true, "duration": 2, "unit": "hours"}',
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertFalse(res.json()["success"])
+        self.assertIn("both cannot be selected", res.json()["message"])
+        mock_req.assert_not_called()
+
+        # Indefinite alone succeeds cleanly.
+        mock_req.return_value = (200, {"message": "Suspended"})
+        res = self.client.post(
+            reverse("admin_workshop_moderation_action", args=[5, "suspend"]),
+            '{"reason": "Violation", "indefinite": true}',
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 200)
+        mock_req.assert_called_once_with(
+            "workshops/admin/moderation/workshops/5/suspend/",
+            "admin-token",
+            "POST",
+            {"reason": "Violation", "indefinite": True},
+        )
+
+        # Timed suspension with invalid duration rejected.
+        mock_req.reset_mock()
+        res = self.client.post(
+            reverse("admin_workshop_moderation_action", args=[5, "suspend"]),
+            '{"reason": "Violation", "indefinite": false, "duration": 0, "unit": "hours"}',
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 400)
+        mock_req.assert_not_called()
+
+        # Timed suspension with valid duration & unit succeeds.
+        res = self.client.post(
+            reverse("admin_workshop_moderation_action", args=[5, "suspend"]),
+            '{"reason": "Violation", "indefinite": false, "duration": 3, "unit": "days"}',
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 200)
+        mock_req.assert_called_once_with(
+            "workshops/admin/moderation/workshops/5/suspend/",
+            "admin-token",
+            "POST",
+            {"reason": "Violation", "indefinite": False, "duration": 3, "unit": "days"},
+        )
+
+    @patch("website.views.backend_post")
+    def test_admin_and_workshop_owner_sessions_do_not_overwrite_each_other(self, mock_post):
+        # Owner logs in first.
+        mock_post.return_value = (
+            200,
+            {"token": "owner-tok", "user": {"id": 10, "username": "owner1", "email": "o@e.com", "role": "WORKSHOP_OWNER"}},
+        )
+        self.client.post(reverse("workshop_owner_login"), {"username": "owner1", "password": "StrongPassword123"})
+        self.assertTrue(self.client.session.get("website_authenticated"))
+
+        # Admin logs in on the same browser — owner session must remain intact!
+        mock_post.return_value = (
+            200,
+            {"token": "admin-tok", "user": {"id": 1, "username": "admin", "email": "a@e.com", "role": "ADMIN"}},
+        )
+        self.client.post(reverse("admin_login"), {"username": "admin", "password": "StrongPassword123"})
+        self.assertTrue(self.client.session.get("admin_authenticated"))
+        self.assertTrue(self.client.session.get("website_authenticated"))
+
+        # Admin logs out — owner session must STILL remain intact!
+        self.client.post(reverse("admin_logout"))
+        self.assertNotIn("admin_authenticated", self.client.session)
+        self.assertTrue(self.client.session.get("website_authenticated"))
+
+    @patch("website.views.backend_get")
+    def test_live_status_endpoints_return_fresh_admin_and_workshop_state(self, mock_get):
+        self._login_admin()
+        self._login_owner()
+
+        def fake_get(endpoint, token):
+            if endpoint == "auth/profile/":
+                return (200, {"id": 1, "username": "admin", "role": "ADMIN"})
+            if endpoint == "workshops/owner/suspension-status/":
+                return (200, [{"id": 5, "name": "Apex", "is_suspended": True, "reason": "Audit", "indefinite": True}])
+            if endpoint == "workshops/":
+                return (200, [{"id": 5, "name": "Apex", "is_active": True}])
+            if endpoint == "notifications/unread-count/":
+                return (200, {"unread_count": 3})
+            return (200, [])
+
+        mock_get.side_effect = fake_get
+
+        admin_res = self.client.get(reverse("admin_live_status"))
+        self.assertEqual(admin_res.status_code, 200)
+        self.assertTrue(admin_res.json()["success"])
+        self.assertEqual(admin_res.json()["unread_notification_count"], 3)
+
+        owner_res = self.client.get(reverse("workshop_live_status"))
+        self.assertEqual(owner_res.status_code, 200)
+        owner_json = owner_res.json()
+        self.assertTrue(owner_json["success"])
+        self.assertTrue(owner_json["suspension_status"]["is_suspended"])
+        self.assertEqual(owner_json["unread_notification_count"], 3)
+        self.assertTrue(owner_json["fingerprint"])
+
+
+
