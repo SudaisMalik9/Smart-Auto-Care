@@ -3920,3 +3920,119 @@ def workshop_invoice_payment_add(request, invoice_id):
 # WORKSHOP CUSTOMER CHAT
 # ---------------------------------------------------------
 
+def workshop_chat_messages(request, conversation_id):
+    if request.method != "GET":
+        return HttpResponseNotAllowed(["GET"])
+
+    token = _booking_owner_token(request)
+    if not token:
+        return JsonResponse(
+            {"success": False, "message": "Session expired. Please login again."},
+            status=401,
+        )
+
+    status_code, data = backend_get(
+        f"chat/conversations/{conversation_id}/messages/",
+        token,
+    )
+
+    if status_code == 401:
+        _clear_website_session(request)
+        return JsonResponse(
+            {"success": False, "message": "Session expired. Please login again."},
+            status=401,
+        )
+
+    if status_code != 200:
+        return JsonResponse(
+            {
+                "success": False,
+                "message": backend_error_message(
+                    data, "Unable to load conversation messages."
+                ),
+            },
+            status=status_code if 400 <= status_code <= 599 else 502,
+        )
+
+    return JsonResponse({
+        "success": True,
+        "messages": extract_api_items(data),
+    })
+
+
+@require_POST
+def workshop_chat_send_message(request, conversation_id):
+    is_ajax = (
+        request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or "application/json" in (request.content_type or "")
+    )
+
+    token = _booking_owner_token(request)
+    if not token:
+        if is_ajax:
+            return JsonResponse(
+                {"success": False, "message": "Session expired. Please login again."},
+                status=401,
+            )
+        return redirect("qr_pairing")
+
+    if "application/json" in (request.content_type or ""):
+        try:
+            body = json.loads(request.body.decode("utf-8") or "{}")
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return JsonResponse(
+                {"success": False, "message": "Invalid message payload."},
+                status=400,
+            )
+        content = str(body.get("content", "")).strip() if isinstance(body, dict) else ""
+    else:
+        content = request.POST.get("content", "").strip()
+
+    if not content:
+        if is_ajax:
+            return JsonResponse(
+                {"success": False, "message": "Message cannot be empty."},
+                status=400,
+            )
+        messages.error(request, "Message cannot be empty.")
+        return _dashboard_section_redirect("chat")
+
+    status_code, data = backend_authenticated_request(
+        f"chat/conversations/{conversation_id}/messages/",
+        token,
+        "POST",
+        {"content": content},
+    )
+
+    if status_code == 401:
+        _clear_website_session(request)
+        if is_ajax:
+            return JsonResponse(
+                {"success": False, "message": "Session expired. Please login again."},
+                status=401,
+            )
+        return redirect("qr_pairing")
+
+    if is_ajax:
+        success = 200 <= status_code < 300
+        return JsonResponse(
+            {
+                "success": success,
+                "message": (
+                    "Message sent."
+                    if success
+                    else backend_error_message(data, "Unable to send message.")
+                ),
+                "data": data if success else {},
+            },
+            status=status_code if status_code >= 400 else 201,
+        )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Message sent.",
+        "Unable to send message.",
+        "chat",
+    )

@@ -271,6 +271,18 @@ urlpatterns = [
         name="workshop_invoice_payment_add",
     ),
 
+    # Workshop Customer Chat
+    path(
+        "workshop-chat/<int:conversation_id>/messages/",
+        views.workshop_chat_messages,
+        name="workshop_chat_messages",
+    ),
+    path(
+        "workshop-chat/<int:conversation_id>/send/",
+        views.workshop_chat_send_message,
+        name="workshop_chat_send_message",
+    ),
+
     # Workshop Owner Authentication
     path(
         "workshop-login/",
