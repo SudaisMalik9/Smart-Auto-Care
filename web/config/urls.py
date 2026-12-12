@@ -27,6 +27,11 @@ urlpatterns = [
         views.admin_workshop_application_review,
         name="admin_workshop_application_review",
     ),
+    path(
+        "admin-workshop-applications/<int:application_id>/document/",
+        views.admin_workshop_application_document,
+        name="admin_workshop_application_document",
+    ),
 
     # Workshop Owner Dashboard
     path(

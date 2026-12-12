@@ -982,6 +982,68 @@ def admin_workshop_application_review(request, application_id):
 
 
 # ---------------------------------------------------------
+# ADMIN WORKSHOP APPLICATION DOCUMENT & NOTIFICATIONS
+# ---------------------------------------------------------
+
+def admin_workshop_application_document(request, application_id):
+    token = request.session.get("admin_access_token")
+    mode = request.GET.get("mode", "download").strip().lower()
+    is_inline = mode in ("inline", "view")
+
+    if not request.session.get("admin_authenticated") or not token:
+        if is_inline or request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse(
+                {"success": False, "message": "Admin session expired. Please login again."},
+                status=401,
+            )
+        return redirect("admin_login")
+
+    status_code, content, content_type, content_disposition, error_msg = (
+        backend_get_binary(
+            f"workshops/admin/applications/{application_id}/document/",
+            token,
+        )
+    )
+
+    if status_code == 401:
+        _clear_admin_session(request)
+        if is_inline or request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse(
+                {"success": False, "message": "Admin session expired. Please login again."},
+                status=401,
+            )
+        return redirect("admin_login")
+
+    filename = f"application_{application_id}_document"
+    if status_code != 200 or not content:
+        local_doc = _get_local_application_document(application_id)
+        if local_doc:
+            content, content_type, filename = local_doc
+            content_disposition = ""
+            status_code = 200
+        else:
+            return HttpResponse(
+                error_msg or "No verification document is available for this application.",
+                status=404 if status_code in (404, 503) else (status_code if 400 <= status_code <= 599 else 404),
+                content_type="text/plain; charset=utf-8",
+            )
+
+    safe_filename = re.sub(r'["\r\n\\]+', "_", filename) or f"application_{application_id}_document"
+    response = HttpResponse(
+        content,
+        content_type=content_type or "application/octet-stream",
+    )
+    if is_inline:
+        response["Content-Disposition"] = f'inline; filename="{safe_filename}"'
+        response["X-Frame-Options"] = "SAMEORIGIN"
+    elif content_disposition:
+        response["Content-Disposition"] = content_disposition
+    else:
+        response["Content-Disposition"] = f'attachment; filename="{safe_filename}"'
+    return response
+
+
+# ---------------------------------------------------------
 # ADMIN LOGOUT
 # ---------------------------------------------------------
 
