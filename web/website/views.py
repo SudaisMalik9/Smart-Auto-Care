@@ -1,8 +1,12 @@
 
 import base64
+import hashlib
 import json
+import mimetypes
+import re
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -10,7 +14,7 @@ import qrcode
 
 from django.conf import settings
 from django.contrib import messages
-from django.http import JsonResponse, HttpResponseNotAllowed
+from django.http import HttpResponse, HttpResponseNotAllowed, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -147,35 +151,54 @@ def backend_authenticated_request(
     request_data = None
 
     if payload is not None:
-        uploaded_file = payload.get("business_document") if isinstance(payload, dict) else None
+        file_fields = (
+            {
+                key: value
+                for key, value in payload.items()
+                if value is not None and hasattr(value, "read")
+            }
+            if isinstance(payload, dict)
+            else {}
+        )
 
-        if uploaded_file is not None and hasattr(uploaded_file, "read"):
-            boundary = "----SmartAutoCareWorkshopApplicationBoundary"
+        if file_fields:
+            boundary = "----SmartAutoCareMultipartFormBoundary"
             chunks = []
 
             for key, value in payload.items():
-                if key == "business_document":
+                if key in file_fields:
                     continue
 
                 chunks.extend([
                     f"--{boundary}\r\n".encode(),
                     f'Content-Disposition: form-data; name="{key}"\r\n\r\n'.encode(),
-                    str(value or "").encode("utf-8"),
+                    str(value if value is not None else "").encode("utf-8"),
                     b"\r\n",
                 ])
-            filename = str(getattr(uploaded_file, "name", "document"))
-            filename = filename.replace("\\", "/").split("/")[-1].replace('"', "")
-            content_type = getattr(uploaded_file, "content_type", None) or "application/octet-stream"
-            file_content = uploaded_file.read()
 
-            chunks.extend([
-                f"--{boundary}\r\n".encode(),
-                f'Content-Disposition: form-data; name="business_document"; filename="{filename}"\r\n'.encode(),
-                f"Content-Type: {content_type}\r\n\r\n".encode(),
-                file_content,
-                b"\r\n",
-                f"--{boundary}--\r\n".encode(),
-            ])
+            for key, uploaded_file in file_fields.items():
+                filename = str(getattr(uploaded_file, "name", "upload"))
+                filename = filename.replace("\\", "/").split("/")[-1].replace('"', "")
+                content_type = (
+                    getattr(uploaded_file, "content_type", None)
+                    or "application/octet-stream"
+                )
+                if hasattr(uploaded_file, "seek"):
+                    try:
+                        uploaded_file.seek(0)
+                    except Exception:
+                        pass
+                file_content = uploaded_file.read()
+
+                chunks.extend([
+                    f"--{boundary}\r\n".encode(),
+                    f'Content-Disposition: form-data; name="{key}"; filename="{filename}"\r\n'.encode(),
+                    f"Content-Type: {content_type}\r\n\r\n".encode(),
+                    file_content,
+                    b"\r\n",
+                ])
+
+            chunks.append(f"--{boundary}--\r\n".encode())
             request_data = b"".join(chunks)
             headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
         else:
@@ -257,6 +280,177 @@ def extract_api_items(data):
             return data["data"]
 
     return []
+
+
+def backend_get_binary(endpoint, token):
+    base_url = getattr(
+        settings,
+        "BACKEND_API_URL",
+        "http://127.0.0.1:8000/api/",
+    )
+
+    url = base_url.rstrip("/") + "/" + endpoint.lstrip("/")
+
+    api_request = Request(
+        url,
+        headers={
+            "Authorization": f"Token {token}",
+        },
+        method="GET",
+    )
+
+    try:
+        with urlopen(api_request, timeout=15) as response:
+            content = response.read()
+            content_type = (
+                response.headers.get("Content-Type")
+                or "application/octet-stream"
+            )
+            content_disposition = response.headers.get(
+                "Content-Disposition", ""
+            )
+            return (
+                response.status,
+                content,
+                content_type,
+                content_disposition,
+                "",
+            )
+    except HTTPError as error:
+        try:
+            raw = error.read().decode("utf-8")
+            data = json.loads(raw)
+        except (ValueError, UnicodeDecodeError):
+            data = {}
+        message = backend_error_message(
+            data,
+            f"Unable to fetch document (HTTP {error.code}).",
+        )
+        return error.code, b"", "", "", message
+    except (URLError, TimeoutError, OSError):
+        return 503, b"", "", "", "Cannot connect to the backend server."
+
+
+WEEKDAY_CHOICES = [
+    (0, "Monday"),
+    (1, "Tuesday"),
+    (2, "Wednesday"),
+    (3, "Thursday"),
+    (4, "Friday"),
+    (5, "Saturday"),
+    (6, "Sunday"),
+]
+
+STAFF_POSITION_CHOICES = [
+    ("MECHANIC", "Mechanic"),
+    ("RECEPTIONIST", "Receptionist"),
+    ("SERVICE_ADVISOR", "Service Advisor"),
+    ("BRANCH_ADMIN", "Branch Admin"),
+]
+
+REPAIR_STATUS_LABELS = {
+    "VEHICLE_RECEIVED": "Vehicle Received",
+    "INSPECTION": "Inspection",
+    "AWAITING_CUSTOMER_APPROVAL": "Awaiting Customer Approval",
+    "AWAITING_PARTS": "Awaiting Parts",
+    "IN_PROGRESS": "In Progress",
+    "QUALITY_CHECK": "Quality Check",
+    "COMPLETED": "Completed",
+    "CANCELLED": "Cancelled",
+}
+
+REPAIR_ALLOWED_TRANSITIONS = {
+    "VEHICLE_RECEIVED": [
+        "INSPECTION",
+        "AWAITING_CUSTOMER_APPROVAL",
+        "IN_PROGRESS",
+        "CANCELLED",
+    ],
+    "INSPECTION": [
+        "AWAITING_CUSTOMER_APPROVAL",
+        "AWAITING_PARTS",
+        "IN_PROGRESS",
+        "CANCELLED",
+    ],
+    "AWAITING_CUSTOMER_APPROVAL": [
+        "IN_PROGRESS",
+        "AWAITING_PARTS",
+        "CANCELLED",
+    ],
+    "AWAITING_PARTS": [
+        "IN_PROGRESS",
+        "CANCELLED",
+    ],
+    "IN_PROGRESS": [
+        "AWAITING_PARTS",
+        "QUALITY_CHECK",
+        "CANCELLED",
+    ],
+    "QUALITY_CHECK": [
+        "IN_PROGRESS",
+        "COMPLETED",
+    ],
+    "COMPLETED": [],
+    "CANCELLED": [],
+}
+
+REPAIR_TASK_STATUS_CHOICES = [
+    ("PENDING", "Pending"),
+    ("IN_PROGRESS", "In Progress"),
+    ("COMPLETED", "Completed"),
+    ("BLOCKED", "Blocked"),
+]
+
+INVOICE_ITEM_TYPE_CHOICES = [
+    ("LABOR", "Labor"),
+    ("PART", "Spare Part"),
+    ("OTHER", "Other"),
+]
+
+def _format_staff_display_name(member):
+    if not isinstance(member, dict):
+        return "Staff Member"
+    explicit = str(member.get("name", "")).strip()
+    if explicit:
+        return explicit
+    first = str(member.get("first_name", "")).strip()
+    last = str(member.get("last_name", "")).strip()
+    full_name = f"{first} {last}".strip()
+    if full_name:
+        return full_name
+    return (
+        str(member.get("username", "")).strip()
+        or str(member.get("email", "")).strip()
+        or f"Staff #{member.get('id', '')}"
+    )
+
+
+def _normalize_time_value(raw_value):
+    text = str(raw_value or "").strip()
+    if not text:
+        return None
+    match = re.match(r"^(\d{1,2}):(\d{2})(?::(\d{2}))?$", text)
+    if not match:
+        return None
+    hour = int(match.group(1))
+    minute = int(match.group(2))
+    second = int(match.group(3) or "0")
+    if not (0 <= hour <= 23 and 0 <= minute <= 59 and 0 <= second <= 59):
+        return None
+    return f"{hour:02d}:{minute:02d}:{second:02d}"
+
+
+def _time_to_seconds(time_str):
+    parts = [int(p) for p in time_str.split(":")]
+    return parts[0] * 3600 + parts[1] * 60 + parts[2]
+
+
+def _safe_decimal(value, default=Decimal("0.00")):
+    try:
+        dec = Decimal(str(value))
+        return dec if dec.is_finite() else default
+    except (InvalidOperation, ValueError, TypeError):
+        return default
 
 
 # ---------------------------------------------------------
