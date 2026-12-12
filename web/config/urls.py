@@ -32,6 +32,21 @@ urlpatterns = [
         views.admin_workshop_application_document,
         name="admin_workshop_application_document",
     ),
+    path(
+        "admin-notifications/<int:notification_id>/read/",
+        views.admin_notification_mark_read,
+        name="admin_notification_mark_read",
+    ),
+    path(
+        "admin-notifications/read-all/",
+        views.admin_notifications_mark_all_read,
+        name="admin_notifications_mark_all_read",
+    ),
+    path(
+        "admin-notifications/<int:notification_id>/delete/",
+        views.admin_notification_delete,
+        name="admin_notification_delete",
+    ),
 
     # Workshop Owner Dashboard
     path(

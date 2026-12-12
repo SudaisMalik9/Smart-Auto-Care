@@ -1043,6 +1043,113 @@ def admin_workshop_application_document(request, application_id):
     return response
 
 
+@require_POST
+def admin_notification_mark_read(request, notification_id):
+    token = request.session.get("admin_access_token")
+    if not request.session.get("admin_authenticated") or not token:
+        return JsonResponse(
+            {"success": False, "message": "Admin session expired. Please login again."},
+            status=401,
+        )
+
+    backend_status, data = backend_authenticated_request(
+        f"notifications/{notification_id}/read/",
+        token,
+        "PATCH",
+        {},
+    )
+    if backend_status == 401:
+        _clear_admin_session(request)
+        return JsonResponse(
+            {"success": False, "message": "Admin session expired. Please login again."},
+            status=401,
+        )
+
+    success = 200 <= backend_status < 300
+    return JsonResponse(
+        {
+            "success": success,
+            "message": (
+                "Notification marked as read."
+                if success
+                else backend_error_message(data, "Unable to update notification.")
+            ),
+        },
+        status=backend_status if backend_status >= 400 else 200,
+    )
+
+
+@require_POST
+def admin_notifications_mark_all_read(request):
+    token = request.session.get("admin_access_token")
+    if not request.session.get("admin_authenticated") or not token:
+        return JsonResponse(
+            {"success": False, "message": "Admin session expired. Please login again."},
+            status=401,
+        )
+
+    backend_status, data = backend_authenticated_request(
+        "notifications/read-all/",
+        token,
+        "PATCH",
+        {},
+    )
+    if backend_status == 401:
+        _clear_admin_session(request)
+        return JsonResponse(
+            {"success": False, "message": "Admin session expired. Please login again."},
+            status=401,
+        )
+
+    success = 200 <= backend_status < 300
+    return JsonResponse(
+        {
+            "success": success,
+            "message": (
+                "All notifications marked as read."
+                if success
+                else backend_error_message(data, "Unable to update notifications.")
+            ),
+        },
+        status=backend_status if backend_status >= 400 else 200,
+    )
+
+
+@require_POST
+def admin_notification_delete(request, notification_id):
+    token = request.session.get("admin_access_token")
+    if not request.session.get("admin_authenticated") or not token:
+        return JsonResponse(
+            {"success": False, "message": "Admin session expired. Please login again."},
+            status=401,
+        )
+
+    backend_status, data = backend_authenticated_request(
+        f"notifications/{notification_id}/",
+        token,
+        "DELETE",
+    )
+    if backend_status == 401:
+        _clear_admin_session(request)
+        return JsonResponse(
+            {"success": False, "message": "Admin session expired. Please login again."},
+            status=401,
+        )
+
+    success = 200 <= backend_status < 300
+    return JsonResponse(
+        {
+            "success": success,
+            "message": (
+                "Notification deleted."
+                if success
+                else backend_error_message(data, "Unable to delete notification.")
+            ),
+        },
+        status=backend_status if backend_status >= 400 else 200,
+    )
+
+
 # ---------------------------------------------------------
 # ADMIN LOGOUT
 # ---------------------------------------------------------
