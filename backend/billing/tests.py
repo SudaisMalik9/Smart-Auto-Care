@@ -644,3 +644,51 @@ class BillingAPITests(APITestCase):
             response.status_code,
             status.HTTP_403_FORBIDDEN,
         )
+
+    def test_authorized_users_can_download_bill_image_and_others_cannot(self):
+        invoice = self.create_invoice()
+
+        png_data = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pZsAAAAASUVORK5CYII="
+        )
+        uploaded_file = SimpleUploadedFile(
+            "receipt.png",
+            png_data,
+            content_type="image/png",
+        )
+
+        with tempfile.TemporaryDirectory() as media_directory:
+            with override_settings(MEDIA_ROOT=media_directory):
+                # No image yet -> 404.
+                self.client.force_authenticate(user=self.customer_user)
+                empty_res = self.client.get(
+                    f"/api/billing/invoices/{invoice.id}/bill-image/"
+                )
+                self.assertEqual(empty_res.status_code, status.HTTP_404_NOT_FOUND)
+
+                # Upload as owner.
+                self.client.force_authenticate(user=self.owner)
+                upload_res = self.client.patch(
+                    f"/api/billing/invoices/{invoice.id}/bill-image/",
+                    {"bill_image": uploaded_file},
+                    format="multipart",
+                )
+                self.assertEqual(upload_res.status_code, status.HTTP_200_OK)
+
+                # Customer can download own invoice bill image.
+                self.client.force_authenticate(user=self.customer_user)
+                customer_res = self.client.get(
+                    f"/api/billing/invoices/{invoice.id}/bill-image/"
+                )
+                self.assertEqual(customer_res.status_code, status.HTTP_200_OK)
+                content = b"".join(customer_res.streaming_content)
+                if customer_res.file_to_stream is not None:
+                    customer_res.file_to_stream.close()
+                self.assertEqual(content, png_data)
+
+                # Another customer cannot download it.
+                self.client.force_authenticate(user=self.other_customer_user)
+                other_res = self.client.get(
+                    f"/api/billing/invoices/{invoice.id}/bill-image/"
+                )
+                self.assertEqual(other_res.status_code, status.HTTP_404_NOT_FOUND)

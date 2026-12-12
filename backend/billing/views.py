@@ -1,6 +1,7 @@
 
 from django.db import transaction
 from django.db.models import Prefetch
+from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 
 from rest_framework import status
@@ -231,6 +232,31 @@ class InvoiceDetailView(APIView):
 
 class InvoiceBillImageView(APIView):
     parser_classes = [MultiPartParser, FormParser]
+
+    def get(self, request, invoice_id):
+        invoice = get_object_or_404(
+            invoice_queryset_for_user(request.user),
+            pk=invoice_id,
+        )
+
+        if not invoice.bill_image:
+            return Response(
+                {"detail": "No bill image was uploaded for this invoice."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            file_handle = invoice.bill_image.open("rb")
+        except (FileNotFoundError, OSError):
+            return Response(
+                {"detail": "Bill image file could not be found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        return FileResponse(
+            file_handle,
+            filename=invoice.bill_image.name.split("/")[-1],
+        )
 
     def patch(self, request, invoice_id):
         invoice = get_object_or_404(
