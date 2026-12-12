@@ -1050,6 +1050,10 @@ def admin_live_status(request):
 
 
 
+# ---------------------------------------------------------
+# ADMIN WORKSHOP MODERATION PROXY
+# ---------------------------------------------------------
+
 @require_POST
 def admin_workshop_moderation_action(request, workshop_id, action):
     token = request.session.get("admin_access_token")
@@ -1070,19 +1074,106 @@ def admin_workshop_moderation_action(request, workshop_id, action):
     if not isinstance(payload, dict):
         return JsonResponse({"success": False, "message": "Invalid request data."}, status=400)
 
+    if action == "suspend":
+        reason = str(payload.get("reason", "")).strip()
+        if not reason:
+            return JsonResponse(
+                {"success": False, "message": "Please enter a suspension reason."},
+                status=400,
+            )
+        if len(reason) > 1000:
+            return JsonResponse(
+                {"success": False, "message": "Suspension reason must not exceed 1000 characters."},
+                status=400,
+            )
+
+        raw_indefinite = payload.get("indefinite", False)
+        if isinstance(raw_indefinite, str):
+            indefinite = raw_indefinite.strip().lower() in ("true", "1", "yes")
+        else:
+            indefinite = bool(raw_indefinite)
+
+        raw_duration = payload.get("duration")
+        raw_unit = payload.get("unit")
+        has_duration = raw_duration not in (None, "")
+        has_unit = str(raw_unit or "").strip() != ""
+
+        if indefinite and (has_duration or has_unit):
+            return JsonResponse(
+                {
+                    "success": False,
+                    "message": (
+                        "Choose either a timed suspension duration OR indefinite suspension — "
+                        "both cannot be selected at the same time."
+                    ),
+                },
+                status=400,
+            )
+
+        if indefinite:
+            clean_payload = {"reason": reason, "indefinite": True}
+        else:
+            try:
+                if isinstance(raw_duration, bool):
+                    raise ValueError
+                duration = int(raw_duration)
+                if str(raw_duration).strip() != str(duration) and not isinstance(raw_duration, int):
+                    raise ValueError
+                if duration < 1 or duration > 525600:
+                    raise ValueError
+            except (TypeError, ValueError):
+                return JsonResponse(
+                    {
+                        "success": False,
+                        "message": "Enter a valid positive whole number for suspension duration.",
+                    },
+                    status=400,
+                )
+
+            unit = str(raw_unit or "").strip().lower()
+            if unit not in ("minutes", "hours", "days"):
+                return JsonResponse(
+                    {
+                        "success": False,
+                        "message": "Select a valid suspension unit: minutes, hours, or days.",
+                    },
+                    status=400,
+                )
+
+            clean_payload = {
+                "reason": reason,
+                "indefinite": False,
+                "duration": duration,
+                "unit": unit,
+            }
+    else:
+        reason = str(payload.get("reason", "Suspension lifted by admin")).strip()
+        clean_payload = {"reason": reason or "Suspension lifted by admin"}
+
     endpoint = f"workshops/admin/moderation/workshops/{workshop_id}/{action}/"
     backend_status, response_data = backend_authenticated_request(
-        endpoint, token, "POST", payload,
+        endpoint, token, "POST", clean_payload,
     )
+
+    if backend_status == 401:
+        _clear_admin_session(request)
+        return JsonResponse(
+            {"success": False, "message": "Admin session expired. Please login again."},
+            status=401,
+        )
 
     success = 200 <= backend_status < 300
     return JsonResponse(
         {
             "success": success,
             "message": (
-                "Workshop suspension updated successfully."
-                if success
-                else backend_error_message(response_data, "Moderation action failed.")
+                "Workshop suspension applied successfully."
+                if success and action == "suspend"
+                else (
+                    "Workshop reactivated successfully."
+                    if success
+                    else backend_error_message(response_data, "Moderation action failed.")
+                )
             ),
         },
         status=backend_status if backend_status >= 400 else 200,
