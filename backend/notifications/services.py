@@ -1,5 +1,8 @@
 
+from django.db import transaction
+
 from .models import Notification
+from .push import dispatch_push_for_notification
 
 
 def create_notification(
@@ -9,9 +12,11 @@ def create_notification(
     title,
     message,
     related_url="",
+    send_push=True,
 ):
     """
-    Create an in-app notification for a user.
+    Create an in-app notification for a user and schedule push delivery
+    after the enclosing database transaction commits.
 
     Call this function inside the business operation's database
     transaction whenever the notification must be atomic with that
@@ -26,10 +31,18 @@ def create_notification(
     if not message or not message.strip():
         raise ValueError("A notification message is required.")
 
-    return Notification.objects.create(
+    notification = Notification.objects.create(
         recipient=recipient,
         notification_type=notification_type,
         title=title.strip(),
         message=message.strip(),
         related_url=related_url.strip(),
     )
+
+    if send_push:
+        notification_id = notification.id
+        transaction.on_commit(
+            lambda: dispatch_push_for_notification(notification_id)
+        )
+
+    return notification

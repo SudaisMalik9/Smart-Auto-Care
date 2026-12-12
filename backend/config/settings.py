@@ -176,6 +176,19 @@ DEFAULT_FROM_EMAIL = os.getenv(
 )
 
 
+# Push Notifications (FCM HTTP v1 for delivery only; safe console fallback)
+PUSH_NOTIFICATION_BACKEND = os.getenv(
+    "PUSH_NOTIFICATION_BACKEND",
+    "console",
+)
+FCM_PROJECT_ID = os.getenv("FCM_PROJECT_ID", "")
+FCM_SERVICE_ACCOUNT_FILE = os.getenv("FCM_SERVICE_ACCOUNT_FILE", "")
+FCM_SERVICE_ACCOUNT_JSON = os.getenv("FCM_SERVICE_ACCOUNT_JSON", "")
+FCM_REQUEST_TIMEOUT_SECONDS = int(
+    os.getenv("FCM_REQUEST_TIMEOUT_SECONDS", "5")
+)
+
+
 
 # Django REST Framework
 REST_FRAMEWORK = {

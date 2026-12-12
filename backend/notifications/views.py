@@ -8,12 +8,17 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Notification, DeviceToken
+from accounts.models import User
+
+from .models import Notification, DeviceToken, PushDeliveryLog
+from .push import dispatch_push_for_notification
 from .serializers import (
     NotificationSerializer,
     DeviceTokenRegistrationSerializer,
     DeviceTokenResponseSerializer,
+    PushDeliveryLogSerializer,
 )
+from .services import create_notification
 
 
 class NotificationListView(generics.ListAPIView):
@@ -93,6 +98,17 @@ class MarkAllNotificationsReadView(APIView):
 
 class DeviceTokenRegistrationView(APIView):
     permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        devices = DeviceToken.objects.filter(
+            user=request.user,
+            is_active=True,
+        ).order_by("-updated_at")
+
+        return Response(
+            DeviceTokenResponseSerializer(devices, many=True).data,
+            status=status.HTTP_200_OK,
+        )
 
     def post(self, request):
         serializer = DeviceTokenRegistrationSerializer(
@@ -180,5 +196,70 @@ class DeviceTokenRegistrationView(APIView):
 
         return Response(
             {"message": "Device token deactivated."},
+            status=status.HTTP_200_OK,
+        )
+
+
+class PushDeliveryLogListView(generics.ListAPIView):
+    serializer_class = PushDeliveryLogSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        queryset = PushDeliveryLog.objects.select_related(
+            "notification",
+            "device_token",
+        ).order_by("-created_at")
+
+        if self.request.user.role == User.Role.ADMIN:
+            return queryset
+
+        return queryset.filter(notification__recipient=self.request.user)
+
+
+class TestPushNotificationView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        active_devices_count = DeviceToken.objects.filter(
+            user=request.user,
+            is_active=True,
+        ).count()
+
+        if active_devices_count == 0:
+            return Response(
+                {
+                    "detail": (
+                        "No active device tokens registered for this account."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        title = str(
+            request.data.get("title") or "Smart Auto Care Test Notification"
+        ).strip()
+        message = str(
+            request.data.get("message")
+            or "Push notifications are configured and working."
+        ).strip()
+
+        notification = create_notification(
+            recipient=request.user,
+            notification_type=Notification.NotificationType.SYSTEM,
+            title=title[:200],
+            message=message,
+            send_push=False,
+        )
+
+        deliveries = dispatch_push_for_notification(notification.id)
+
+        return Response(
+            {
+                "notification": NotificationSerializer(notification).data,
+                "deliveries": PushDeliveryLogSerializer(
+                    deliveries,
+                    many=True,
+                ).data,
+            },
             status=status.HTTP_200_OK,
         )
