@@ -1987,12 +1987,21 @@
             role: "{{ admin_user.role|default:'ADMIN'|escapejs }}"
         };
 
-        const applicationError = "{{ applications_error|default:''|escapejs }}";
+        let applicationError = "{{ applications_error|default:''|escapejs }}";
+        let usersError = "{{ users_error|default:''|escapejs }}";
 
         let applications = [];
+        let platformUsers = [];
         let toastTimer = null;
+        let currentDocAppId = null;
+        let currentDocBlobUrl = null;
+        let pendingRejectAppId = null;
+        let adminLiveSyncInFlight = false;
 
         const reviewUrlTemplate = "{% url 'admin_workshop_application_review' 0 %}";
+        const documentUrlTemplate = "{% url 'admin_workshop_application_document' 0 %}";
+        const adminLiveStatusUrl = "{% url 'admin_live_status' %}";
+        const adminLoginUrl = "{% url 'admin_login' %}";
 
         function escapeHtml(value) {
             return String(value ?? "").replace(/[&<>"']/g, function(character) {
@@ -2153,17 +2162,34 @@
                 const status = normalizeStatus(item.status);
                 const canReview = status === "PENDING";
 
+                const documentUrl = documentUrlTemplate.replace(
+                    "/0/document/",
+                    "/" + encodeURIComponent(String(item.id)) + "/document/"
+                );
+
+                const viewDocBtn = `
+                    <button type="button" class="btn btn-primary" data-view-doc="${escapeHtml(item.id)}">
+                        👁 View Document
+                    </button>`;
+
+                const downloadDocBtn = item.has_viewable_document !== false ? `
+                    <a class="btn btn-light" href="${documentUrl}?mode=download" target="_blank" rel="noopener">
+                        ⬇ Download
+                    </a>` : "";
+
                 const actions = canReview ? `
                     <div class="application-actions">
-                        <button class="btn btn-success" data-review="APPROVED"
+                        ${viewDocBtn}
+                        ${downloadDocBtn}
+                        <button type="button" class="btn btn-success" data-review="APPROVED"
                                 data-id="${escapeHtml(item.id)}">
                             ✓ Approve
                         </button>
-                        <button class="btn btn-danger" data-review="REJECTED"
+                        <button type="button" class="btn btn-danger" data-review="REJECTED"
                                 data-id="${escapeHtml(item.id)}">
                             ✕ Reject
                         </button>
-                    </div>` : "";
+                    </div>` : `<div class="application-actions">${viewDocBtn}${downloadDocBtn}</div>`;
 
                 const adminNote = item.admin_note
                     ? `<div class="application-meta" style="margin-top:10px">
@@ -2195,6 +2221,77 @@
                         ${actions}
                     </article>`;
             }).join("");
+        }
+
+        function renderPlatformUsers() {
+            const tbody = document.getElementById("platformUsersTable");
+            if (!tbody) return;
+
+            const count = platformUsers.length;
+            setText("platformUsersCountBadge", count + " User" + (count === 1 ? "" : "s"));
+            setText(
+                "platformUsersSubtitle",
+                count + " user record" + (count === 1 ? "" : "s") + " returned by the backend"
+            );
+
+            if (!count) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="6" style="text-align:center;padding:25px;">
+                            ${usersError ? "User records could not be loaded." : "No user records found in the backend."}
+                        </td>
+                    </tr>`;
+                filterPlatformUsers();
+                return;
+            }
+
+            tbody.innerHTML = platformUsers.map(function(u) {
+                const effStatus = String(u.effective_status || (u.is_active ? "active" : "inactive"));
+                const statusLabel = String(u.status_label || (u.is_active ? "Active" : "Inactive"));
+                const badgeClass = String(u.status_badge_class || (u.is_active ? "status-approved" : "status-rejected"));
+                const roleLabel = u.get_role_display || u.role || "—";
+                const searchText = [
+                    u.username, u.first_name, u.last_name, u.email, statusLabel
+                ].filter(Boolean).join(" ");
+                const noteHtml = (effStatus === "rejected" && u.application_note)
+                    ? `<div style="font-size:11px;color:var(--red);margin-top:4px;">Reason: ${escapeHtml(u.application_note)}</div>`
+                    : "";
+
+                return `
+                    <tr class="platform-user-row"
+                        data-role="${escapeHtml(u.role || "")}"
+                        data-status="${escapeHtml(effStatus)}"
+                        data-search="${escapeHtml(searchText)}">
+                        <td>${escapeHtml(u.id)}</td>
+                        <td>
+                            <strong>${escapeHtml((u.first_name || "") + " " + (u.last_name || ""))}</strong>
+                            <div style="font-size:12px;color:var(--muted);">@${escapeHtml(u.username || "")}</div>
+                        </td>
+                        <td>${escapeHtml(u.email || "—")}</td>
+                        <td>${escapeHtml(roleLabel)}</td>
+                        <td>
+                            <span class="status ${escapeHtml(badgeClass)}">${escapeHtml(statusLabel)}</span>
+                            ${noteHtml}
+                        </td>
+                        <td>${escapeHtml(formatDate(u.date_joined))}</td>
+                    </tr>`;
+            }).join("");
+
+            filterPlatformUsers();
+        }
+
+        function renderPlatformStats(stats) {
+            if (!stats || typeof stats !== "object") return;
+            setText("statPlatformUsers", stats.total_users ?? 0);
+            setText("statPlatformWorkshops", stats.total_workshops ?? 0);
+            setText("statPlatformSuspended", stats.suspended_workshops ?? 0);
+            setText("statPlatformStaff", stats.total_staff ?? 0);
+            setText("statPlatformAppointments", stats.total_appointments ?? 0);
+            setText("statPlatformCompletedAppointments", stats.completed_appointments ?? 0);
+            setText("statPlatformRepairs", (stats.total_repairs ?? 0) + " (" + (stats.completed_repairs ?? 0) + ")");
+            setText("statPlatformInvoices", stats.total_invoices ?? 0);
+            setText("statPlatformRevenue", stats.revenue_collected || "0.00");
+            setText("statPlatformBalanceDue", stats.balance_due || "0.00");
         }
 
         function renderReports() {
@@ -2231,18 +2328,27 @@
             renderOverview();
             renderApplicationList();
             renderReports();
+            if (platformUsers.length) {
+                renderPlatformUsers();
+            }
         }
 
-        function showPage(pageName) {
+        const validPages = new Set([
+            "overview", "requests", "reapproval", "workshops",
+            "users", "reports", "notifications", "settings"
+        ]);
+
+        function showPage(pageName, updateHash) {
+            const safePage = validPages.has(pageName) ? pageName : "overview";
             document.querySelectorAll(".page").forEach(function(page) {
                 page.classList.remove("active");
             });
 
             document.querySelectorAll(".nav-item").forEach(function(button) {
-                button.classList.toggle("active", button.dataset.page === pageName);
+                button.classList.toggle("active", button.dataset.page === safePage);
             });
 
-            const target = document.getElementById("page-" + pageName);
+            const target = document.getElementById("page-" + safePage);
 
             if (target) {
                 target.classList.add("active");
@@ -2255,10 +2361,14 @@
                 workshops: "Workshop Management",
                 users: "User Management",
                 reports: "Reports & Analytics",
+                notifications: "Notifications",
                 settings: "Settings"
             };
 
-            setText("topbarTitle", titles[pageName] || "Admin Dashboard");
+            setText("topbarTitle", titles[safePage] || "Admin Dashboard");
+            if (updateHash !== false && window.location.hash !== "#" + safePage) {
+                history.replaceState(null, "", "#" + safePage);
+            }
 
             document.getElementById("sidebar").classList.remove("open");
         }
@@ -2277,7 +2387,200 @@
             return "";
         }
 
-        async function reviewApplication(applicationId, status) {
+        // Document Preview Modal logic
+        const docModal = document.getElementById("documentPreviewModal");
+        const docPreviewFrame = document.getElementById("docPreviewFrame");
+        const docModalError = document.getElementById("docModalError");
+        const docModalRejectBox = document.getElementById("docModalRejectBox");
+        const docModalRejectReason = document.getElementById("docModalRejectReason");
+        const docModalOpenTabLink = document.getElementById("docModalOpenTabLink");
+        const docModalDownloadLink = document.getElementById("docModalDownloadLink");
+        const docModalDecisionBtns = document.getElementById("docModalDecisionBtns");
+
+        function closeDocumentViewer() {
+            if (currentDocBlobUrl) {
+                URL.revokeObjectURL(currentDocBlobUrl);
+                currentDocBlobUrl = null;
+            }
+            currentDocAppId = null;
+            docModal.classList.remove("open");
+            docModalError.textContent = "";
+            docModalError.classList.remove("show");
+            docModalRejectBox.style.display = "none";
+            docModalRejectReason.value = "";
+        }
+
+        async function openDocumentViewer(applicationId) {
+            const app = applications.find(function(item) {
+                return String(item.id) === String(applicationId);
+            });
+            if (!app) {
+                showToast("Application record not found.");
+                return;
+            }
+
+            currentDocAppId = String(app.id);
+            setText("docModalTitle", (app.business_name || "Workshop") + " — Verification Document");
+            setText(
+                "docModalSubtitle",
+                "Applicant: " + (app.applicant_username || "—") + " · Status: " + normalizeStatus(app.status)
+            );
+            document.getElementById("docModalMeta").innerHTML =
+                "<strong>Email:</strong> " + escapeHtml(app.business_email || "—") +
+                " &middot; <strong>Phone:</strong> " + escapeHtml(app.business_phone || "—") +
+                " &middot; <strong>City:</strong> " + escapeHtml(app.city || "—") +
+                "<br><strong>Address:</strong> " + escapeHtml(app.business_address || "—");
+
+            const isPending = normalizeStatus(app.status) === "PENDING";
+            docModalDecisionBtns.style.display = isPending ? "flex" : "none";
+            docModalRejectBox.style.display = "none";
+            docModalRejectReason.value = "";
+            docModalError.textContent = "";
+            docModalError.classList.remove("show");
+            docModalOpenTabLink.style.display = "none";
+            docModalDownloadLink.style.display = "none";
+
+            docPreviewFrame.innerHTML = '<span>Loading uploaded verification document...</span>';
+            docModal.classList.add("open");
+
+            const baseDocUrl = documentUrlTemplate.replace(
+                "/0/document/",
+                "/" + encodeURIComponent(String(app.id)) + "/document/"
+            );
+
+            try {
+                const resp = await fetch(baseDocUrl + "?mode=inline", {
+                    credentials: "same-origin",
+                    headers: { "X-Requested-With": "XMLHttpRequest" }
+                });
+
+                if (resp.status === 401) {
+                    window.location.href = adminLoginUrl;
+                    return;
+                }
+
+                if (!resp.ok) {
+                    const errText = await resp.text().catch(function() { return ""; });
+                    docPreviewFrame.innerHTML = `
+                        <div class="empty-state" style="padding:20px;">
+                            <strong>No Verification Document Found</strong>
+                            ${escapeHtml(errText || "No uploaded document file is available for this application yet.")}
+                        </div>`;
+                    return;
+                }
+
+                const contentType = (resp.headers.get("Content-Type") || "").toLowerCase();
+                const blob = await resp.blob();
+                if (currentDocBlobUrl) URL.revokeObjectURL(currentDocBlobUrl);
+                currentDocBlobUrl = URL.createObjectURL(blob);
+
+                docModalOpenTabLink.href = baseDocUrl + "?mode=inline";
+                docModalOpenTabLink.style.display = "inline-flex";
+                docModalDownloadLink.href = baseDocUrl + "?mode=download";
+                docModalDownloadLink.style.display = "inline-flex";
+
+                if (contentType.startsWith("image/")) {
+                    docPreviewFrame.innerHTML = "";
+                    const img = document.createElement("img");
+                    img.src = currentDocBlobUrl;
+                    img.alt = "Uploaded workshop verification document";
+                    docPreviewFrame.appendChild(img);
+                } else if (contentType.includes("pdf")) {
+                    docPreviewFrame.innerHTML = "";
+                    const iframe = document.createElement("iframe");
+                    iframe.src = currentDocBlobUrl;
+                    iframe.title = "Uploaded workshop PDF document";
+                    docPreviewFrame.appendChild(iframe);
+                } else {
+                    docPreviewFrame.innerHTML = `
+                        <div class="empty-state" style="padding:20px;">
+                            <strong>Document Ready (${escapeHtml(contentType || "file")})</strong>
+                            This file format cannot be previewed inline. Use "Open Full Size" or "Download" below.
+                        </div>`;
+                }
+            } catch (err) {
+                docPreviewFrame.innerHTML = `
+                    <div class="empty-state" style="padding:20px;">
+                        <strong>Unable to Load Document</strong>
+                        Network error while fetching the uploaded verification document.
+                    </div>`;
+            }
+        }
+
+        document.getElementById("closeDocModalBtn").addEventListener("click", closeDocumentViewer);
+        docModal.addEventListener("click", function(event) {
+            if (event.target === docModal) closeDocumentViewer();
+        });
+
+        document.getElementById("docModalApproveBtn").addEventListener("click", function() {
+            if (!currentDocAppId) return;
+            reviewApplication(currentDocAppId, "APPROVED", "");
+        });
+
+        document.getElementById("docModalRejectBtn").addEventListener("click", function() {
+            if (!currentDocAppId) return;
+            if (docModalRejectBox.style.display === "none") {
+                docModalRejectBox.style.display = "block";
+                docModalRejectReason.focus();
+                return;
+            }
+            const reason = docModalRejectReason.value.trim();
+            if (!reason) {
+                docModalError.textContent = "Please enter a rejection reason before rejecting this application.";
+                docModalError.classList.add("show");
+                docModalRejectReason.focus();
+                return;
+            }
+            docModalError.classList.remove("show");
+            reviewApplication(currentDocAppId, "REJECTED", reason);
+        });
+
+        // Standalone Reject Modal (replaces browser prompt)
+        const rejectModal = document.getElementById("rejectApplicationModal");
+        const rejectReasonInput = document.getElementById("rejectReasonInput");
+        const rejectModalError = document.getElementById("rejectModalError");
+
+        function openRejectModal(applicationId) {
+            pendingRejectAppId = String(applicationId);
+            rejectReasonInput.value = "";
+            rejectModalError.textContent = "";
+            rejectModalError.classList.remove("show");
+            rejectModal.classList.add("open");
+            setTimeout(function() { rejectReasonInput.focus(); }, 30);
+        }
+
+        function closeRejectModal() {
+            pendingRejectAppId = null;
+            rejectModal.classList.remove("open");
+        }
+
+        document.getElementById("closeRejectModalBtn").addEventListener("click", closeRejectModal);
+        document.getElementById("cancelRejectModalBtn").addEventListener("click", closeRejectModal);
+        rejectModal.addEventListener("click", function(event) {
+            if (event.target === rejectModal) closeRejectModal();
+        });
+        document.getElementById("confirmRejectModalBtn").addEventListener("click", function() {
+            const reason = rejectReasonInput.value.trim();
+            if (!reason) {
+                rejectModalError.textContent = "Rejection reason is required.";
+                rejectModalError.classList.add("show");
+                rejectReasonInput.focus();
+                return;
+            }
+            rejectModalError.classList.remove("show");
+            const appId = pendingRejectAppId;
+            closeRejectModal();
+            reviewApplication(appId, "REJECTED", reason);
+        });
+
+        document.addEventListener("keydown", function(event) {
+            if (event.key === "Escape") {
+                if (docModal.classList.contains("open")) closeDocumentViewer();
+                if (rejectModal.classList.contains("open")) closeRejectModal();
+            }
+        });
+
+        async function reviewApplication(applicationId, status, suppliedNote) {
             const id = String(applicationId || "").trim();
 
             if (!id) {
@@ -2285,21 +2588,11 @@
                 return;
             }
 
-            let adminNote = "";
+            let adminNote = typeof suppliedNote === "string" ? suppliedNote.trim() : "";
 
-            if (status === "REJECTED") {
-                adminNote = window.prompt("Please enter the reason for rejecting this application:");
-
-                if (adminNote === null) {
-                    return;
-                }
-
-                adminNote = adminNote.trim();
-
-                if (!adminNote) {
-                    showToast("Rejection reason is required.");
-                    return;
-                }
+            if (status === "REJECTED" && !adminNote) {
+                openRejectModal(id);
+                return;
             }
 
             const confirmation = status === "APPROVED"
@@ -2333,8 +2626,12 @@
                     })
                 });
 
-                let result = {};
+                if (response.status === 401) {
+                    window.location.href = adminLoginUrl;
+                    return;
+                }
 
+                let result = {};
                 try {
                     result = await response.json();
                 } catch (error) {
@@ -2347,9 +2644,11 @@
                     );
                 }
 
+                if (docModal.classList.contains("open")) {
+                    closeDocumentViewer();
+                }
                 showToast(result.message || "Application review completed.");
-
-                window.location.reload();
+                await syncAdminLiveData(true);
 
             } catch (error) {
                 buttons.forEach(button => button.disabled = false);
@@ -2359,14 +2658,19 @@
 
         document.querySelectorAll(".nav-item").forEach(function(button) {
             button.addEventListener("click", function() {
-                showPage(button.dataset.page);
+                showPage(button.dataset.page, true);
             });
         });
 
         document.querySelectorAll("[data-goto]").forEach(function(button) {
             button.addEventListener("click", function() {
-                showPage(button.dataset.goto);
+                showPage(button.dataset.goto, true);
             });
+        });
+
+        window.addEventListener("hashchange", function() {
+            const hashPage = window.location.hash.replace(/^#/, "");
+            if (hashPage) showPage(hashPage, false);
         });
 
         document.getElementById("mobileMenu").addEventListener("click", function() {
@@ -2375,16 +2679,22 @@
 
         document.getElementById("applicationSearch").addEventListener("input", renderApplicationList);
         document.getElementById("refreshOverview").addEventListener("click", function() {
-            window.location.reload();
+            syncAdminLiveData(true);
+            showToast("Overview refreshed.");
         });
 
         document.getElementById("refreshRequests").addEventListener("click", function() {
-            window.location.reload();
+            syncAdminLiveData(true);
+            showToast("Workshop requests refreshed.");
         });
 
         document.getElementById("applicationList").addEventListener("click", function(event) {
+            const viewBtn = event.target.closest("[data-view-doc]");
+            if (viewBtn) {
+                openDocumentViewer(viewBtn.dataset.viewDoc);
+                return;
+            }
             const button = event.target.closest("[data-review]");
-
             if (!button) return;
 
             reviewApplication(button.dataset.id, button.dataset.review);
@@ -2393,14 +2703,18 @@
         try {
             const dataElement = document.getElementById("workshop-applications-data");
             const parsedData = JSON.parse(dataElement.textContent || "[]");
-
             applications = Array.isArray(parsedData) ? parsedData : [];
-
         } catch (error) {
             applications = [];
-            console.error("Unable to parse workshop application data:", error);
         }
 
+        try {
+            const usersDataElement = document.getElementById("platform-users-data");
+            const parsedUsers = JSON.parse(usersDataElement.textContent || "[]");
+            platformUsers = Array.isArray(parsedUsers) ? parsedUsers : [];
+        } catch (error) {
+            platformUsers = [];
+        }
 
         const moderationDataElement = document.getElementById("workshop-moderation-data");
         let moderationWorkshops = [];
@@ -2411,9 +2725,54 @@
             moderationWorkshops = [];
         }
 
-        function renderWorkshopModeration() {
+        function setCardError(id, msg) {
+            const box = document.getElementById("moderationError" + id);
+            if (!box) return;
+            if (msg) {
+                box.textContent = msg;
+                box.classList.add("show");
+            } else {
+                box.textContent = "";
+                box.classList.remove("show");
+            }
+        }
+
+        function applySuspensionModeUI(id) {
+            const timedRadio = document.getElementById("moderationModeTimed" + id);
+            const indefRadio = document.getElementById("moderationModeIndefinite" + id);
+            const timedRow = document.getElementById("moderationTimedRow" + id);
+            const durationInput = document.getElementById("moderationDuration" + id);
+            const unitSelect = document.getElementById("moderationUnit" + id);
+            const timedLabel = document.getElementById("moderationTimedLabel" + id);
+            const indefLabel = document.getElementById("moderationIndefLabel" + id);
+
+            if (!timedRadio || !indefRadio || !durationInput || !unitSelect) return;
+
+            const isIndefinite = indefRadio.checked;
+            if (timedLabel) timedLabel.classList.toggle("selected", !isIndefinite);
+            if (indefLabel) indefLabel.classList.toggle("selected", isIndefinite);
+            if (timedRow) timedRow.classList.toggle("disabled", isIndefinite);
+
+            durationInput.disabled = isIndefinite;
+            unitSelect.disabled = isIndefinite;
+            if (isIndefinite) {
+                durationInput.value = "";
+            } else if (!durationInput.value) {
+                durationInput.value = "1";
+            }
+            setCardError(id, "");
+        }
+
+        function renderWorkshopModeration(forceRender) {
             const container = document.getElementById("workshopModerationList");
             if (!container) return;
+
+            if (!forceRender) {
+                const activeEl = document.activeElement;
+                if (activeEl && container.contains(activeEl) && /^(INPUT|TEXTAREA|SELECT)$/.test(activeEl.tagName)) {
+                    return;
+                }
+            }
 
             if (!moderationWorkshops.length) {
                 container.innerHTML = '<p>No workshop moderation records available.</p>';
@@ -2426,11 +2785,11 @@
                 const name = escapeHtml(w.name || w.workshop_name || ("Workshop " + id));
                 const status = suspended ? "Suspended" : "Active";
                 const expiry = w.suspension_is_indefinite
-                    ? "Indefinite"
-                    : (w.suspension_until ? escapeHtml(w.suspension_until) : "Not suspended");
+                    ? "Indefinite (No expiry)"
+                    : (w.suspension_until ? formatDate(w.suspension_until) : "Not suspended");
 
                 return `
-                    <div class="application-card moderation-card">
+                    <div class="application-card moderation-card" data-workshop-card="${id}">
                         <div class="application-card-header">
                             <div>
                                 <h3>${name}</h3>
@@ -2438,19 +2797,33 @@
                             </div>
                             <span class="status ${suspended ? "status-rejected" : "status-approved"}">${status}</span>
                         </div>
-                        <p><strong>Suspension:</strong> ${expiry}</p>
-                        ${suspended ? `<p><strong>Reason:</strong> ${escapeHtml(w.suspension_reason || "?")}</p>` : ""}
+                        <p><strong>Suspension:</strong> ${escapeHtml(expiry)}</p>
+                        ${suspended ? `<p><strong>Reason:</strong> ${escapeHtml(w.suspension_reason || "—")}</p>` : ""}
                         <div style="display:grid;gap:10px;margin-top:14px;">
-                            <textarea id="moderationReason${id}" rows="2" placeholder="Reason for suspension"></textarea>
-                            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                                <input id="moderationDuration${id}" type="number" min="1" step="1" value="1" style="max-width:110px;" />
-                                <select id="moderationUnit${id}" style="max-width:130px;">
+                            <textarea id="moderationReason${id}" rows="2" maxlength="1000" placeholder="Reason for suspension (required)" ${suspended ? "disabled" : ""}></textarea>
+
+                            <div class="suspend-mode-group" role="radiogroup" aria-label="Suspension type for ${name}">
+                                <label id="moderationTimedLabel${id}" class="suspend-mode-option selected">
+                                    <input id="moderationModeTimed${id}" type="radio" name="moderationMode${id}" value="timed" checked ${suspended ? "disabled" : ""} data-mode-toggle="${id}" />
+                                    <span>Temporary (Timed)</span>
+                                </label>
+                                <label id="moderationIndefLabel${id}" class="suspend-mode-option">
+                                    <input id="moderationModeIndefinite${id}" type="radio" name="moderationMode${id}" value="indefinite" ${suspended ? "disabled" : ""} data-mode-toggle="${id}" />
+                                    <span>Indefinite (Infinite)</span>
+                                </label>
+                            </div>
+
+                            <div id="moderationTimedRow${id}" class="suspend-timed-row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                                <input id="moderationDuration${id}" type="number" min="1" max="525600" step="1" value="1" placeholder="Duration" style="max-width:120px;" ${suspended ? "disabled" : ""} />
+                                <select id="moderationUnit${id}" style="max-width:140px;" ${suspended ? "disabled" : ""}>
                                     <option value="minutes">Minutes</option>
                                     <option value="hours" selected>Hours</option>
                                     <option value="days">Days</option>
                                 </select>
-                                <label><input id="moderationIndefinite${id}" type="checkbox" /> Indefinite</label>
                             </div>
+
+                            <div id="moderationError${id}" class="inline-card-error" role="alert"></div>
+
                             <div style="display:flex;gap:8px;flex-wrap:wrap;">
                                 <button type="button" class="btn btn-primary" data-moderation="suspend" data-id="${id}" ${suspended ? "disabled" : ""}>Suspend Workshop</button>
                                 <button type="button" class="btn btn-secondary" data-moderation="reactivate" data-id="${id}" ${suspended ? "" : "disabled"}>Reactivate</button>
@@ -2473,12 +2846,23 @@
                 },
                 body: JSON.stringify(payload)
             });
-            const data = await response.json();
+            if (response.status === 401) {
+                window.location.href = adminLoginUrl;
+                throw new Error("Admin session expired. Redirecting to login...");
+            }
+            const data = await response.json().catch(function() { return {}; });
             if (!response.ok || !data.success) throw new Error(data.message || "Request failed.");
             return data;
         }
 
-        document.getElementById("workshopModerationList").addEventListener("click", async function(event) {
+        const modListEl = document.getElementById("workshopModerationList");
+        modListEl.addEventListener("change", function(event) {
+            const radio = event.target.closest("[data-mode-toggle]");
+            if (!radio) return;
+            applySuspensionModeUI(radio.dataset.modeToggle);
+        });
+
+        modListEl.addEventListener("click", async function(event) {
             const button = event.target.closest("[data-moderation]");
             if (!button) return;
 
@@ -2490,7 +2874,11 @@
                 const historyBox = document.getElementById("moderationHistory" + id);
                 try {
                     const response = await fetch(urlBase + "history/", {credentials: "same-origin"});
-                    const data = await response.json();
+                    if (response.status === 401) {
+                        window.location.href = adminLoginUrl;
+                        return;
+                    }
+                    const data = await response.json().catch(function() { return {}; });
                     if (!response.ok || !data.success) throw new Error(data.message || "History unavailable.");
                     historyBox.textContent = JSON.stringify(data.history, null, 2);
                     historyBox.style.display = "block";
@@ -2500,28 +2888,48 @@
                 return;
             }
 
+            setCardError(id, "");
             let payload = {};
             if (action === "suspend") {
                 const reason = document.getElementById("moderationReason" + id).value.trim();
-                const indefinite = document.getElementById("moderationIndefinite" + id).checked;
-                const duration = Number(document.getElementById("moderationDuration" + id).value);
-                const unit = document.getElementById("moderationUnit" + id).value;
+                const timedChecked = Boolean(document.getElementById("moderationModeTimed" + id)?.checked);
+                const indefChecked = Boolean(document.getElementById("moderationModeIndefinite" + id)?.checked);
 
                 if (!reason) {
+                    setCardError(id, "Please enter a suspension reason.");
                     showToast("Please enter a suspension reason.");
                     return;
                 }
-                if (!indefinite && (!Number.isInteger(duration) || duration < 1)) {
-                    showToast("Enter a valid suspension duration.");
+                if (timedChecked && indefChecked) {
+                    setCardError(id, "You cannot select both Temporary and Indefinite suspension at the same time.");
+                    showToast("Choose only one suspension type.");
                     return;
                 }
-                payload = {reason: reason, indefinite: indefinite};
-                if (!indefinite) {
-                    payload.duration = duration;
-                    payload.unit = unit;
+                if (!timedChecked && !indefChecked) {
+                    setCardError(id, "Please select either Temporary or Indefinite suspension.");
+                    showToast("Please select a suspension type.");
+                    return;
+                }
+
+                if (indefChecked) {
+                    payload = {reason: reason, indefinite: true};
+                } else {
+                    const rawDur = (document.getElementById("moderationDuration" + id).value || "").trim();
+                    const duration = Number(rawDur);
+                    const unit = document.getElementById("moderationUnit" + id).value;
+                    if (!rawDur || !Number.isInteger(duration) || duration < 1 || duration > 525600) {
+                        setCardError(id, "Enter a valid positive whole number (1 to 525600) for temporary suspension duration.");
+                        showToast("Enter a valid suspension duration.");
+                        return;
+                    }
+                    if (!["minutes", "hours", "days"].includes(unit)) {
+                        setCardError(id, "Select a valid time unit (Minutes, Hours, or Days).");
+                        return;
+                    }
+                    payload = {reason: reason, indefinite: false, duration: duration, unit: unit};
                 }
             } else {
-                if (!window.confirm("Reactivate this workshop?")) return;
+                if (!window.confirm("Reactivate this workshop immediately?")) return;
                 payload = {reason: "Suspension lifted by admin"};
             }
 
@@ -2529,16 +2937,155 @@
             try {
                 const result = await moderationRequest(urlBase + action + "/", payload);
                 showToast(result.message);
-                window.location.reload();
+                await syncAdminLiveData(true);
             } catch (error) {
+                setCardError(id, error.message);
                 showToast(error.message);
                 button.disabled = false;
             }
         });
 
-        renderWorkshopModeration();
+        renderWorkshopModeration(true);
 
+        // Admin Notification actions
+        async function adminNotificationAction(url) {
+            const response = await fetch(url, {
+                method: "POST",
+                credentials: "same-origin",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRFToken": getCookie("csrftoken"),
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+                body: JSON.stringify({})
+            });
+            if (response.status === 401) {
+                window.location.href = adminLoginUrl;
+                throw new Error("Admin session expired.");
+            }
+            const data = await response.json().catch(function() { return {}; });
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || "Unable to update notification.");
+            }
+            return data;
+        }
+
+        const adminMarkAllBtn = document.getElementById("adminMarkAllReadBtn");
+        if (adminMarkAllBtn) {
+            adminMarkAllBtn.addEventListener("click", async function() {
+                adminMarkAllBtn.disabled = true;
+                try {
+                    const data = await adminNotificationAction("{% url 'admin_notifications_mark_all_read' %}");
+                    showToast(data.message);
+                    await syncAdminLiveData(true);
+                    window.location.reload();
+                } catch (err) {
+                    showToast(err.message);
+                    adminMarkAllBtn.disabled = false;
+                }
+            });
+        }
+
+        const adminNotifList = document.getElementById("adminNotificationsList");
+        if (adminNotifList) {
+            adminNotifList.addEventListener("click", async function(event) {
+                const btn = event.target.closest("[data-admin-notif]");
+                if (!btn) return;
+                const id = encodeURIComponent(btn.dataset.id);
+                const action = btn.dataset.adminNotif;
+                if (action === "delete" && !window.confirm("Delete this notification?")) return;
+                const url = action === "read"
+                    ? "/admin-notifications/" + id + "/read/"
+                    : "/admin-notifications/" + id + "/delete/";
+                btn.disabled = true;
+                try {
+                    const data = await adminNotificationAction(url);
+                    showToast(data.message);
+                    await syncAdminLiveData(true);
+                    window.location.reload();
+                } catch (err) {
+                    showToast(err.message);
+                    btn.disabled = false;
+                }
+            });
+        }
+
+        // Live Auto-Sync Polling (no manual refresh needed!)
+        const livePill = document.getElementById("adminLiveSyncPill");
+        const liveText = document.getElementById("adminLiveSyncText");
+        let lastModerationSignature = JSON.stringify(moderationWorkshops);
+
+        async function syncAdminLiveData(forceModerationRender) {
+            if (adminLiveSyncInFlight) return;
+            adminLiveSyncInFlight = true;
+            try {
+                const resp = await fetch(adminLiveStatusUrl, {
+                    credentials: "same-origin",
+                    headers: { "X-Requested-With": "XMLHttpRequest" }
+                });
+                if (resp.status === 401) {
+                    window.location.href = adminLoginUrl;
+                    return;
+                }
+                if (!resp.ok) {
+                    if (livePill) livePill.classList.add("offline");
+                    if (liveText) liveText.textContent = "Reconnecting...";
+                    return;
+                }
+                const data = await resp.json();
+                if (!data || !data.success) return;
+
+                if (livePill) livePill.classList.remove("offline");
+                if (liveText) liveText.textContent = "Live Sync";
+
+                if (Array.isArray(data.applications)) {
+                    applications = data.applications;
+                    applicationError = data.applications_error || "";
+                }
+                if (Array.isArray(data.platform_users)) {
+                    platformUsers = data.platform_users;
+                    usersError = data.users_error || "";
+                }
+                if (Array.isArray(data.moderation)) {
+                    const newSig = JSON.stringify(data.moderation);
+                    const changed = newSig !== lastModerationSignature;
+                    moderationWorkshops = data.moderation;
+                    if (forceModerationRender || changed) {
+                        lastModerationSignature = newSig;
+                        renderWorkshopModeration(Boolean(forceModerationRender));
+                    }
+                }
+                const unread = Number(data.unread_notification_count || 0);
+                setText("navNotificationsLabel", unread > 0 ? ("Notifications (" + unread + ")") : "Notifications");
+                renderOverview();
+                renderApplicationList();
+                renderPlatformUsers();
+                renderReports();
+                renderPlatformStats(data.platform_stats);
+            } catch (err) {
+                if (livePill) livePill.classList.add("offline");
+                if (liveText) liveText.textContent = "Offline";
+            } finally {
+                adminLiveSyncInFlight = false;
+            }
+        }
+
+        // Restore active tab from hash & start live polling
+        const initialHashPage = window.location.hash.replace(/^#/, "");
+        if (initialHashPage && validPages.has(initialHashPage)) {
+            showPage(initialHashPage, false);
+        }
         renderAll();
+
+        setInterval(function() {
+            if (!document.hidden) syncAdminLiveData(false);
+        }, 4000);
+        document.addEventListener("visibilitychange", function() {
+            if (!document.hidden) syncAdminLiveData(false);
+        });
+        window.addEventListener("focus", function() {
+            syncAdminLiveData(false);
+        });
     </script>
 </body>
 </html>
