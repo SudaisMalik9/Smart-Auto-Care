@@ -10,6 +10,7 @@ urlpatterns = [
     # Admin
     path("admin-login/", views.admin_login, name="admin_login"),
     path("admin-dashboard/", views.admin_dashboard, name="admin_dashboard"),
+    path("admin-api/live-status/", views.admin_live_status, name="admin_live_status"),
     path(
         "admin-workshop-moderation/<int:workshop_id>/history/",
         views.admin_workshop_moderation_history,
@@ -27,12 +28,42 @@ urlpatterns = [
         views.admin_workshop_application_review,
         name="admin_workshop_application_review",
     ),
+    path(
+        "admin-workshop-applications/<int:application_id>/document/",
+        views.admin_workshop_application_document,
+        name="admin_workshop_application_document",
+    ),
+    path(
+        "admin-notifications/<int:notification_id>/read/",
+        views.admin_notification_mark_read,
+        name="admin_notification_mark_read",
+    ),
+    path(
+        "admin-notifications/read-all/",
+        views.admin_notifications_mark_all_read,
+        name="admin_notifications_mark_all_read",
+    ),
+    path(
+        "admin-notifications/<int:notification_id>/delete/",
+        views.admin_notification_delete,
+        name="admin_notification_delete",
+    ),
 
     # Workshop Owner Dashboard
     path(
         "workshop-dashboard/",
         views.workshop_dashboard,
         name="workshop_dashboard",
+    ),
+    path(
+        "workshop-api/live-status/",
+        views.workshop_live_status,
+        name="workshop_live_status",
+    ),
+    path(
+        "workshop-api/application-live-status/",
+        views.workshop_application_live_status,
+        name="workshop_application_live_status",
     ),
     path(
         "workshop-create/",
@@ -128,6 +159,138 @@ urlpatterns = [
         "workshop-notifications/read-all/",
         views.workshop_notifications_mark_all_read,
         name="workshop_notifications_mark_all_read",
+    ),
+    path(
+        "workshop-notifications/<int:notification_id>/delete/",
+        views.workshop_notification_delete,
+        name="workshop_notification_delete",
+    ),
+
+    # Workshop Departments
+    path(
+        "workshop-departments/<int:branch_id>/add/",
+        views.workshop_department_add,
+        name="workshop_department_add",
+    ),
+    path(
+        "workshop-departments/<int:department_id>/edit/",
+        views.workshop_department_edit,
+        name="workshop_department_edit",
+    ),
+    path(
+        "workshop-departments/<int:department_id>/deactivate/",
+        views.workshop_department_deactivate,
+        name="workshop_department_deactivate",
+    ),
+
+    # Workshop Branch Operating Hours
+    path(
+        "workshop-hours/<int:branch_id>/add/",
+        views.workshop_operating_hours_add,
+        name="workshop_operating_hours_add",
+    ),
+    path(
+        "workshop-hours/<int:hours_id>/edit/",
+        views.workshop_operating_hours_edit,
+        name="workshop_operating_hours_edit",
+    ),
+    path(
+        "workshop-hours/<int:hours_id>/delete/",
+        views.workshop_operating_hours_delete,
+        name="workshop_operating_hours_delete",
+    ),
+
+    # Workshop Staff, Invitations & Working Hours
+    path(
+        "workshop-staff/invitations/<int:branch_id>/create/",
+        views.workshop_staff_invite,
+        name="workshop_staff_invite",
+    ),
+    path(
+        "workshop-staff/invitations/<int:invitation_id>/revoke/",
+        views.workshop_staff_invitation_revoke,
+        name="workshop_staff_invitation_revoke",
+    ),
+    path(
+        "workshop-staff/<int:staff_id>/edit/",
+        views.workshop_staff_edit,
+        name="workshop_staff_edit",
+    ),
+    path(
+        "workshop-staff/<int:staff_id>/deactivate/",
+        views.workshop_staff_deactivate,
+        name="workshop_staff_deactivate",
+    ),
+    path(
+        "workshop-staff/<int:staff_id>/working-hours/add/",
+        views.workshop_staff_working_hours_add,
+        name="workshop_staff_working_hours_add",
+    ),
+    path(
+        "workshop-staff/<int:staff_id>/working-hours/<int:hours_id>/edit/",
+        views.workshop_staff_working_hours_edit,
+        name="workshop_staff_working_hours_edit",
+    ),
+    path(
+        "workshop-staff/<int:staff_id>/working-hours/<int:hours_id>/delete/",
+        views.workshop_staff_working_hours_delete,
+        name="workshop_staff_working_hours_delete",
+    ),
+
+    # Workshop Repair Jobs, Inspections & Tasks
+    path(
+        "workshop-repairs/create/",
+        views.workshop_repair_create,
+        name="workshop_repair_create",
+    ),
+    path(
+        "workshop-repairs/<int:repair_id>/status/",
+        views.workshop_repair_status_update,
+        name="workshop_repair_status_update",
+    ),
+    path(
+        "workshop-repairs/<int:repair_id>/inspections/add/",
+        views.workshop_repair_inspection_add,
+        name="workshop_repair_inspection_add",
+    ),
+    path(
+        "workshop-repairs/<int:repair_id>/tasks/add/",
+        views.workshop_repair_task_add,
+        name="workshop_repair_task_add",
+    ),
+    path(
+        "workshop-repairs/<int:repair_id>/tasks/<int:task_id>/update/",
+        views.workshop_repair_task_update,
+        name="workshop_repair_task_update",
+    ),
+
+    # Workshop Billing, Invoices & Payments
+    path(
+        "workshop-billing/invoices/create/",
+        views.workshop_invoice_create,
+        name="workshop_invoice_create",
+    ),
+    path(
+        "workshop-billing/invoices/<int:invoice_id>/bill-image/",
+        views.workshop_invoice_bill_image_upload,
+        name="workshop_invoice_bill_image_upload",
+    ),
+    path(
+        "workshop-billing/invoices/<int:invoice_id>/payments/add/",
+        views.workshop_invoice_payment_add,
+        name="workshop_invoice_payment_add",
+    ),
+
+    # Workshop Customer Chat
+    path(
+        "workshop-chat/<int:conversation_id>/messages/",
+        views.workshop_chat_messages,
+        name="workshop_chat_messages",
+    ),
+    path(
+        "workshop-chat/<int:conversation_id>/send/",
+        views.workshop_chat_send_message,
+        name="workshop_chat_send_message",
     ),
 
     # Workshop Owner Authentication

@@ -1,4 +1,3 @@
-
 {% load static %}
 <!DOCTYPE html>
 <html lang="en">
@@ -8,265 +7,174 @@
     <title>Workshop Owner Login | Smart Auto Care</title>
 
     <style>
+        :root {
+            --primary: #1565c0;
+            --primary-bright: #2563eb;
+            --primary-dark: #0d47a1;
+            --navy: #102a43;
+            --navy-deep: #14213d;
+            --text: #1e293b;
+            --muted: #64748b;
+            --border: #d9e2ec;
+            --surface: #f8fafc;
+            --background: #f3f6fb;
+        }
+
         * {
             box-sizing: border-box;
             margin: 0;
             padding: 0;
-            font-family: Arial, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
         }
 
         body {
             min-height: 100vh;
-            background: #f3f6fb;
-            color: #1e293b;
+            background: var(--background);
+            color: var(--text);
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 25px;
+            padding: 24px;
         }
 
         .login-container {
             width: 100%;
-            max-width: 950px;
-            background: white;
-            border-radius: 16px;
-            box-shadow: 0 8px 35px #14213d12;
+            max-width: 1040px;
+            background: #ffffff;
+            border-radius: 20px;
+            box-shadow: 0 18px 50px rgba(16, 42, 67, 0.11);
             overflow: hidden;
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: minmax(320px, 410px) 1fr;
         }
 
+        /* Left Blue Informational Section */
         .login-info {
-            background: #14213d;
-            color: white;
-            padding: 45px 35px;
+            background: linear-gradient(155deg, #102a43 0%, #14213d 48%, #1565c0 100%);
+            color: #ffffff;
+            padding: 46px 38px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 32px;
         }
 
         .brand {
-            font-size: 23px;
-            font-weight: bold;
-            margin-bottom: 55px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 21px;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+            color: #ffffff;
+            margin-bottom: 36px;
+        }
+
+        .brand-badge {
+            width: 40px;
+            height: 40px;
+            border-radius: 11px;
+            background: rgba(255, 255, 255, 0.16);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            font-weight: 700;
+            color: #ffffff;
         }
 
         .login-info h1 {
-            font-size: 30px;
-            line-height: 1.3;
-            margin-bottom: 18px;
+            font-size: 31px;
+            line-height: 1.25;
+            font-weight: 700;
+            margin-bottom: 14px;
+            color: #ffffff;
         }
 
-        .login-info > p {
-            color: #cbd5e1;
-            line-height: 1.7;
-            margin-bottom: 35px;
+        .login-info .info-lead {
+            color: #dbeafe;
+            font-size: 15px;
+            line-height: 1.65;
+            margin-bottom: 30px;
         }
 
         .steps {
             list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
         }
 
         .steps li {
             display: flex;
             gap: 14px;
             align-items: flex-start;
-            margin-bottom: 23px;
-            line-height: 1.5;
-            color: #e2e8f0;
+            font-size: 14px;
+            line-height: 1.55;
+            color: #f1f5f9;
         }
 
         .step-number {
-            min-width: 29px;
-            height: 29px;
+            min-width: 28px;
+            height: 28px;
             border-radius: 50%;
-            background: #2563eb;
-            display: flex;
+            background: rgba(255, 255, 255, 0.18);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            color: #ffffff;
+            display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 13px;
-            font-weight: bold;
+            font-size: 12px;
+            font-weight: 700;
+            margin-top: 1px;
         }
 
+        .info-footer {
+            padding-top: 20px;
+            border-top: 1px solid rgba(255, 255, 255, 0.16);
+            font-size: 12px;
+            color: #bfdbfe;
+            letter-spacing: 0.01em;
+        }
+
+        /* Right Unified Login Panel */
         .login-panel {
-            padding: 45px 35px;
+            padding: 42px 44px;
             display: flex;
             flex-direction: column;
-            align-items: center;
             justify-content: center;
-            text-align: center;
         }
 
-        .login-panel h2 {
-            font-size: 25px;
-            margin-bottom: 10px;
+        .panel-header {
+            margin-bottom: 22px;
         }
 
-        .subtitle {
-            color: #64748b;
-            line-height: 1.6;
-            margin-bottom: 28px;
-        }
-
-        .qr-display {
-            width: 230px;
-            height: 230px;
-            border: 2px dashed #cbd5e1;
-            border-radius: 14px;
-            background: #f8fafc;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 12px;
-            margin-bottom: 23px;
-        }
-
-        .qr-display img {
-            width: 100%;
-            height: 100%;
-            object-fit: contain;
-        }
-
-        .qr-placeholder {
-            color: #64748b;
-            line-height: 1.6;
-            font-size: 14px;
-        }
-
-        .qr-placeholder span {
-            display: block;
-            font-size: 38px;
-            margin-bottom: 12px;
-        }
-
-        .connection-status {
-            width: 100%;
-            padding: 15px;
-            background: #eff6ff;
-            border-radius: 10px;
-            color: #1d4ed8;
-            margin-bottom: 20px;
-        }
-
-        .connection-status h3 {
-            font-size: 15px;
+        .panel-header h2 {
+            font-size: 26px;
+            font-weight: 700;
+            color: var(--navy);
             margin-bottom: 6px;
         }
 
-        .connection-status p {
-            font-size: 13px;
-            line-height: 1.5;
-        }
-
-        .retry-button {
-            border: none;
-            background: #2563eb;
-            color: white;
-            padding: 12px 25px;
-            border-radius: 8px;
+        .subtitle {
+            color: var(--muted);
             font-size: 14px;
-            font-weight: bold;
-            cursor: pointer;
-            margin-bottom: 20px;
-        }
-
-        .retry-button:hover {
-            background: #1d4ed8;
-        }
-
-        .retry-button:disabled {
-            opacity: 0.6;
-            cursor: not-allowed;
-        }
-
-        .security-note {
-            color: #64748b;
-            font-size: 12px;
-            line-height: 1.6;
-        }
-
-        @media (max-width: 700px) {
-            body {
-                padding: 15px;
-            }
-
-            .login-container {
-                grid-template-columns: 1fr;
-            }
-
-            .login-info,
-            .login-panel {
-                padding: 30px 24px;
-            }
-
-            .brand {
-                margin-bottom: 30px;
-            }
-
-            .login-info h1 {
-                font-size: 25px;
-            }
-
-            .qr-display {
-                width: 210px;
-                height: 210px;
-            }
-        }
-
-        /* Workshop Owner authentication tabs and forms */
-        .auth-tabs {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 6px;
-            width: 100%;
-            padding: 5px;
-            margin-bottom: 25px;
-            background: #f1f5f9;
-            border-radius: 10px;
-        }
-
-        .auth-tab {
-            border: 0;
-            border-radius: 7px;
-            padding: 11px 5px;
-            background: transparent;
-            color: #475569;
-            font-size: 13px;
-            font-weight: 600;
-            cursor: pointer;
-        }
-
-        .auth-tab.active {
-            background: #14213d;
-            color: #ffffff;
-        }
-
-        .auth-panel {
-            display: none;
-            width: 100%;
-            flex-direction: column;
-            align-items: center;
-        }
-
-        .auth-panel.active {
-            display: flex;
+            line-height: 1.5;
         }
 
         .auth-form {
             width: 100%;
-            max-width: 420px;
             text-align: left;
         }
 
-        .auth-form h2 {
-            text-align: center;
-            color: #14213d;
-        }
-
-        .auth-form .subtitle {
-            text-align: center;
+        .field-group {
+            margin-bottom: 16px;
         }
 
         .auth-form label {
             display: block;
-            margin: 12px 0 6px;
+            margin-bottom: 6px;
             color: #334155;
             font-size: 13px;
             font-weight: 600;
@@ -276,44 +184,85 @@
         .auth-form textarea {
             display: block;
             width: 100%;
-            box-sizing: border-box;
-            padding: 11px 12px;
-            border: 1px solid #cbd5e1;
-            border-radius: 7px;
+            padding: 11px 14px;
+            border: 1px solid var(--border);
+            border-radius: 9px;
             background: #ffffff;
-            color: #14213d;
-            font: inherit;
+            color: var(--navy-deep);
+            font-size: 14px;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .auth-form input::placeholder,
+        .auth-form textarea::placeholder {
+            color: #94a3b8;
         }
 
         .auth-form input:focus,
         .auth-form textarea:focus {
-            outline: 2px solid #93c5fd;
-            border-color: #2563eb;
+            outline: none;
+            border-color: var(--primary-bright);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
         }
 
         .auth-submit {
             width: 100%;
-            margin-top: 20px;
-            padding: 13px;
+            margin-top: 6px;
+            padding: 12px 18px;
             border: 0;
-            border-radius: 8px;
-            background: #2563eb;
-            color: white;
+            border-radius: 9px;
+            background: linear-gradient(135deg, var(--primary-bright), var(--primary));
+            color: #ffffff;
             font-size: 15px;
             font-weight: 600;
             cursor: pointer;
+            box-shadow: 0 4px 12px rgba(21, 101, 192, 0.22);
+            transition: background 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
         }
 
         .auth-submit:hover {
-            background: #1d4ed8;
+            background: linear-gradient(135deg, #1d4ed8, var(--primary-dark));
+            box-shadow: 0 6px 16px rgba(21, 101, 192, 0.28);
+        }
+
+        .auth-submit:active {
+            transform: translateY(1px);
+        }
+
+        .register-prompt {
+            margin-top: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            font-size: 14px;
+            color: var(--muted);
+        }
+
+        .register-link {
+            border: 0;
+            background: transparent;
+            color: var(--primary-bright);
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            padding: 2px 4px;
+            border-radius: 4px;
+            text-decoration: none;
+            transition: color 0.15s ease, background 0.15s ease;
+        }
+
+        .register-link:hover {
+            color: var(--primary-dark);
+            text-decoration: underline;
+            background: #eff6ff;
         }
 
         .auth-message {
             width: 100%;
-            box-sizing: border-box;
-            padding: 12px;
-            margin: 10px 0 15px;
-            border-radius: 8px;
+            padding: 12px 14px;
+            margin-bottom: 16px;
+            border-radius: 9px;
             font-size: 13px;
             line-height: 1.5;
             text-align: left;
@@ -331,27 +280,337 @@
             border: 1px solid #bbf7d0;
         }
 
-        .register-form {
-            max-height: 570px;
-            overflow-y: auto;
-            padding: 0 5px 10px;
+        /* Divider between standard login and QR login */
+        .section-divider {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin: 24px 0 20px;
+            color: #94a3b8;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
         }
 
-        .qr-auth-panel {
+        .section-divider::before,
+        .section-divider::after {
+            content: "";
+            flex: 1;
+            height: 1px;
+            background: #e2e8f0;
+        }
+
+        /* Integrated QR Login Card */
+        .qr-card {
+            background: var(--surface);
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 18px;
+            display: flex;
+            align-items: center;
+            gap: 18px;
+        }
+
+        .qr-display {
+            width: 146px;
+            height: 146px;
+            min-width: 146px;
+            border: 1.5px dashed #cbd5e1;
+            border-radius: 12px;
+            background: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 8px;
             text-align: center;
         }
 
-        @media (max-width: 600px) {
-            .auth-tab {
-                font-size: 11px;
-                padding: 10px 3px;
+        .qr-display img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .qr-placeholder {
+            color: var(--muted);
+            line-height: 1.35;
+            font-size: 12px;
+        }
+
+        .qr-placeholder span {
+            display: block;
+            font-size: 26px;
+            margin-bottom: 6px;
+            color: #94a3b8;
+        }
+
+        .qr-details {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            text-align: left;
+        }
+
+        .qr-heading-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .qr-heading-row h3 {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--navy);
+        }
+
+        .qr-badge {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--primary);
+            background: #dbeafe;
+            padding: 3px 9px;
+            border-radius: 999px;
+        }
+
+        .connection-status {
+            width: 100%;
+            padding: 10px 12px;
+            background: #eff6ff;
+            border: 1px solid #dbeafe;
+            border-radius: 9px;
+            color: #1e40af;
+        }
+
+        .connection-status h3 {
+            font-size: 13px;
+            font-weight: 700;
+            margin-bottom: 2px;
+        }
+
+        .connection-status p {
+            font-size: 12px;
+            line-height: 1.45;
+            color: #1e3a8a;
+        }
+
+        .qr-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .retry-button {
+            border: 1px solid #bfdbfe;
+            background: #ffffff;
+            color: var(--primary);
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+
+        .retry-button:hover:not(:disabled) {
+            background: #eff6ff;
+            border-color: var(--primary-bright);
+            color: var(--primary-dark);
+        }
+
+        .retry-button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .security-note {
+            color: var(--muted);
+            font-size: 11.5px;
+            line-height: 1.45;
+        }
+
+        /* Workshop Registration Modal */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.58);
+            backdrop-filter: blur(3px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            z-index: 1000;
+        }
+
+        .modal-backdrop.open {
+            display: flex;
+        }
+
+        .modal-dialog {
+            width: 100%;
+            max-width: 660px;
+            max-height: 90vh;
+            background: #ffffff;
+            border-radius: 18px;
+            box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .modal-header {
+            padding: 22px 26px 18px;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .modal-header h2 {
+            font-size: 21px;
+            font-weight: 700;
+            color: var(--navy);
+            margin-bottom: 4px;
+        }
+
+        .modal-header p {
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        .modal-close {
+            width: 34px;
+            height: 34px;
+            border: 0;
+            border-radius: 8px;
+            background: #f1f5f9;
+            color: #475569;
+            font-size: 20px;
+            line-height: 1;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+
+        .modal-close:hover {
+            background: #e2e8f0;
+            color: var(--navy);
+        }
+
+        .modal-body {
+            padding: 22px 26px 26px;
+            overflow-y: auto;
+        }
+
+        .form-section-title {
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--primary);
+            margin: 4px 0 12px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .form-section-title.spaced {
+            margin-top: 20px;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px 16px;
+        }
+
+        .form-grid .field-group {
+            margin-bottom: 0;
+        }
+
+        .form-grid .full-width {
+            grid-column: 1 / -1;
+        }
+
+        .modal-footer-actions {
+            margin-top: 22px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .modal-back-login {
+            text-align: center;
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        /* Responsive Adjustments */
+        @media (max-width: 860px) {
+            body {
+                padding: 16px;
             }
 
-            .register-form {
-                max-height: none;
+            .login-container {
+                grid-template-columns: 1fr;
+                max-width: 560px;
+            }
+
+            .login-info {
+                padding: 34px 28px;
+                gap: 24px;
+            }
+
+            .brand {
+                margin-bottom: 24px;
+            }
+
+            .login-info h1 {
+                font-size: 26px;
+            }
+
+            .login-panel {
+                padding: 32px 28px;
             }
         }
 
+        @media (max-width: 560px) {
+            .qr-card {
+                flex-direction: column;
+                text-align: center;
+            }
+
+            .qr-details {
+                width: 100%;
+                align-items: center;
+                text-align: center;
+            }
+
+            .qr-heading-row {
+                justify-content: center;
+            }
+
+            .qr-actions {
+                justify-content: center;
+            }
+
+            .form-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .modal-header,
+            .modal-body {
+                padding-left: 18px;
+                padding-right: 18px;
+            }
+        }
     </style>
 </head>
 
@@ -360,198 +619,368 @@
     <main class="login-container">
 
         <section class="login-info">
-            <div class="brand">Smart Auto Care</div>
+            <div>
+                <div class="brand">
+                    <span class="brand-badge" aria-hidden="true">SA</span>
+                    <span>Smart Auto Care</span>
+                </div>
 
-            <h1>Workshop Owner Login</h1>
+                <h1>Login</h1>
 
-            <p>
-                Securely access your Workshop Dashboard using
-                your Smart Auto Care mobile application.
-            </p>
+                <p class="info-lead">
+                    Sign in to access your Workshop Dashboard and manage your
+                    workshop profile, branches, services, and customer bookings in one place.
+                </p>
 
-            <ol class="steps">
-                <li>
-                    <span class="step-number">1</span>
-                    <span>Open your Smart Auto Care mobile application.</span>
-                </li>
+                <ol class="steps">
+                    <li>
+                        <span class="step-number">1</span>
+                        <span>Enter your registered email address or username.</span>
+                    </li>
 
-                <li>
-                    <span class="step-number">2</span>
-                    <span>Login using your Workshop Owner account.</span>
-                </li>
+                    <li>
+                        <span class="step-number">2</span>
+                        <span>Type your account password and click Login to open your dashboard.</span>
+                    </li>
 
-                <li>
-                    <span class="step-number">3</span>
-                    <span>Open the QR Scanner and scan the website QR code.</span>
-                </li>
+                    <li>
+                        <span class="step-number">3</span>
+                        <span>Prefer your phone? Scan the QR code on this page using your Smart Auto Care app.</span>
+                    </li>
 
-                <li>
-                    <span class="step-number">4</span>
-                    <span>Review the login request and select Approve or Reject.</span>
-                </li>
+                    <li>
+                        <span class="step-number">4</span>
+                        <span>New workshop owner? Click Register to create your account and submit your workshop for approval.</span>
+                    </li>
+                </ol>
+            </div>
 
-                <li>
-                    <span class="step-number">5</span>
-                    <span>After approval, your Workshop Dashboard will open automatically.</span>
-                </li>
-            </ol>
+            <div class="info-footer">
+                Smart Auto Care &middot; Workshop Owner Portal
+            </div>
         </section>
 
         <section class="login-panel">
 
-            <nav class="auth-tabs" id="auth-tabs" aria-label="Workshop Owner authentication">
-                <button type="button" class="auth-tab{% if active_tab == 'login' %} active{% endif %}" data-auth-tab="login-panel">
-                    Login
-                </button>
-                <button type="button" class="auth-tab{% if active_tab == 'register' %} active{% endif %}" data-auth-tab="register-panel">
-                    Register Workshop
-                </button>
-                <button type="button" class="auth-tab{% if not active_tab or active_tab == 'qr' %} active{% endif %}" data-auth-tab="qr-panel">
-                    QR Login
-                </button>
-            </nav>
-
-            <div id="login-panel" class="auth-panel{% if active_tab == 'login' %} active{% endif %}">
-                <form class="auth-form" method="post" action="{% url 'workshop_owner_login' %}">
-                    {% csrf_token %}
-                    <h2>Workshop Owner Login</h2>
-                    <p class="subtitle">Sign in using your registered email or username.</p>
-
-                    {% if active_tab == 'login' and error_message %}
-                    <div class="auth-message auth-error" role="alert">{{ error_message }}</div>
-                    {% endif %}
-
-                    <label for="owner-username">Email or Username</label>
-                    <input id="owner-username" type="text" name="username" autocomplete="username" required>
-
-                    <label for="owner-password">Password</label>
-                    <input id="owner-password" type="password" name="password" autocomplete="current-password" required>
-
-                    <button class="auth-submit" type="submit">Login to Dashboard</button>
-                </form>
+            <div class="panel-header">
+                <h2>Sign In</h2>
+                <p class="subtitle">Enter your workshop owner credentials to continue.</p>
             </div>
 
-            <div id="register-panel" class="auth-panel{% if active_tab == 'register' %} active{% endif %}">
-                <form class="auth-form register-form" method="post" enctype="multipart/form-data" action="{% url 'workshop_owner_register' %}">
-                    {% csrf_token %}
-                    <h2>Register Your Workshop</h2>
-                    <p class="subtitle">Submit your details for Admin approval.</p>
+            {% if active_tab == 'register' and success_message %}
+            <div class="auth-message auth-success" role="status">{{ success_message }}</div>
+            {% endif %}
 
-                    {% if active_tab == 'register' and error_message %}
-                    <div class="auth-message auth-error" role="alert">{{ error_message }}</div>
-                    {% endif %}
+            {% if active_tab == 'login' and error_message %}
+            <div class="auth-message auth-error" role="alert">{{ error_message }}</div>
+            {% endif %}
 
-                    {% if active_tab == 'register' and success_message %}
-                    <div class="auth-message auth-success" role="status">{{ success_message }}</div>
-                    {% endif %}
-
-                    <label for="owner-first-name">First Name *</label>
-                    <input id="owner-first-name" type="text" name="first_name" autocomplete="given-name" required>
-
-                    <label for="owner-last-name">Last Name *</label>
-                    <input id="owner-last-name" type="text" name="last_name" autocomplete="family-name" required>
-
-                    <label for="owner-register-username">Username *</label>
-                    <input id="owner-register-username" type="text" name="username" autocomplete="username" required>
-
-                    <label for="owner-register-email">Personal Email *</label>
-                    <input id="owner-register-email" type="email" name="email" autocomplete="email" required>
-
-                    <label for="owner-register-password">Password *</label>
-                    <input id="owner-register-password" type="password" name="password" autocomplete="new-password" minlength="8" required>
-
-                    <label for="owner-password-confirm">Confirm Password *</label>
-                    <input id="owner-password-confirm" type="password" name="password_confirm" autocomplete="new-password" minlength="8" required>
-
-                    <label for="business-name">Workshop / Business Name *</label>
-                    <input id="business-name" type="text" name="business_name" required>
-
-                    <label for="business-email">Workshop Email *</label>
-                    <input id="business-email" type="email" name="business_email" required>
-
-                    <label for="business-phone">Workshop Phone *</label>
-                    <input id="business-phone" type="tel" name="business_phone" required>
-
-                    <label for="business-address">Workshop Address *</label>
-                    <input id="business-address" type="text" name="business_address" required>
-
-                    <label for="business-city">City *</label>
-                    <input id="business-city" type="text" name="city" required>
-
-                    <label for="business-description">Workshop Description (Optional)</label>
-                    <textarea id="business-description" name="description" rows="3"></textarea>
-
-                    <label for="business-document">Business Registration / Verification Document *</label>
-                    <input id="business-document" type="file" name="business_document" accept=".pdf,.jpg,.jpeg,.png" required>
-
-                    <button class="auth-submit" type="submit">Submit Workshop Registration</button>
-                </form>
-            </div>
-
-            <div id="qr-panel" class="auth-panel qr-auth-panel{% if not active_tab or active_tab == 'qr' %} active{% endif %}">            <h2>Scan to Login</h2>
-
-            <p class="subtitle">
-                Use your registered Workshop Owner mobile app
-                to approve this login request.
-            </p>
-
-            <form id="csrf-form" hidden>
+            <form class="auth-form" method="post" action="{% url 'workshop_owner_login' %}">
                 {% csrf_token %}
+
+                <div class="field-group">
+                    <label for="owner-username">Email or Username</label>
+                    <input
+                        id="owner-username"
+                        type="text"
+                        name="username"
+                        placeholder="Enter your email or username"
+                        autocomplete="username"
+                        required
+                    >
+                </div>
+
+                <div class="field-group">
+                    <label for="owner-password">Password</label>
+                    <input
+                        id="owner-password"
+                        type="password"
+                        name="password"
+                        placeholder="Enter your password"
+                        autocomplete="current-password"
+                        required
+                    >
+                </div>
+
+                <button class="auth-submit" type="submit">Login</button>
             </form>
 
-            <div id="qr-display" class="qr-display">
-                <div class="qr-placeholder">
-                    <span>▦</span>
-                    Preparing secure QR code...
+            <div class="register-prompt">
+                <span>Don't have a workshop account?</span>
+                <button type="button" id="open-register-modal" class="register-link">
+                    Register
+                </button>
+            </div>
+
+            <div class="section-divider" aria-hidden="true">
+                <span>or sign in with QR code</span>
+            </div>
+
+            <div class="qr-card" aria-label="QR Code Login">
+                <form id="csrf-form" hidden>
+                    {% csrf_token %}
+                </form>
+
+                <div id="qr-display" class="qr-display">
+                    <div class="qr-placeholder">
+                        <span>▦</span>
+                        Preparing secure QR code...
+                    </div>
                 </div>
-            </div>
 
-            <div
-                id="connection-status"
-                class="connection-status"
-                role="status"
-                aria-live="polite"
-            >
-                <h3>Connecting</h3>
-                <p>Generating your secure login request.</p>
-            </div>
+                <div class="qr-details">
+                    <div class="qr-heading-row">
+                        <h3>QR Login</h3>
+                        <span class="qr-badge">Mobile App</span>
+                    </div>
 
-            <button
-                type="button"
-                id="retry-button"
-                class="retry-button"
-            >
-                Generate New QR Code
-            </button>
+                    <div
+                        id="connection-status"
+                        class="connection-status"
+                        role="status"
+                        aria-live="polite"
+                    >
+                        <h3>Connecting</h3>
+                        <p>Generating your secure login request.</p>
+                    </div>
 
-            <p class="security-note">
-                QR login expires after 5 minutes and requires
-                approval from your authenticated Workshop Owner account.
-            </p>
+                    <div class="qr-actions">
+                        <button
+                            type="button"
+                            id="retry-button"
+                            class="retry-button"
+                        >
+                            Generate New QR Code
+                        </button>
+                    </div>
+
+                    <p class="security-note">
+                        Expires after 5 minutes &middot; Approve from your authenticated Workshop Owner mobile app.
+                    </p>
+                </div>
             </div>
 
         </section>
 
     </main>
 
-    <script id="workshop-auth-tab-switcher">
+    <!-- Workshop Registration Modal (accessible directly from the same page) -->
+    <div
+        id="register-modal"
+        class="modal-backdrop{% if active_tab == 'register' and not success_message %} open{% endif %}"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="register-modal-title"
+        aria-hidden="{% if active_tab == 'register' and not success_message %}false{% else %}true{% endif %}"
+    >
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <div>
+                    <h2 id="register-modal-title">Register Your Workshop</h2>
+                    <p>Create your owner account and submit your workshop details for Admin approval.</p>
+                </div>
+                <button
+                    type="button"
+                    id="close-register-modal"
+                    class="modal-close"
+                    aria-label="Close registration form"
+                >
+                    &times;
+                </button>
+            </div>
+
+            <div class="modal-body">
+                <form
+                    class="auth-form"
+                    method="post"
+                    enctype="multipart/form-data"
+                    action="{% url 'workshop_owner_register' %}"
+                >
+                    {% csrf_token %}
+
+                    {% if active_tab == 'register' and error_message %}
+                    <div class="auth-message auth-error" role="alert">{{ error_message }}</div>
+                    {% endif %}
+
+                    <div class="form-section-title">Owner Account Details</div>
+                    <div class="form-grid">
+                        <div class="field-group">
+                            <label for="owner-first-name">First Name *</label>
+                            <input id="owner-first-name" type="text" name="first_name" autocomplete="given-name" required>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="owner-last-name">Last Name *</label>
+                            <input id="owner-last-name" type="text" name="last_name" autocomplete="family-name" required>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="owner-register-username">Username *</label>
+                            <input id="owner-register-username" type="text" name="username" autocomplete="username" required>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="owner-register-email">Personal Email *</label>
+                            <input id="owner-register-email" type="email" name="email" autocomplete="email" required>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="owner-register-password">Password *</label>
+                            <input id="owner-register-password" type="password" name="password" autocomplete="new-password" minlength="8" required>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="owner-password-confirm">Confirm Password *</label>
+                            <input id="owner-password-confirm" type="password" name="password_confirm" autocomplete="new-password" minlength="8" required>
+                        </div>
+                    </div>
+
+                    <div class="form-section-title spaced">Workshop Details</div>
+                    <div class="form-grid">
+                        <div class="field-group full-width">
+                            <label for="business-name">Workshop / Business Name *</label>
+                            <input id="business-name" type="text" name="business_name" required>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="business-email">Workshop Email *</label>
+                            <input id="business-email" type="email" name="business_email" required>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="business-phone">Workshop Phone *</label>
+                            <input id="business-phone" type="tel" name="business_phone" required>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="business-address">Workshop Address *</label>
+                            <input id="business-address" type="text" name="business_address" required>
+                        </div>
+
+                        <div class="field-group">
+                            <label for="business-city">City *</label>
+                            <input id="business-city" type="text" name="city" required>
+                        </div>
+
+                        <div class="field-group full-width">
+                            <label for="business-description">Workshop Description (Optional)</label>
+                            <textarea id="business-description" name="description" rows="3"></textarea>
+                        </div>
+
+                        <div class="field-group full-width">
+                            <label for="business-document">Business Registration / Verification Document (JPG, PNG, WEBP, or PDF — max 5 MB) *</label>
+                            <input id="business-document" type="file" name="business_document" accept=".pdf,.jpg,.jpeg,.png,.webp" required>
+                        </div>
+                    </div>
+
+                    <div id="register-client-error" class="auth-message auth-error" role="alert" style="display:none;margin-top:14px;margin-bottom:0;"></div>
+
+                    <div class="modal-footer-actions">
+                        <button class="auth-submit" type="submit">Submit Workshop Registration</button>
+                        <div class="modal-back-login">
+                            Already have an account?
+                            <button type="button" id="back-to-login-link" class="register-link">
+                                Login
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script id="workshop-register-modal-controller">
         document.addEventListener("DOMContentLoaded", function () {
-            const tabs = document.querySelectorAll("[data-auth-tab]");
-            const panels = document.querySelectorAll(".auth-panel");
+            const modal = document.getElementById("register-modal");
+            const openButton = document.getElementById("open-register-modal");
+            const closeButton = document.getElementById("close-register-modal");
+            const backToLoginButton = document.getElementById("back-to-login-link");
+            const firstField = document.getElementById("owner-first-name");
 
-            tabs.forEach(function (tab) {
-                tab.addEventListener("click", function () {
-                    const targetId = tab.dataset.authTab;
+            function openModal() {
+                modal.classList.add("open");
+                modal.setAttribute("aria-hidden", "false");
+                document.body.style.overflow = "hidden";
+                if (firstField) {
+                    firstField.focus();
+                }
+            }
 
-                    tabs.forEach(function (item) {
-                        item.classList.toggle("active", item === tab);
-                    });
+            function closeModal() {
+                modal.classList.remove("open");
+                modal.setAttribute("aria-hidden", "true");
+                document.body.style.overflow = "";
+            }
 
-                    panels.forEach(function (panel) {
-                        panel.classList.toggle("active", panel.id === targetId);
-                    });
-                });
+            if (modal.classList.contains("open")) {
+                document.body.style.overflow = "hidden";
+            }
+
+            if (openButton) {
+                openButton.addEventListener("click", openModal);
+            }
+
+            if (closeButton) {
+                closeButton.addEventListener("click", closeModal);
+            }
+
+            if (backToLoginButton) {
+                backToLoginButton.addEventListener("click", closeModal);
+            }
+
+            modal.addEventListener("click", function (event) {
+                if (event.target === modal) {
+                    closeModal();
+                }
             });
+
+            document.addEventListener("keydown", function (event) {
+                if (event.key === "Escape" && modal.classList.contains("open")) {
+                    closeModal();
+                }
+            });
+
+            // Client-side validation for Workshop Registration form.
+            const regForm = modal.querySelector("form");
+            const regErrBox = document.getElementById("register-client-error");
+            if (regForm && regErrBox) {
+                regForm.addEventListener("submit", function (event) {
+                    regErrBox.style.display = "none";
+                    regErrBox.textContent = "";
+
+                    const pass = (document.getElementById("owner-register-password")?.value) || "";
+                    const pass2 = (document.getElementById("owner-password-confirm")?.value) || "";
+                    const docInput = document.getElementById("business-document");
+
+                    if (pass.length < 8) {
+                        event.preventDefault();
+                        regErrBox.textContent = "Password must contain at least 8 characters.";
+                        regErrBox.style.display = "block";
+                        return;
+                    }
+                    if (pass !== pass2) {
+                        event.preventDefault();
+                        regErrBox.textContent = "Passwords do not match.";
+                        regErrBox.style.display = "block";
+                        return;
+                    }
+                    if (docInput && docInput.files && docInput.files.length) {
+                        const f = docInput.files[0];
+                        if (!/\.(pdf|jpe?g|png|webp)$/i.test(f.name)) {
+                            event.preventDefault();
+                            regErrBox.textContent = "Business document must be a JPG, JPEG, PNG, WEBP, or PDF file.";
+                            regErrBox.style.display = "block";
+                            return;
+                        }
+                        if (f.size <= 0 || f.size > 5 * 1024 * 1024) {
+                            event.preventDefault();
+                            regErrBox.textContent = "Business document must be non-empty and under 5 MB.";
+                            regErrBox.style.display = "block";
+                            return;
+                        }
+                    }
+                });
+            }
         });
     </script>
     <script src="{% static 'js/qr-pairing.js' %}" defer></script>

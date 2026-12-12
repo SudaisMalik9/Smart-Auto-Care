@@ -27,7 +27,7 @@
 <main class="container">
     <section class="panel">
         <h1>Workshop Application Status</h1>
-        <p class="muted">Your application is reviewed by the Smart Auto Care administrator. Once approved, sign in again to access the Workshop Owner Dashboard.</p>
+        <p class="muted">Your application is reviewed by the Smart Auto Care administrator. This page checks automatically and will open your Workshop Owner Dashboard as soon as you are approved.</p>
         {% if error_message %}<div class="error" role="alert">{{ error_message }}</div>{% endif %}
         {% if success_message %}<div class="success" role="status">{{ success_message }}</div>{% endif %}
         {% if latest_application %}
@@ -70,12 +70,77 @@
             <input id="city" name="city" required value="{{ latest_application.city|default:'' }}">
             <label for="description">Workshop Description</label>
             <textarea id="description" name="description" rows="3">{{ latest_application.description|default:'' }}</textarea>
-            <label for="business-document">Business Registration / Verification Document *</label>
-            <input id="business-document" type="file" name="business_document" accept=".pdf,.jpg,.jpeg,.png" required>
+            <label for="business-document">Business Registration / Verification Document (JPG, PNG, WEBP, or PDF — max 5 MB) *</label>
+            <input id="business-document" type="file" name="business_document" accept=".pdf,.jpg,.jpeg,.png,.webp" required>
+            <div id="resubmit-client-error" class="error" role="alert" style="display:none;margin-top:12px;"></div>
             <button type="submit">Submit Application</button>
         </form>
     </section>
     {% endif %}
 </main>
+<script>
+(function () {
+    const form = document.querySelector('form[enctype="multipart/form-data"]');
+    const errBox = document.getElementById("resubmit-client-error");
+    if (form && errBox) {
+        form.addEventListener("submit", function (event) {
+            errBox.style.display = "none";
+            errBox.textContent = "";
+            const docInput = document.getElementById("business-document");
+            if (docInput && docInput.files && docInput.files.length) {
+                const f = docInput.files[0];
+                if (!/\.(pdf|jpe?g|png|webp)$/i.test(f.name)) {
+                    event.preventDefault();
+                    errBox.textContent = "Business document must be a JPG, JPEG, PNG, WEBP, or PDF file.";
+                    errBox.style.display = "block";
+                    return;
+                }
+                if (f.size <= 0 || f.size > 5 * 1024 * 1024) {
+                    event.preventDefault();
+                    errBox.textContent = "Business document must be non-empty and under 5 MB.";
+                    errBox.style.display = "block";
+                }
+            }
+        });
+    }
+
+    // Automatically check application review status every 4 seconds.
+    const initialStatus = "{{ latest_application.status|default:''|escapejs }}";
+    const statusUrl = "{% url 'workshop_application_live_status' %}";
+    let inFlight = false;
+    async function pollAppStatus() {
+        if (inFlight || document.hidden) return;
+        const active = document.activeElement;
+        if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)) return;
+        inFlight = true;
+        try {
+            const resp = await fetch(statusUrl, {
+                credentials: "same-origin",
+                headers: { "X-Requested-With": "XMLHttpRequest" }
+            });
+            if (resp.status === 401) {
+                window.location.href = "{% url 'workshop_owner_login' %}";
+                return;
+            }
+            if (!resp.ok) return;
+            const data = await resp.json();
+            if (data.approved_redirect) {
+                window.location.href = data.approved_redirect;
+                return;
+            }
+            const newStatus = (data.latest_application && data.latest_application.status) || "";
+            if (newStatus && newStatus !== initialStatus) {
+                window.location.reload();
+            }
+        } catch (err) {
+            // Keep silent on transient network error
+        } finally {
+            inFlight = false;
+        }
+    }
+    setInterval(pollAppStatus, 4000);
+    window.addEventListener("focus", pollAppStatus);
+})();
+</script>
 </body>
 </html>
