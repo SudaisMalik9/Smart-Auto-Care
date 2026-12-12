@@ -594,6 +594,202 @@
             padding: 10px 12px;
             min-height: 40px;
         }
+
+        /* Smart Auto Care - Workshop Moderation UI */
+        .moderation-card {
+            background: linear-gradient(145deg, #ffffff 0%, #f8fbff 100%);
+            border: 1px solid #d8e5f2;
+            border-top: 4px solid #1565C0;
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 6px 22px rgba(16, 42, 67, 0.07);
+        }
+
+        .moderation-card:hover {
+            border-color: #b8cee5;
+            box-shadow: 0 12px 28px rgba(16, 42, 67, 0.11);
+            transform: translateY(-3px);
+        }
+
+        .moderation-card .application-card-header {
+            align-items: center;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #e7eef6;
+            margin-bottom: 17px;
+        }
+
+        .moderation-card .application-card-header h3 {
+            font-size: 17px;
+            font-weight: 800;
+            color: #102A43;
+            letter-spacing: -0.2px;
+            margin-bottom: 6px;
+        }
+
+        .moderation-card .application-card-header p {
+            color: #64788d;
+            font-size: 13px;
+            margin: 0;
+        }
+
+        .moderation-card > p {
+            color: #526579;
+            font-size: 13px;
+            line-height: 1.65;
+            overflow-wrap: anywhere;
+            margin: 10px 0;
+        }
+
+        .moderation-card > p strong {
+            color: #102A43;
+            font-weight: 700;
+        }
+
+        .moderation-card .status {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 78px;
+            padding: 7px 12px;
+            border-radius: 30px;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: .3px;
+            white-space: nowrap;
+        }
+
+        .moderation-card .status-approved {
+            color: #167044;
+            background: #e6f6ed;
+            border: 1px solid #c7ead5;
+        }
+
+        .moderation-card .status-rejected {
+            color: #b42318;
+            background: #fff0ee;
+            border: 1px solid #f5cfca;
+        }
+
+        .moderation-card textarea,
+        .moderation-card input[type="number"],
+        .moderation-card select {
+            box-sizing: border-box;
+            width: 100%;
+            background: #fff;
+            color: #243b53;
+            border: 1px solid #cfdae7;
+            border-radius: 10px;
+            font: inherit;
+            font-size: 13px;
+            transition: border-color .2s ease, box-shadow .2s ease;
+        }
+
+        .moderation-card textarea {
+            min-height: 88px;
+            padding: 13px 14px;
+            line-height: 1.5;
+        }
+
+        .moderation-card input[type="number"],
+        .moderation-card select {
+            min-height: 43px;
+            padding: 9px 12px;
+        }
+
+        .moderation-card textarea:focus,
+        .moderation-card input[type="number"]:focus,
+        .moderation-card select:focus {
+            outline: none;
+            border-color: #1565C0;
+            box-shadow: 0 0 0 3px rgba(21, 101, 192, .12);
+        }
+
+        .moderation-card label {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            color: #40566d;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .moderation-card input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            accent-color: #1565C0;
+            cursor: pointer;
+        }
+
+        .moderation-card button {
+            min-height: 40px;
+            padding: 10px 15px;
+            border-radius: 9px;
+            font-size: 12px;
+            font-weight: 700;
+            transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
+        }
+
+        .moderation-card button:not(:disabled):hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(16, 42, 67, .13);
+        }
+
+        .moderation-card .btn-primary {
+            background: #1565C0;
+            border: 1px solid #1565C0;
+            color: #fff;
+        }
+
+        .moderation-card .btn-primary:not(:disabled):hover {
+            background: #0f4fa0;
+        }
+
+        .moderation-card .btn-secondary {
+            background: #edf3f9;
+            border: 1px solid #d8e3ef;
+            color: #29445f;
+        }
+
+        .moderation-card .btn-secondary:not(:disabled):hover {
+            background: #e1ebf5;
+        }
+
+        .moderation-card button:disabled {
+            opacity: .48;
+            cursor: not-allowed;
+            box-shadow: none;
+            transform: none;
+        }
+
+        .moderation-card pre {
+            margin-top: 12px;
+            padding: 13px;
+            border: 1px solid #dce7f2;
+            border-radius: 10px;
+            background: #f5f8fc;
+            color: #40566d;
+            font: 12px/1.6 inherit;
+            overflow-wrap: anywhere;
+        }
+
+        @media (max-width: 760px) {
+            .application-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .moderation-card {
+                padding: 17px;
+            }
+
+            .moderation-card .application-card-header {
+                align-items: flex-start;
+            }
+
+            .moderation-card button {
+                flex: 1 1 auto;
+            }
+        }
         .settings-grid {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -831,10 +1027,159 @@
                 width: 100%;
             }
         }
+
+        /* Document Preview & Reject Modals */
+        .admin-modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(16, 42, 67, 0.58);
+            backdrop-filter: blur(3px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            z-index: 200;
+        }
+        .admin-modal-backdrop.open { display: flex; }
+        .admin-modal-dialog {
+            width: 100%;
+            max-width: 820px;
+            max-height: 92vh;
+            background: #fff;
+            border-radius: 16px;
+            box-shadow: 0 24px 60px rgba(16, 42, 67, 0.28);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .admin-modal-header {
+            padding: 18px 22px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+        }
+        .admin-modal-header h2 { margin: 0; font-size: 18px; color: var(--navy); }
+        .admin-modal-header p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+        .admin-modal-close {
+            width: 34px; height: 34px; border: 0; border-radius: 8px;
+            background: #f1f5f9; color: #334155; font-size: 20px; line-height: 1;
+            display: inline-flex; align-items: center; justify-content: center;
+        }
+        .admin-modal-close:hover { background: #e2e8f0; color: var(--navy); }
+        .admin-modal-body {
+            padding: 20px 22px;
+            overflow-y: auto;
+            flex: 1;
+        }
+        .doc-preview-frame {
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            min-height: 320px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 14px;
+            text-align: center;
+            overflow: hidden;
+        }
+        .doc-preview-frame img {
+            max-width: 100%;
+            max-height: 56vh;
+            border-radius: 8px;
+            object-fit: contain;
+            box-shadow: 0 4px 14px rgba(16, 42, 67, 0.10);
+        }
+        .doc-preview-frame iframe {
+            width: 100%;
+            height: 56vh;
+            border: 0;
+            border-radius: 8px;
+            background: #fff;
+        }
+        .admin-modal-footer {
+            padding: 16px 22px;
+            border-top: 1px solid var(--border);
+            background: #f8fafc;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .suspend-mode-group {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+        }
+        .suspend-mode-option {
+            display: flex !important;
+            align-items: center;
+            gap: 8px;
+            padding: 9px 11px;
+            border: 1px solid #cfdae7;
+            border-radius: 9px;
+            background: #fff;
+            font-size: 12px !important;
+            font-weight: 700 !important;
+            color: #243b53 !important;
+            cursor: pointer;
+        }
+        .suspend-mode-option.selected {
+            border-color: #1565C0;
+            background: #eef5ff;
+            color: #0d47a1 !important;
+        }
+        .suspend-mode-option input[type="radio"] {
+            width: 15px;
+            height: 15px;
+            accent-color: #1565C0;
+            margin: 0;
+        }
+        .suspend-timed-row.disabled {
+            opacity: 0.48;
+            pointer-events: none;
+        }
+        .inline-card-error {
+            display: none;
+            padding: 9px 11px;
+            border-radius: 8px;
+            background: #fdecea;
+            color: #b42318;
+            border: 1px solid #f5cfca;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .inline-card-error.show { display: block; }
+        .live-sync-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 10px;
+            border-radius: 999px;
+            background: #e7f6ef;
+            color: #16865b;
+            font-size: 11px;
+            font-weight: 700;
+            border: 1px solid #c7ead5;
+        }
+        .live-sync-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #16865b;
+        }
+        .live-sync-pill.offline {
+            background: #fff3dc;
+            color: #87520b;
+            border-color: #f3dfb9;
+        }
+        .live-sync-pill.offline .live-sync-dot { background: #b96b08; }
     </style>
 </head>
 <body>
     {{ workshop_applications|json_script:"workshop-applications-data" }}
+    {{ platform_users|json_script:"platform-users-data" }}
 
     <div class="app">
         <aside class="sidebar" id="sidebar">
@@ -865,6 +1210,9 @@
                 </button>
                 <button class="nav-item" data-page="reports">
                     <span class="nav-icon">▥</span> Reports &amp; Analytics
+                </button>
+                <button class="nav-item" data-page="notifications" id="navNotificationsBtn">
+                    <span class="nav-icon">🔔</span> <span id="navNotificationsLabel">Notifications{% if admin_unread_notification_count %} ({{ admin_unread_notification_count }}){% endif %}</span>
                 </button>
             </nav>
 
@@ -902,6 +1250,10 @@
                     </div>
                 </div>
                 <div class="topbar-right">
+                    <span class="live-sync-pill" id="adminLiveSyncPill" title="Dashboard updates automatically every few seconds">
+                        <span class="live-sync-dot"></span>
+                        <span id="adminLiveSyncText">Live Sync</span>
+                    </span>
                     <div class="topbar-admin">
                         <span id="topbarAdminName">Administrator</span>
                         <small>Administrator Account</small>
@@ -1075,11 +1427,11 @@
                         <div class="panel-header">
                             <div>
                                 <div class="panel-title">Platform Users</div>
-                                <div class="panel-description">
+                                <div class="panel-description" id="platformUsersSubtitle">
                                     {{ platform_user_count }} user record{{ platform_user_count|pluralize }} returned by the backend
                                 </div>
                             </div>
-                            <span class="status status-approved">{{ platform_user_count }} Users</span>
+                            <span class="status status-approved" id="platformUsersCountBadge">{{ platform_user_count }} Users</span>
                         </div>
 
                         <div class="panel-body">
@@ -1101,6 +1453,9 @@
                                 <select class="filter-select" id="userStatusFilter" onchange="filterPlatformUsers()">
                                     <option value="">All Statuses</option>
                                     <option value="active">Active</option>
+                                    <option value="pending">Pending Approval</option>
+                                    <option value="rejected">Application Rejected</option>
+                                    <option value="suspended">Workshop Suspended</option>
                                     <option value="inactive">Inactive</option>
                                 </select>
                             </div>
@@ -1122,8 +1477,8 @@
                                         <tr
                                             class="platform-user-row"
                                             data-role="{{ user.role }}"
-                                            data-status="{% if user.is_active %}active{% else %}inactive{% endif %}"
-                                            data-search="{{ user.username }} {{ user.first_name }} {{ user.last_name }} {{ user.email }}"
+                                            data-status="{{ user.effective_status|default:'active' }}"
+                                            data-search="{{ user.username }} {{ user.first_name }} {{ user.last_name }} {{ user.email }} {{ user.status_label|default:'' }}"
                                         >
                                             <td>{{ user.id }}</td>
                                             <td>
@@ -1131,12 +1486,11 @@
                                                 <div style="font-size:12px;color:var(--muted);">@{{ user.username }}</div>
                                             </td>
                                             <td>{{ user.email }}</td>
-                                            <td>{{ user.get_role_display|default:user.role }}</td>
+                                            <td>{% if user.get_role_display %}{{ user.get_role_display }}{% else %}{{ user.role|default:"—" }}{% endif %}</td>
                                             <td>
-                                                {% if user.is_active %}
-                                                <span class="status status-approved">Active</span>
-                                                {% else %}
-                                                <span class="status status-rejected">Inactive</span>
+                                                <span class="status {{ user.status_badge_class|default:'status-approved' }}">{{ user.status_label|default:"Active" }}</span>
+                                                {% if user.effective_status == "rejected" and user.application_note %}
+                                                <div style="font-size:11px;color:var(--red);margin-top:4px;">Reason: {{ user.application_note }}</div>
                                                 {% endif %}
                                             </td>
                                             <td>{{ user.date_joined|default:"?" }}</td>
@@ -1240,8 +1594,225 @@
                         </div>
                     </div>
 
-                    <div class="notice notice-info">
-                        Platform-wide registered users, workshops, bookings and completed services are not included because their corresponding Admin list/statistics endpoints are not available to this dashboard.
+                    <div class="panel">
+                        <div class="panel-header">
+                            <div>
+                                <div class="panel-title">Platform-Wide Operations Analytics</div>
+                                <div class="panel-description">Live totals across users, workshops, bookings, repair jobs, and billing</div>
+                            </div>
+                        </div>
+                        <div class="panel-body">
+                            <div class="report-grid">
+                                <div class="report-item">
+                                    <div class="report-item-label">Platform Users</div>
+                                    <div class="report-item-value" id="statPlatformUsers">{{ platform_stats.total_users|default:0 }}</div>
+                                </div>
+                                <div class="report-item">
+                                    <div class="report-item-label">Registered Workshops</div>
+                                    <div class="report-item-value" id="statPlatformWorkshops">{{ platform_stats.total_workshops|default:0 }}</div>
+                                </div>
+                                <div class="report-item">
+                                    <div class="report-item-label">Suspended Workshops</div>
+                                    <div class="report-item-value" id="statPlatformSuspended">{{ platform_stats.suspended_workshops|default:0 }}</div>
+                                </div>
+                                <div class="report-item">
+                                    <div class="report-item-label">Branch Staff</div>
+                                    <div class="report-item-value" id="statPlatformStaff">{{ platform_stats.total_staff|default:0 }}</div>
+                                </div>
+                                <div class="report-item">
+                                    <div class="report-item-label">Total Appointments</div>
+                                    <div class="report-item-value" id="statPlatformAppointments">{{ platform_stats.total_appointments|default:0 }}</div>
+                                </div>
+                                <div class="report-item">
+                                    <div class="report-item-label">Completed Appointments</div>
+                                    <div class="report-item-value" id="statPlatformCompletedAppointments">{{ platform_stats.completed_appointments|default:0 }}</div>
+                                </div>
+                                <div class="report-item">
+                                    <div class="report-item-label">Repair Jobs (Completed)</div>
+                                    <div class="report-item-value" id="statPlatformRepairs">{{ platform_stats.total_repairs|default:0 }} ({{ platform_stats.completed_repairs|default:0 }})</div>
+                                </div>
+                                <div class="report-item">
+                                    <div class="report-item-label">Total Invoices</div>
+                                    <div class="report-item-value" id="statPlatformInvoices">{{ platform_stats.total_invoices|default:0 }}</div>
+                                </div>
+                                <div class="report-item">
+                                    <div class="report-item-label">Revenue Collected (PKR)</div>
+                                    <div class="report-item-value" id="statPlatformRevenue">{{ platform_stats.revenue_collected|default:"0.00" }}</div>
+                                </div>
+                                <div class="report-item">
+                                    <div class="report-item-label">Balance Due (PKR)</div>
+                                    <div class="report-item-value" id="statPlatformBalanceDue">{{ platform_stats.balance_due|default:"0.00" }}</div>
+                                </div>
+                            </div>
+
+                            {% if platform_stats.analytics_endpoints_partial %}
+                            <div class="notice notice-info" style="margin-top:16px;margin-bottom:0;">
+                                Some platform analytics endpoints (appointments, repairs, billing, or staff) returned HTTP 404 on the currently running backend and will populate automatically once those backend routes are enabled.
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    {% if platform_appointments or platform_repairs or platform_invoices %}
+                    <div class="panel">
+                        <div class="panel-header">
+                            <div>
+                                <div class="panel-title">Recent Platform Activity</div>
+                                <div class="panel-description">Latest bookings, repair jobs, and invoices visible to Admin</div>
+                            </div>
+                        </div>
+                        <div class="panel-body">
+                            {% if platform_appointments %}
+                            <h3 style="margin:0 0 10px;color:var(--navy);font-size:14px;">Recent Appointments ({{ platform_appointments|length }})</h3>
+                            <div class="table-wrap" style="margin-bottom:20px;">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>ID</th>
+                                            <th>Workshop / Branch</th>
+                                            <th>Customer</th>
+                                            <th>Service</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for appt in platform_appointments %}
+                                        <tr>
+                                            <td>#{{ appt.id }}</td>
+                                            <td>{{ appt.workshop_name|default:"—" }} / {{ appt.branch_name|default:"—" }}</td>
+                                            <td>{% if appt.customer_name %}{{ appt.customer_name }}{% elif appt.customer_email %}{{ appt.customer_email }}{% else %}—{% endif %}</td>
+                                            <td>{{ appt.service_name|default:"—" }}</td>
+                                            <td><span class="status status-pending">{% if appt.status_display %}{{ appt.status_display }}{% else %}{{ appt.status|default:"—" }}{% endif %}</span></td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% endif %}
+
+                            {% if platform_repairs %}
+                            <h3 style="margin:0 0 10px;color:var(--navy);font-size:14px;">Recent Repair Jobs ({{ platform_repairs|length }})</h3>
+                            <div class="table-wrap" style="margin-bottom:20px;">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>Job</th>
+                                            <th>Workshop / Branch</th>
+                                            <th>Customer</th>
+                                            <th>Vehicle</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for job in platform_repairs %}
+                                        <tr>
+                                            <td>#{% if job.job_number %}{{ job.job_number }}{% else %}{{ job.id }}{% endif %}</td>
+                                            <td>{{ job.workshop_name|default:"—" }} / {{ job.branch_name|default:"—" }}</td>
+                                            <td>{{ job.customer_name|default:"—" }}</td>
+                                            <td>{{ job.vehicle_name|default:"—" }}</td>
+                                            <td><span class="status {% if job.status == 'COMPLETED' %}status-approved{% elif job.status == 'CANCELLED' %}status-rejected{% else %}status-pending{% endif %}">{{ job.status }}</span></td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% endif %}
+
+                            {% if platform_invoices %}
+                            <h3 style="margin:0 0 10px;color:var(--navy);font-size:14px;">Recent Invoices ({{ platform_invoices|length }})</h3>
+                            <div class="table-wrap">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>Invoice #</th>
+                                            <th>Branch</th>
+                                            <th>Customer</th>
+                                            <th>Total / Paid</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for inv in platform_invoices %}
+                                        <tr>
+                                            <td>{% if inv.invoice_number %}{{ inv.invoice_number }}{% else %}{{ inv.id }}{% endif %}</td>
+                                            <td>{{ inv.branch_name|default:"—" }}</td>
+                                            <td>{{ inv.customer_name|default:"—" }}</td>
+                                            <td>PKR {{ inv.total_amount }} / {{ inv.amount_paid }}</td>
+                                            <td><span class="status {% if inv.status == 'PAID' %}status-approved{% elif inv.status == 'CANCELLED' %}status-rejected{% else %}status-pending{% endif %}">{{ inv.status }}</span></td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endif %}
+                </section>
+
+                <!-- NOTIFICATIONS -->
+                <section class="page" id="page-notifications">
+                    <div class="page-heading">
+                        <div>
+                            <h1>Notifications</h1>
+                            <p>Administrator alerts including new workshop owner applications.</p>
+                        </div>
+                        <div class="toolbar">
+                            {% if admin_unread_notification_count %}
+                            <button class="btn btn-primary" type="button" id="adminMarkAllReadBtn">
+                                ✓ Mark All as Read ({{ admin_unread_notification_count }})
+                            </button>
+                            {% endif %}
+                            <button class="btn btn-light" type="button" onclick="window.location.reload()">↻ Refresh</button>
+                        </div>
+                    </div>
+
+                    {% if admin_notifications_error %}
+                    <div class="notice notice-warning">{{ admin_notifications_error }}</div>
+                    {% endif %}
+
+                    <div class="panel">
+                        <div class="panel-header">
+                            <div>
+                                <div class="panel-title">Admin Notifications</div>
+                                <div class="panel-description">{{ admin_unread_notification_count|default:0 }} unread notification(s)</div>
+                            </div>
+                        </div>
+                        <div class="panel-body">
+                            {% if admin_notifications %}
+                                <div class="application-grid" id="adminNotificationsList">
+                                    {% for notif in admin_notifications %}
+                                    <article class="application-card" data-notif-id="{{ notif.id }}">
+                                        <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;">
+                                            <h3>{{ notif.title|default:"Notification" }}</h3>
+                                            {% if notif.is_read %}
+                                                <span class="status status-approved">Read</span>
+                                            {% else %}
+                                                <span class="status status-pending">Unread</span>
+                                            {% endif %}
+                                        </div>
+                                        <div class="application-description">{{ notif.message }}</div>
+                                        <div class="application-meta">{{ notif.created_at|default:"—" }}</div>
+                                        <div class="application-actions">
+                                            {% if not notif.is_read %}
+                                            <button type="button" class="btn btn-primary" data-admin-notif="read" data-id="{{ notif.id }}">
+                                                Mark Read
+                                            </button>
+                                            {% endif %}
+                                            <button type="button" class="btn btn-danger" data-admin-notif="delete" data-id="{{ notif.id }}">
+                                                Delete
+                                            </button>
+                                        </div>
+                                    </article>
+                                    {% endfor %}
+                                </div>
+                            {% else %}
+                                <div class="empty-state">
+                                    <strong>No notifications</strong>
+                                    Administrator notifications from the backend will appear here.
+                                </div>
+                            {% endif %}
+                        </div>
                     </div>
                 </section>
 
@@ -1342,6 +1913,66 @@
 
             </div>
         </main>
+    </div>
+
+    <!-- Document Preview & Review Modal -->
+    <div id="documentPreviewModal" class="admin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="docModalTitle">
+        <div class="admin-modal-dialog">
+            <div class="admin-modal-header">
+                <div>
+                    <h2 id="docModalTitle">Workshop Verification Document</h2>
+                    <p id="docModalSubtitle">Inspect uploaded proof document before approving or rejecting.</p>
+                </div>
+                <button type="button" class="admin-modal-close" id="closeDocModalBtn" aria-label="Close document viewer">&times;</button>
+            </div>
+            <div class="admin-modal-body">
+                <div id="docModalMeta" class="application-meta" style="margin-bottom:14px;"></div>
+                <div id="docPreviewFrame" class="doc-preview-frame">
+                    <span>Loading verification document...</span>
+                </div>
+                <div id="docModalError" class="inline-card-error" style="margin-top:12px;"></div>
+            </div>
+            <div class="admin-modal-footer">
+                <div id="docModalRejectBox" style="display:none;">
+                    <label for="docModalRejectReason" style="display:block;font-size:12px;font-weight:700;color:var(--navy);margin-bottom:6px;">
+                        Rejection Reason (required to reject)
+                    </label>
+                    <textarea id="docModalRejectReason" rows="2" placeholder="Explain clearly why this workshop application is rejected..." style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:12px;"></textarea>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <a id="docModalOpenTabLink" class="btn btn-light" href="#" target="_blank" rel="noopener" style="display:none;">↗ Open Full Size</a>
+                        <a id="docModalDownloadLink" class="btn btn-light" href="#" target="_blank" rel="noopener" style="display:none;">⬇ Download</a>
+                    </div>
+                    <div id="docModalDecisionBtns" style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-success" id="docModalApproveBtn">✓ Approve Application</button>
+                        <button type="button" class="btn btn-danger" id="docModalRejectBtn">✕ Reject Application</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Reject Application Reason Modal -->
+    <div id="rejectApplicationModal" class="admin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rejectModalTitle">
+        <div class="admin-modal-dialog" style="max-width:480px;">
+            <div class="admin-modal-header">
+                <div>
+                    <h2 id="rejectModalTitle">Reject Workshop Application</h2>
+                    <p id="rejectModalSubtitle">Provide a clear reason for rejecting this application.</p>
+                </div>
+                <button type="button" class="admin-modal-close" id="closeRejectModalBtn" aria-label="Close">&times;</button>
+            </div>
+            <div class="admin-modal-body">
+                <label for="rejectReasonInput" style="display:block;font-size:12px;font-weight:700;color:var(--navy);margin-bottom:6px;">Rejection Reason *</label>
+                <textarea id="rejectReasonInput" rows="3" placeholder="e.g. Uploaded business proof image is unclear or invalid..." style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:13px;"></textarea>
+                <div id="rejectModalError" class="inline-card-error" style="margin-top:10px;"></div>
+            </div>
+            <div class="admin-modal-footer" style="flex-direction:row;justify-content:flex-end;">
+                <button type="button" class="btn btn-light" id="cancelRejectModalBtn">Cancel</button>
+                <button type="button" class="btn btn-danger" id="confirmRejectModalBtn">Confirm Reject</button>
+            </div>
+        </div>
     </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
