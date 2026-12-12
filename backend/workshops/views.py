@@ -23,6 +23,7 @@ from notifications.services import create_notification
 from .models import (
     Workshop,
     WorkshopModerationLog,
+    WorkshopReapprovalRequest,
     WorkshopOwnerApplication,
     WorkshopBranch,
     BranchOperatingHours,
@@ -46,6 +47,8 @@ from .serializers import (
     WorkshopSuspendSerializer,
     WorkshopReactivateSerializer,
     WorkshopModerationLogSerializer,
+    WorkshopReapprovalRequestSerializer,
+    WorkshopReapprovalReviewSerializer,
 )
 
 
@@ -1085,6 +1088,16 @@ class AdminWorkshopReactivateView(APIView):
             performed_by=request.user,
         )
 
+        WorkshopReapprovalRequest.objects.filter(
+            workshop=workshop,
+            status=WorkshopReapprovalRequest.Status.PENDING,
+        ).update(
+            status=WorkshopReapprovalRequest.Status.APPROVED,
+            admin_note=reason,
+            reviewed_by=request.user,
+            reviewed_at=timezone.now(),
+        )
+
         create_notification(
             recipient=workshop.owner,
             notification_type=Notification.NotificationType.WORKSHOP,
@@ -1130,3 +1143,141 @@ class OwnerWorkshopSuspensionStatusView(APIView):
         return Response(
             WorkshopModerationSerializer(workshops, many=True).data
         )
+
+
+class OwnerWorkshopReapprovalListCreateView(generics.ListCreateAPIView):
+    serializer_class = WorkshopReapprovalRequestSerializer
+    permission_classes = [IsWorkshopOwner]
+
+    def get_queryset(self):
+        return (
+            WorkshopReapprovalRequest.objects.filter(
+                workshop__owner=self.request.user
+            )
+            .select_related("workshop", "requested_by", "reviewed_by")
+            .order_by("-created_at")
+        )
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        reapproval = serializer.save(requested_by=self.request.user)
+
+        admins = User.objects.filter(role=User.Role.ADMIN, is_active=True)
+        for admin in admins:
+            create_notification(
+                recipient=admin,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Workshop re-approval requested",
+                message=(
+                    f"{self.request.user.username} requested re-approval for "
+                    f"suspended workshop '{reapproval.workshop.name}'."
+                ),
+                related_url="/admin-dashboard/",
+            )
+
+
+class AdminWorkshopReapprovalListView(generics.ListAPIView):
+    serializer_class = WorkshopReapprovalRequestSerializer
+    permission_classes = [IsAdmin]
+
+    def get_queryset(self):
+        queryset = WorkshopReapprovalRequest.objects.select_related(
+            "workshop", "requested_by", "reviewed_by"
+        ).all()
+
+        req_status = (self.request.query_params.get("status") or "").strip().upper()
+        if req_status and req_status != "ALL":
+            queryset = queryset.filter(status=req_status)
+        elif not req_status:
+            queryset = queryset.filter(
+                status=WorkshopReapprovalRequest.Status.PENDING
+            )
+
+        return queryset.order_by("-created_at")
+
+
+class AdminWorkshopReapprovalReviewView(generics.UpdateAPIView):
+    serializer_class = WorkshopReapprovalReviewSerializer
+    permission_classes = [IsAdmin]
+    http_method_names = ["patch", "options", "head"]
+
+    def get_queryset(self):
+        return WorkshopReapprovalRequest.objects.select_related(
+            "workshop", "workshop__owner", "requested_by"
+        )
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        reapproval = get_object_or_404(
+            WorkshopReapprovalRequest.objects.select_for_update(
+                of=("self",)
+            ).select_related("workshop", "workshop__owner"),
+            pk=serializer.instance.pk,
+        )
+
+        if reapproval.status != WorkshopReapprovalRequest.Status.PENDING:
+            raise ValidationError(
+                "This re-approval request has already been reviewed."
+            )
+
+        new_status = serializer.validated_data["status"]
+        admin_note = (serializer.validated_data.get("admin_note") or "").strip()
+
+        serializer.instance = reapproval
+        serializer.save(
+            admin_note=admin_note,
+            reviewed_by=self.request.user,
+            reviewed_at=timezone.now(),
+        )
+
+        workshop = Workshop.objects.select_for_update().get(
+            pk=reapproval.workshop_id
+        )
+
+        if new_status == WorkshopReapprovalRequest.Status.APPROVED:
+            workshop.is_suspended = False
+            workshop.suspension_reason = ""
+            workshop.suspension_is_indefinite = False
+            workshop.suspension_until = None
+            workshop.suspended_at = None
+            workshop.suspended_by = None
+            workshop.save(
+                update_fields=[
+                    "is_suspended",
+                    "suspension_reason",
+                    "suspension_is_indefinite",
+                    "suspension_until",
+                    "suspended_at",
+                    "suspended_by",
+                    "updated_at",
+                ]
+            )
+
+            WorkshopModerationLog.objects.create(
+                workshop=workshop,
+                action=WorkshopModerationLog.Action.REACTIVATE,
+                reason=admin_note or "Re-approval request approved by admin.",
+                performed_by=self.request.user,
+            )
+
+            create_notification(
+                recipient=workshop.owner,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Workshop re-approval approved",
+                message=(
+                    f"Your re-approval request for '{workshop.name}' has been "
+                    "approved and your workshop is now active again."
+                ),
+                related_url="/workshop-dashboard/",
+            )
+        else:
+            create_notification(
+                recipient=workshop.owner,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Workshop re-approval rejected",
+                message=(
+                    f"Your re-approval request for '{workshop.name}' was "
+                    f"rejected. Reason: {admin_note}"
+                ),
+                related_url="/workshop-dashboard/",
+            )

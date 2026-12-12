@@ -143,6 +143,54 @@ class WorkshopModerationLog(models.Model):
         return f"{self.workshop.name} - {self.action}"
 
 
+class WorkshopReapprovalRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+
+    workshop = models.ForeignKey(
+        Workshop,
+        on_delete=models.CASCADE,
+        related_name="reapproval_requests",
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="workshop_reapproval_requests",
+    )
+    message = models.TextField()
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    admin_note = models.TextField(blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_reapproval_requests",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workshop"],
+                condition=Q(status="PENDING"),
+                name="one_pending_reapproval_per_workshop",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Re-approval #{self.pk} - {self.workshop.name} ({self.status})"
+
+
 class WorkshopBranch(models.Model):
     workshop = models.ForeignKey(
         Workshop,

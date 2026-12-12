@@ -26,6 +26,9 @@ from .views import (
     AdminWorkshopReactivateView,
     AdminWorkshopModerationHistoryView,
     OwnerWorkshopSuspensionStatusView,
+    OwnerWorkshopReapprovalListCreateView,
+    AdminWorkshopReapprovalListView,
+    AdminWorkshopReapprovalReviewView,
 )
 
 urlpatterns = [
@@ -76,6 +79,21 @@ urlpatterns = [
         "owner/suspension-status/",
         OwnerWorkshopSuspensionStatusView.as_view(),
         name="owner-workshop-suspension-status",
+    ),
+    path(
+        "owner/reapproval-requests/",
+        OwnerWorkshopReapprovalListCreateView.as_view(),
+        name="owner-workshop-reapproval-list-create",
+    ),
+    path(
+        "admin/moderation/reapproval-requests/",
+        AdminWorkshopReapprovalListView.as_view(),
+        name="admin-workshop-reapproval-list",
+    ),
+    path(
+        "admin/moderation/reapproval-requests/<int:pk>/review/",
+        AdminWorkshopReapprovalReviewView.as_view(),
+        name="admin-workshop-reapproval-review",
     ),
 
     # Public / customer workshop discovery

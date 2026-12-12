@@ -1232,3 +1232,110 @@ class WorkshopModerationAndSuspensionTests(APITestCase):
             ).status_code,
             status.HTTP_403_FORBIDDEN,
         )
+
+    def test_suspended_owner_reapproval_request_and_admin_review_workflow(self):
+        # Non-suspended workshop cannot request re-approval.
+        self.client.force_authenticate(user=self.owner)
+        not_susp_res = self.client.post(
+            "/api/workshops/owner/reapproval-requests/",
+            {"workshop": self.workshop.id, "message": "Please approve."},
+            format="json",
+        )
+        self.assertEqual(not_susp_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Admin suspends workshop.
+        self.client.force_authenticate(user=self.admin)
+        self.client.post(
+            f"/api/workshops/admin/moderation/workshops/{self.workshop.id}/suspend/",
+            {"reason": "Compliance check", "indefinite": True},
+            format="json",
+        )
+
+        # Owner submits re-approval request -> admin notified.
+        self.client.force_authenticate(user=self.owner)
+        req_res = self.client.post(
+            "/api/workshops/owner/reapproval-requests/",
+            {
+                "workshop": self.workshop.id,
+                "message": "We resolved all compliance issues.",
+            },
+            format="json",
+        )
+        self.assertEqual(req_res.status_code, status.HTTP_201_CREATED)
+        req_id = req_res.data["id"]
+        self.assertTrue(
+            self.Notification.objects.filter(
+                recipient=self.admin,
+                title="Workshop re-approval requested",
+            ).exists()
+        )
+
+        # Duplicate pending re-approval request is rejected.
+        dup_res = self.client.post(
+            "/api/workshops/owner/reapproval-requests/",
+            {"workshop": self.workshop.id, "message": "Duplicate request"},
+            format="json",
+        )
+        self.assertEqual(dup_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Owner suspension-status includes latest_reapproval_request.
+        status_res = self.client.get("/api/workshops/owner/suspension-status/")
+        self.assertEqual(
+            status_res.data[0]["latest_reapproval_request"]["status"],
+            "PENDING",
+        )
+
+        # Admin rejects without reason -> 400.
+        self.client.force_authenticate(user=self.admin)
+        bad_reject = self.client.patch(
+            f"/api/workshops/admin/moderation/reapproval-requests/{req_id}/review/",
+            {"status": "REJECTED", "admin_note": ""},
+            format="json",
+        )
+        self.assertEqual(bad_reject.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Admin rejects with reason -> workshop stays suspended.
+        reject_res = self.client.patch(
+            f"/api/workshops/admin/moderation/reapproval-requests/{req_id}/review/",
+            {"status": "REJECTED", "admin_note": "Need updated fire certificate"},
+            format="json",
+        )
+        self.assertEqual(reject_res.status_code, status.HTTP_200_OK)
+        self.workshop.refresh_from_db()
+        self.assertTrue(self.workshop.is_suspended)
+
+        # Owner submits a fresh re-approval request after rejection.
+        self.client.force_authenticate(user=self.owner)
+        req2_res = self.client.post(
+            "/api/workshops/owner/reapproval-requests/",
+            {
+                "workshop": self.workshop.id,
+                "message": "Fire certificate uploaded and verified.",
+            },
+            format="json",
+        )
+        self.assertEqual(req2_res.status_code, status.HTTP_201_CREATED)
+        req2_id = req2_res.data["id"]
+
+        # Admin approves -> workshop is automatically reactivated & logged.
+        self.client.force_authenticate(user=self.admin)
+        list_res = self.client.get(
+            "/api/workshops/admin/moderation/reapproval-requests/"
+        )
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_res.data), 1)
+        self.assertEqual(list_res.data[0]["id"], req2_id)
+
+        approve_res = self.client.patch(
+            f"/api/workshops/admin/moderation/reapproval-requests/{req2_id}/review/",
+            {"status": "APPROVED", "admin_note": "Verified, welcome back"},
+            format="json",
+        )
+        self.assertEqual(approve_res.status_code, status.HTTP_200_OK)
+        self.workshop.refresh_from_db()
+        self.assertFalse(self.workshop.is_suspended)
+
+        history_res = self.client.get(
+            f"/api/workshops/admin/moderation/workshops/{self.workshop.id}/history/"
+        )
+        self.assertEqual(history_res.data[0]["action"], "REACTIVATE")

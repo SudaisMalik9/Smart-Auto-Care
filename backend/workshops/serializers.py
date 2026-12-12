@@ -4,6 +4,7 @@ from rest_framework import serializers
 from .models import (
     Workshop,
     WorkshopModerationLog,
+    WorkshopReapprovalRequest,
     WorkshopOwnerApplication,
     WorkshopBranch,
     BranchOperatingHours,
@@ -437,6 +438,7 @@ class WorkshopModerationSerializer(serializers.ModelSerializer):
         read_only=True,
         allow_null=True,
     )
+    latest_reapproval_request = serializers.SerializerMethodField()
 
     class Meta:
         model = Workshop
@@ -455,8 +457,22 @@ class WorkshopModerationSerializer(serializers.ModelSerializer):
             "suspension_until",
             "suspended_at",
             "suspended_by_username",
+            "latest_reapproval_request",
         ]
         read_only_fields = fields
+
+    def get_latest_reapproval_request(self, obj):
+        latest = obj.reapproval_requests.order_by("-created_at").first()
+        if latest is None:
+            return None
+        return {
+            "id": latest.id,
+            "status": latest.status,
+            "message": latest.message,
+            "admin_note": latest.admin_note,
+            "created_at": latest.created_at,
+            "reviewed_at": latest.reviewed_at,
+        }
 
 
 class WorkshopSuspendSerializer(serializers.Serializer):
@@ -547,3 +563,102 @@ class WorkshopModerationLogSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = fields
+
+
+class WorkshopReapprovalRequestSerializer(serializers.ModelSerializer):
+    workshop_name = serializers.CharField(source="workshop.name", read_only=True)
+    requested_by_username = serializers.CharField(
+        source="requested_by.username",
+        read_only=True,
+    )
+    reviewed_by_username = serializers.CharField(
+        source="reviewed_by.username",
+        read_only=True,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = WorkshopReapprovalRequest
+        fields = [
+            "id",
+            "workshop",
+            "workshop_name",
+            "requested_by_username",
+            "message",
+            "status",
+            "admin_note",
+            "reviewed_by_username",
+            "reviewed_at",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "workshop_name",
+            "requested_by_username",
+            "status",
+            "admin_note",
+            "reviewed_by_username",
+            "reviewed_at",
+            "created_at",
+            "updated_at",
+        ]
+
+    def validate_message(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError(
+                "Please explain why your workshop should be re-approved."
+            )
+        if len(cleaned) > 2000:
+            raise serializers.ValidationError(
+                "Message must not exceed 2000 characters."
+            )
+        return cleaned
+
+    def validate_workshop(self, workshop):
+        request = self.context.get("request")
+        if request and workshop.owner_id != request.user.id:
+            raise serializers.ValidationError(
+                "You can only request re-approval for your own workshop."
+            )
+
+        workshop.refresh_suspension_status(save=True)
+        if not workshop.is_suspended:
+            raise serializers.ValidationError(
+                "This workshop is not currently suspended."
+            )
+
+        if WorkshopReapprovalRequest.objects.filter(
+            workshop=workshop,
+            status=WorkshopReapprovalRequest.Status.PENDING,
+        ).exists():
+            raise serializers.ValidationError(
+                "A pending re-approval request already exists for this workshop."
+            )
+
+        return workshop
+
+
+class WorkshopReapprovalReviewSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WorkshopReapprovalRequest
+        fields = ["status", "admin_note"]
+
+    def validate_status(self, value):
+        if value not in (
+            WorkshopReapprovalRequest.Status.APPROVED,
+            WorkshopReapprovalRequest.Status.REJECTED,
+        ):
+            raise serializers.ValidationError(
+                "Re-approval request can only be APPROVED or REJECTED."
+            )
+        return value
+
+    def validate(self, attrs):
+        if attrs["status"] == WorkshopReapprovalRequest.Status.REJECTED:
+            if not (attrs.get("admin_note") or "").strip():
+                raise serializers.ValidationError(
+                    {"admin_note": "A rejection reason is required."}
+                )
+        return attrs
