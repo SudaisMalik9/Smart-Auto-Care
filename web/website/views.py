@@ -3224,3 +3224,253 @@ def workshop_operating_hours_delete(request, hours_id):
 # STAFF, INVITATIONS & WORKING HOURS MANAGEMENT
 # ---------------------------------------------------------
 
+@require_POST
+def workshop_staff_invite(request, branch_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    email = request.POST.get("email", "").strip().lower()
+    if not email or not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+        messages.error(request, "Please enter a valid mechanic email address.")
+        return _dashboard_section_redirect("mechanics")
+
+    status_code, data = backend_authenticated_request(
+        "staff/invitations/",
+        token,
+        "POST",
+        {"branch_id": branch_id, "email": email},
+    )
+
+    if status_code == 401:
+        _clear_website_session(request)
+        return redirect("qr_pairing")
+
+    if 200 <= status_code < 300:
+        acc_token = (
+            data.get("acceptance_token")
+            if isinstance(data, dict)
+            else None
+        )
+        msg = "Mechanic invitation created successfully."
+        if acc_token:
+            msg = f"Mechanic invitation created. Acceptance token: {acc_token}"
+        messages.success(request, msg)
+    else:
+        messages.error(
+            request,
+            backend_error_message(data, "Unable to create mechanic invitation."),
+        )
+
+    return _dashboard_section_redirect("mechanics")
+
+
+@require_POST
+def workshop_staff_invitation_revoke(request, invitation_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    status_code, data = backend_authenticated_request(
+        f"staff/invitations/{invitation_id}/revoke/",
+        token,
+        "POST",
+        {},
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Invitation revoked successfully.",
+        "Unable to revoke invitation.",
+        "mechanics",
+    )
+
+
+@require_POST
+def workshop_staff_edit(request, staff_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    position = request.POST.get("position", "").strip().upper()
+    valid_positions = {choice[0] for choice in STAFF_POSITION_CHOICES}
+    if position not in valid_positions:
+        messages.error(request, "Select a valid staff position.")
+        return _dashboard_section_redirect("mechanics")
+
+    raw_depts = request.POST.getlist("departments")
+    department_ids = []
+    for raw_id in raw_depts:
+        text = str(raw_id).strip()
+        if not text:
+            continue
+        if not text.isdigit():
+            messages.error(request, "Invalid department selection.")
+            return _dashboard_section_redirect("mechanics")
+        department_ids.append(int(text))
+
+    payload = {
+        "position": position,
+        "departments": department_ids,
+    }
+
+    status_code, data = backend_authenticated_request(
+        f"staff/{staff_id}/",
+        token,
+        "PATCH",
+        payload,
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Staff member updated successfully.",
+        "Unable to update staff member.",
+        "mechanics",
+    )
+
+
+@require_POST
+def workshop_staff_deactivate(request, staff_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    status_code, data = backend_authenticated_request(
+        f"staff/{staff_id}/deactivate/",
+        token,
+        "POST",
+        {},
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Staff member deactivated successfully.",
+        "Unable to deactivate staff member.",
+        "mechanics",
+    )
+
+
+def _staff_working_hours_payload(request):
+    weekday_text = request.POST.get("weekday", "").strip()
+    try:
+        weekday = int(weekday_text)
+    except (TypeError, ValueError):
+        return None, "Select a valid weekday."
+
+    if weekday < 0 or weekday > 6:
+        return None, "Select a valid weekday."
+
+    is_day_off = request.POST.get("is_day_off") in ("on", "true", "True", "1")
+    if is_day_off:
+        return {
+            "weekday": weekday,
+            "is_day_off": True,
+            "start_time": None,
+            "end_time": None,
+        }, None
+
+    start_time = _normalize_time_value(request.POST.get("start_time"))
+    end_time = _normalize_time_value(request.POST.get("end_time"))
+
+    if not start_time or not end_time:
+        return None, "Start and end times are required for a working day."
+
+    if _time_to_seconds(end_time) <= _time_to_seconds(start_time):
+        return None, "End time must be later than start time."
+
+    return {
+        "weekday": weekday,
+        "is_day_off": False,
+        "start_time": start_time,
+        "end_time": end_time,
+    }, None
+
+
+@require_POST
+def workshop_staff_working_hours_add(request, staff_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    payload, error = _staff_working_hours_payload(request)
+    if error:
+        messages.error(request, error)
+        return _dashboard_section_redirect("mechanics")
+
+    status_code, data = backend_authenticated_request(
+        f"staff/{staff_id}/working-hours/",
+        token,
+        "POST",
+        payload,
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Staff working hours saved.",
+        "Unable to save staff working hours.",
+        "mechanics",
+    )
+
+
+@require_POST
+def workshop_staff_working_hours_edit(request, staff_id, hours_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    payload, error = _staff_working_hours_payload(request)
+    if error:
+        messages.error(request, error)
+        return _dashboard_section_redirect("mechanics")
+
+    status_code, data = backend_authenticated_request(
+        f"staff/{staff_id}/working-hours/{hours_id}/",
+        token,
+        "PATCH",
+        payload,
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Staff working hours updated.",
+        "Unable to update staff working hours.",
+        "mechanics",
+    )
+
+
+@require_POST
+def workshop_staff_working_hours_delete(request, staff_id, hours_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    status_code, data = backend_authenticated_request(
+        f"staff/{staff_id}/working-hours/{hours_id}/",
+        token,
+        "DELETE",
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Staff working hours removed.",
+        "Unable to remove staff working hours.",
+        "mechanics",
+    )
+
+
+# ---------------------------------------------------------
+# REPAIR JOBS, INSPECTIONS & TASKS MANAGEMENT
+# ---------------------------------------------------------
+

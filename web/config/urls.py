@@ -190,6 +190,43 @@ urlpatterns = [
         name="workshop_operating_hours_delete",
     ),
 
+    # Workshop Staff, Invitations & Working Hours
+    path(
+        "workshop-staff/invitations/<int:branch_id>/create/",
+        views.workshop_staff_invite,
+        name="workshop_staff_invite",
+    ),
+    path(
+        "workshop-staff/invitations/<int:invitation_id>/revoke/",
+        views.workshop_staff_invitation_revoke,
+        name="workshop_staff_invitation_revoke",
+    ),
+    path(
+        "workshop-staff/<int:staff_id>/edit/",
+        views.workshop_staff_edit,
+        name="workshop_staff_edit",
+    ),
+    path(
+        "workshop-staff/<int:staff_id>/deactivate/",
+        views.workshop_staff_deactivate,
+        name="workshop_staff_deactivate",
+    ),
+    path(
+        "workshop-staff/<int:staff_id>/working-hours/add/",
+        views.workshop_staff_working_hours_add,
+        name="workshop_staff_working_hours_add",
+    ),
+    path(
+        "workshop-staff/<int:staff_id>/working-hours/<int:hours_id>/edit/",
+        views.workshop_staff_working_hours_edit,
+        name="workshop_staff_working_hours_edit",
+    ),
+    path(
+        "workshop-staff/<int:staff_id>/working-hours/<int:hours_id>/delete/",
+        views.workshop_staff_working_hours_delete,
+        name="workshop_staff_working_hours_delete",
+    ),
+
     # Workshop Owner Authentication
     path(
         "workshop-login/",
