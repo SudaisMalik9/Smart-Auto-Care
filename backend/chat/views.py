@@ -116,6 +116,7 @@ class ConversationListCreateView(APIView):
         )
         return Response(serializer.data)
 
+    @transaction.atomic
     def post(self, request):
         if request.user.role != "CUSTOMER":
             return Response(
@@ -133,7 +134,7 @@ class ConversationListCreateView(APIView):
             )
 
         branch = get_object_or_404(
-            WorkshopBranch,
+            WorkshopBranch.objects.select_related("workshop", "workshop__owner"),
             pk=branch_id,
             is_active=True,
             workshop__is_active=True,
@@ -150,6 +151,17 @@ class ConversationListCreateView(APIView):
         conversation = serializer.save(
             customer=customer,
             branch=branch,
+        )
+
+        create_notification(
+            recipient=branch.workshop.owner,
+            notification_type=Notification.NotificationType.SYSTEM,
+            title="New customer conversation",
+            message=(
+                f"{request.user.username} started a conversation with "
+                f"{branch.workshop.name} - {branch.name}."
+            ),
+            related_url=f"/chat/conversations/{conversation.pk}/messages/",
         )
 
         return Response(

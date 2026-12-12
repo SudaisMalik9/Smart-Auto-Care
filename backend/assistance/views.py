@@ -201,6 +201,29 @@ class RequestMechanicView(APIView):
                 related_url="/assistance/requests/",
             )
 
+            available_mechanics = MechanicProfile.objects.filter(
+                is_available=True,
+                user__role=Role.MECHANIC,
+                user__is_active=True,
+                user__branch_memberships__branch=branch,
+                user__branch_memberships__position=BranchStaff.Position.MECHANIC,
+                user__branch_memberships__is_active=True,
+            ).exclude(
+                user_id=branch.workshop.owner_id
+            ).distinct().select_related("user")
+
+            for mechanic_profile in available_mechanics:
+                create_notification(
+                    recipient=mechanic_profile.user,
+                    notification_type=Notification.NotificationType.MECHANIC_ASSIGNMENT,
+                    title="Roadside assistance needed",
+                    message=(
+                        f"{request.user.username} requested roadside assistance "
+                        f"at {branch.workshop.name} - {branch.name}."
+                    ),
+                    related_url="/assistance/requests/",
+                )
+
         return Response(AssistanceRequestSerializer(assistance_request).data)
 
 
