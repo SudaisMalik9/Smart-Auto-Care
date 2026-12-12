@@ -601,6 +601,222 @@
             min-width: 0;
         }
 
+        .nav-badge {
+            display: inline-block;
+            margin-left: 6px;
+            padding: 2px 7px;
+            border-radius: 999px;
+            background: #2563EB;
+            color: #FFFFFF;
+            font-size: 11px;
+            font-weight: 700;
+            vertical-align: middle;
+        }
+
+        .nav-item.active .nav-badge {
+            background: #FFFFFF;
+            color: var(--primary);
+        }
+
+        .inline-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            margin-top: 10px;
+        }
+
+        .secondary-action-button {
+            background: #EDF3F9;
+            color: var(--navy);
+            border: 1px solid var(--border);
+        }
+
+        .secondary-action-button:hover {
+            background: #DCE8F5;
+            color: var(--navy);
+        }
+
+        .compact-btn {
+            padding: 6px 11px;
+            font-size: 11px;
+        }
+
+        .info-notice {
+            background: var(--light-blue);
+            border: 1px solid #C9DDF6;
+            border-radius: 10px;
+            padding: 14px 16px;
+            color: var(--navy);
+            font-size: 13px;
+            margin-bottom: 16px;
+        }
+
+        .booking-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+        .booking-details p {
+            margin-bottom: 5px;
+            font-size: 13px;
+        }
+
+        .subpanel-box {
+            margin-top: 14px;
+            padding: 14px;
+            background: var(--background);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+        }
+
+        .subpanel-box h4 {
+            color: var(--navy);
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+
+        .item-row {
+            display: grid;
+            grid-template-columns: 120px 1fr 80px 120px auto;
+            gap: 8px;
+            align-items: end;
+            margin-bottom: 10px;
+        }
+
+        .chat-shell {
+            display: grid;
+            grid-template-columns: minmax(260px, 330px) 1fr;
+            gap: 18px;
+            align-items: start;
+        }
+
+        .chat-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .chat-conv-item {
+            width: 100%;
+            text-align: left;
+            border: 1px solid var(--border);
+            border-radius: 11px;
+            background: var(--white);
+            padding: 13px 14px;
+            cursor: pointer;
+            transition: border-color 0.15s ease, background 0.15s ease;
+        }
+
+        .chat-conv-item:hover,
+        .chat-conv-item.active {
+            border-color: var(--primary);
+            background: var(--light-blue);
+        }
+
+        .chat-conv-title {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            font-weight: 700;
+            color: var(--navy);
+            font-size: 14px;
+            margin-bottom: 4px;
+        }
+
+        .chat-conv-meta {
+            font-size: 12px;
+            color: var(--muted);
+            line-height: 1.45;
+        }
+
+        .chat-thread-box {
+            background: var(--white);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            display: flex;
+            flex-direction: column;
+            min-height: 430px;
+            overflow: hidden;
+        }
+
+        .chat-thread-header {
+            padding: 16px 18px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            background: var(--background);
+        }
+
+        .chat-messages {
+            flex: 1;
+            padding: 16px;
+            overflow-y: auto;
+            max-height: 360px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .chat-bubble {
+            max-width: 78%;
+            padding: 11px 14px;
+            border-radius: 12px;
+            font-size: 13px;
+            line-height: 1.5;
+            border: 1px solid var(--border);
+            background: var(--background);
+            color: var(--text);
+            align-self: flex-start;
+        }
+
+        .chat-bubble.mine {
+            background: var(--primary);
+            color: #FFFFFF;
+            border-color: var(--primary);
+            align-self: flex-end;
+        }
+
+        .chat-bubble-meta {
+            font-size: 11px;
+            margin-top: 5px;
+            opacity: 0.8;
+        }
+
+        .chat-composer {
+            padding: 13px 16px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            gap: 10px;
+            background: var(--white);
+        }
+
+        .chat-composer input {
+            flex: 1;
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font: inherit;
+            font-size: 13px;
+        }
+
+        @media (max-width: 820px) {
+            .chat-shell {
+                grid-template-columns: 1fr;
+            }
+
+            .item-row {
+                grid-template-columns: 1fr;
+            }
+        }
+
         .footer {
             border-top: 1px solid var(--border);
             margin-top: 35px;
@@ -769,6 +985,66 @@
             z-index: 10001;
         }
 
+        .live-sync-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 11px;
+            border-radius: 999px;
+            background: #E8F5E9;
+            color: #2E7D32;
+            border: 1px solid #C8E6C9;
+            font-size: 11px;
+            font-weight: 700;
+        }
+        .live-sync-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #2E7D32;
+        }
+        .live-sync-pill.offline {
+            background: #FFF3D6;
+            color: #8A5A00;
+            border-color: #F3DFB9;
+        }
+        .live-sync-pill.offline .live-sync-dot { background: #8A5A00; }
+
+        .workshop-toast {
+            position: fixed;
+            right: 22px;
+            bottom: 22px;
+            z-index: 10002;
+            max-width: 380px;
+            background: #102A43;
+            color: #fff;
+            padding: 13px 16px;
+            border-radius: 10px;
+            box-shadow: 0 10px 28px rgba(16, 42, 67, 0.22);
+            font-size: 13px;
+            line-height: 1.5;
+            display: none;
+            align-items: center;
+            gap: 12px;
+        }
+        .workshop-toast.show { display: flex; }
+        .workshop-toast button {
+            border: 0;
+            border-radius: 6px;
+            padding: 6px 10px;
+            background: #2563EB;
+            color: #fff;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        input:disabled, select:disabled {
+            background: #EDF2F7 !important;
+            color: #94A3B8 !important;
+            cursor: not-allowed;
+        }
     </style>
 </head>
 
@@ -789,8 +1065,13 @@
             <a href="#bookings" class="nav-item">Bookings</a>
             <a href="#jobs" class="nav-item">Jobs</a>
             <a href="#services" class="nav-item">Services</a>
-            <a href="#mechanics" class="nav-item">Mechanics & Staff</a>
-            <a href="#notifications" class="nav-item">Notifications</a>
+            <a href="#mechanics" class="nav-item">Mechanics &amp; Staff</a>
+            <a href="#billing" class="nav-item">Billing &amp; Invoices</a>
+            <a href="#chat" class="nav-item">Customer Chat</a>
+            <a href="#assistance" class="nav-item">Roadside Assistance</a>
+            <a href="#notifications" class="nav-item" id="workshopNavNotifications">
+                Notifications<span class="nav-badge" id="workshopUnreadBadge" {% if not unread_notification_count %}style="display:none;"{% endif %}>{{ unread_notification_count|default:0 }}</span>
+            </a>
             <a href="#settings" class="nav-item">Settings</a>
         </nav>
 
@@ -808,10 +1089,16 @@
                 <p>Manage your workshop activities in one place.</p>
             </div>
 
-            <form method="POST" action="{% url 'website_logout' %}">
-                {% csrf_token %}
-                <button type="submit" class="logout-button">Logout</button>
-            </form>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                <span class="live-sync-pill" id="workshopLiveSyncPill" title="Automatically stays synced with backend updates">
+                    <span class="live-sync-dot"></span>
+                    <span id="workshopLiveSyncText">Live Sync</span>
+                </span>
+                <form method="POST" action="{% url 'website_logout' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="logout-button">Logout</button>
+                </form>
+            </div>
         </header>
 
         <section class="welcome">
@@ -829,6 +1116,8 @@
             </p>
         </section>
 
+        {{ suspension_status|json_script:"initial-suspension-data" }}
+        <div id="workshopSuspensionBannerSlot">
         {% if suspension_status %}
             <section class="suspension-banner"
                      id="workshopSuspensionBanner"
@@ -840,14 +1129,11 @@
                 <p><strong>Reason:</strong> {{ suspension_status.reason|default:"No reason provided." }}</p>
 
                 {% if suspension_status.indefinite %}
-                    <p class="suspension-time">Suspension duration: Indefinite ? No expiry</p>
+                    <p class="suspension-time">Suspension duration: Indefinite &mdash; No expiry</p>
                 {% else %}
                     <p class="suspension-time">
                         Suspension ends:
                         <span id="suspensionEndDate">{{ suspension_status.suspension_until }}</span>
-                    </p>
-                    <p class="suspension-time">
-                        Time remaining: <span id="suspensionCountdown">Calculating...</span>
                     </p>
                 {% endif %}
 
@@ -862,55 +1148,8 @@
                     <p class="reapproval-note">Request submission is pending backend API integration. This button does not send a request yet.</p>
                 </div>
             </section>
-
-            {% if not suspension_status.indefinite %}
-                <script>
-                (function () {
-                    const banner = document.getElementById("workshopSuspensionBanner");
-                    if (!banner) return;
-
-                    const untilValue = banner.dataset.until;
-                    const endTime = new Date(untilValue).getTime();
-                    const countdown = document.getElementById("suspensionCountdown");
-                    const endDate = document.getElementById("suspensionEndDate");
-
-                    if (!untilValue || !Number.isFinite(endTime)) {
-                        countdown.textContent = "End time unavailable";
-                        return;
-                    }
-
-                    if (endDate) {
-                        endDate.textContent = new Date(endTime).toLocaleString();
-                    }
-
-                    function updateCountdown() {
-                        const remaining = endTime - Date.now();
-
-                        if (remaining <= 0) {
-                            banner.style.display = "none";
-                            return;
-                        }
-
-                        const totalMinutes = Math.floor(remaining / 60000);
-                        const days = Math.floor(totalMinutes / 1440);
-                        const hours = Math.floor((totalMinutes % 1440) / 60);
-                        const minutes = totalMinutes % 60;
-
-                        countdown.textContent =
-                            days + " days, " +
-                            hours + " hours, " +
-                            minutes + " minutes";
-                    }
-
-                    updateCountdown();
-                    const timer = setInterval(function () {
-                        updateCountdown();
-                        if (endTime <= Date.now()) clearInterval(timer);
-                    }, 1000);
-                })();
-                </script>
-            {% endif %}
         {% endif %}
+        </div>
 
         {% if messages %}
             <div class="dashboard-messages">
@@ -968,27 +1207,75 @@
                         Currently active services across your branches.
                     </p>
                 </article>
+
+                <article class="card">
+                    <p class="card-label">Total Bookings</p>
+                    <p class="card-value">{{ total_bookings|default:0 }}</p>
+                    <p class="card-description">
+                        Customer appointments across your branches.
+                    </p>
+                </article>
+
+                <article class="card">
+                    <p class="card-label">Repair Jobs</p>
+                    <p class="card-value">{{ total_repair_jobs|default:0 }}</p>
+                    <p class="card-description">
+                        Active and completed vehicle repair jobs.
+                    </p>
+                </article>
+
+                <article class="card">
+                    <p class="card-label">Invoices Issued</p>
+                    <p class="card-value">{{ total_invoices|default:0 }}</p>
+                    <p class="card-description">
+                        PKR {{ total_collected|default:"0.00" }} collected &middot; PKR {{ total_balance_due|default:"0.00" }} due
+                    </p>
+                </article>
             </div>
 
             <div class="info-grid" style="margin-top: 18px;">
                 <div class="panel">
-                    <h3>Bookings</h3>
+                    <h3>Bookings &amp; Repair Jobs</h3>
                     <p>
-                        Review customer appointments, confirm or reject
-                        requests and track their service progress.
+                        Review customer appointments, confirm or reject requests,
+                        create repair jobs, record inspections, and manage tasks.
                     </p>
-                    <a href="#bookings" class="status status-primary"
-                       style="text-decoration:none;">Manage Bookings</a>
+                    <div class="inline-actions">
+                        <a href="#bookings" class="status status-primary" style="text-decoration:none;">Manage Bookings</a>
+                        <a href="#jobs" class="status status-primary" style="text-decoration:none;">Manage Jobs</a>
+                    </div>
                 </div>
 
                 <div class="panel">
-                    <h3>Mechanics & Staff</h3>
+                    <h3>Mechanics &amp; Staff</h3>
                     <p>
-                        View staff information associated with your
-                        registered workshop branches.
+                        Invite mechanics by email, manage staff roles, departments,
+                        working hours, and pending invitations ({{ total_pending_invitations|default:0 }} pending).
                     </p>
                     <a href="#mechanics" class="status status-primary"
-                       style="text-decoration:none;">View Staff</a>
+                       style="text-decoration:none;">Manage Staff</a>
+                </div>
+
+                <div class="panel">
+                    <h3>Billing &amp; Invoices</h3>
+                    <p>
+                        Create itemized repair invoices, upload bill images,
+                        and record customer cash payments.
+                    </p>
+                    <a href="#billing" class="status status-primary"
+                       style="text-decoration:none;">Open Billing</a>
+                </div>
+
+                <div class="panel">
+                    <h3>Customer Chat &amp; Roadside Assistance</h3>
+                    <p>
+                        Respond to customer enquiries ({{ total_chat_conversations|default:0 }} conversations)
+                        and monitor roadside assistance requests ({{ total_assistance_requests|default:0 }}).
+                    </p>
+                    <div class="inline-actions">
+                        <a href="#chat" class="status status-primary" style="text-decoration:none;">Open Chat</a>
+                        <a href="#assistance" class="status status-primary" style="text-decoration:none;">Roadside Assistance</a>
+                    </div>
                 </div>
             </div>
         </section>
@@ -1363,25 +1650,84 @@
                                         {% endif %}
 
                                         <div style="margin-top: 20px;">
-                                            <h3>Departments</h3>
+                                            <div class="branch-heading">
+                                                <h3>Departments</h3>
+                                                <span class="status status-primary">{{ branch.departments|length }} Departments</span>
+                                            </div>
+
+                                            {% if branch.is_active %}
+                                                <details class="service-edit-details" style="margin-top: 8px;">
+                                                    <summary>Add Department</summary>
+                                                    <div class="service-form-panel">
+                                                        <h4>Add Department to {{ branch.name }}</h4>
+                                                        <form method="POST" action="{% url 'workshop_department_add' branch.id %}">
+                                                            {% csrf_token %}
+                                                            <div class="service-form-grid">
+                                                                <div class="service-form-field">
+                                                                    <label for="dept-name-{{ branch.id }}">Department Name *</label>
+                                                                    <input type="text" id="dept-name-{{ branch.id }}" name="name" maxlength="100" required placeholder="e.g. Engine & Diagnostics">
+                                                                </div>
+                                                                <div class="service-form-field full-width">
+                                                                    <label for="dept-desc-{{ branch.id }}">Description</label>
+                                                                    <textarea id="dept-desc-{{ branch.id }}" name="description" placeholder="Optional department details"></textarea>
+                                                                </div>
+                                                            </div>
+                                                            <div class="service-form-actions">
+                                                                <button type="submit" class="service-action-button">Add Department</button>
+                                                            </div>
+                                                        </form>
+                                                    </div>
+                                                </details>
+                                            {% endif %}
 
                                             {% if branch.departments %}
                                                 <div class="service-list">
                                                     {% for department in branch.departments %}
                                                         <div class="service-card">
-                                                            <h4>{{ department.name }}</h4>
+                                                            <div class="branch-heading">
+                                                                <h4>{{ department.name }}</h4>
+                                                                {% if department.is_active %}
+                                                                    <span class="status status-active">Active</span>
+                                                                {% else %}
+                                                                    <span class="status status-inactive">Inactive</span>
+                                                                {% endif %}
+                                                            </div>
                                                             <p>
                                                                 {{ department.description|default:"No description provided" }}
                                                             </p>
 
-                                                            {% if department.is_active %}
-                                                                <span class="status status-active">
-                                                                    Active
-                                                                </span>
-                                                            {% else %}
-                                                                <span class="status status-inactive">
-                                                                    Inactive
-                                                                </span>
+                                                            {% if department.is_active and branch.is_active %}
+                                                                <details class="service-edit-details">
+                                                                    <summary>Edit Department</summary>
+                                                                    <div class="service-form-panel">
+                                                                        <form method="POST" action="{% url 'workshop_department_edit' department.id %}">
+                                                                            {% csrf_token %}
+                                                                            <div class="service-form-grid">
+                                                                                <div class="service-form-field full-width">
+                                                                                    <label for="edit-dept-name-{{ department.id }}">Department Name *</label>
+                                                                                    <input type="text" id="edit-dept-name-{{ department.id }}" name="name" value="{{ department.name }}" maxlength="100" required>
+                                                                                </div>
+                                                                                <div class="service-form-field full-width">
+                                                                                    <label for="edit-dept-desc-{{ department.id }}">Description</label>
+                                                                                    <textarea id="edit-dept-desc-{{ department.id }}" name="description">{{ department.description|default:'' }}</textarea>
+                                                                                </div>
+                                                                            </div>
+                                                                            <div class="service-form-actions">
+                                                                                <button type="submit" class="service-action-button">Save Department</button>
+                                                                            </div>
+                                                                        </form>
+                                                                    </div>
+                                                                </details>
+
+                                                                <form method="POST"
+                                                                      action="{% url 'workshop_department_deactivate' department.id %}"
+                                                                      style="margin-top: 10px;"
+                                                                      onsubmit="return confirm('Deactivate this department?');">
+                                                                    {% csrf_token %}
+                                                                    <button type="submit" class="service-action-button service-deactivate-button compact-btn">
+                                                                        Deactivate Department
+                                                                    </button>
+                                                                </form>
                                                             {% endif %}
                                                         </div>
                                                     {% endfor %}
@@ -1393,58 +1739,102 @@
                                             {% endif %}
                                         </div>
 
-                                        <div style="margin-top: 20px;">
-                                            <h3>Operating Hours</h3>
+                                        <div style="margin-top: 22px;">
+                                            <div class="branch-heading">
+                                                <h3>Operating Hours (Weekly Schedule)</h3>
+                                                <span class="status status-primary">{{ branch.operating_hours|length }}/7 Configured</span>
+                                            </div>
 
-                                            {% if branch.operating_hours %}
-                                                <div class="table-wrap">
-                                                    <table>
-                                                        <thead>
+                                            <div class="table-wrap">
+                                                <table>
+                                                    <thead>
+                                                        <tr>
+                                                            <th>Day</th>
+                                                            <th>Status</th>
+                                                            <th>Hours</th>
+                                                            <th>Manage</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {% for day in branch.operating_hours_by_day %}
                                                             <tr>
-                                                                <th>Day</th>
-                                                                <th>Status</th>
-                                                                <th>Opening</th>
-                                                                <th>Closing</th>
+                                                                <td><strong>{{ day.day_name }}</strong></td>
+                                                                <td>
+                                                                    {% if not day.record %}
+                                                                        <span class="status status-pending">Not Configured</span>
+                                                                    {% elif day.record.is_closed %}
+                                                                        <span class="status status-inactive">Closed</span>
+                                                                    {% else %}
+                                                                        <span class="status status-active">Open</span>
+                                                                    {% endif %}
+                                                                </td>
+                                                                <td>
+                                                                    {% if not day.record or day.record.is_closed %}
+                                                                        &mdash;
+                                                                    {% else %}
+                                                                        {{ day.record.opening_time|default:"—" }} &ndash; {{ day.record.closing_time|default:"—" }}
+                                                                    {% endif %}
+                                                                </td>
+                                                                <td>
+                                                                    {% if branch.is_active %}
+                                                                        <details class="service-edit-details" style="margin-top: 0; border-top: 0; padding-top: 0;">
+                                                                            <summary>{% if day.record %}Edit{% else %}Configure{% endif %}</summary>
+                                                                            <div class="service-form-panel" style="margin-top: 8px;">
+                                                                                <form method="POST"
+                                                                                      action="{% if day.record %}{% url 'workshop_operating_hours_edit' day.record.id %}{% else %}{% url 'workshop_operating_hours_add' branch.id %}{% endif %}">
+                                                                                    {% csrf_token %}
+                                                                                    <input type="hidden" name="weekday" value="{{ day.weekday }}">
+                                                                                    <div class="service-form-grid">
+                                                                                        <div class="service-form-field full-width">
+                                                                                            <div class="branch-checkbox-field">
+                                                                                                <input type="checkbox"
+                                                                                                       id="oh-closed-{{ branch.id }}-{{ day.weekday }}"
+                                                                                                       name="is_closed"
+                                                                                                       {% if day.record and day.record.is_closed %}checked{% endif %}>
+                                                                                                <label for="oh-closed-{{ branch.id }}-{{ day.weekday }}">Closed on {{ day.day_name }}</label>
+                                                                                            </div>
+                                                                                        </div>
+                                                                                        <div class="service-form-field">
+                                                                                            <label for="oh-open-{{ branch.id }}-{{ day.weekday }}">Opening Time</label>
+                                                                                            <input type="time"
+                                                                                                   id="oh-open-{{ branch.id }}-{{ day.weekday }}"
+                                                                                                   name="opening_time"
+                                                                                                   value="{{ day.opening_input|default:'09:00' }}">
+                                                                                        </div>
+                                                                                        <div class="service-form-field">
+                                                                                            <label for="oh-close-{{ branch.id }}-{{ day.weekday }}">Closing Time</label>
+                                                                                            <input type="time"
+                                                                                                   id="oh-close-{{ branch.id }}-{{ day.weekday }}"
+                                                                                                   name="closing_time"
+                                                                                                   value="{{ day.closing_input|default:'18:00' }}">
+                                                                                        </div>
+                                                                                    </div>
+                                                                                    <div class="service-form-actions">
+                                                                                        <button type="submit" class="service-action-button compact-btn">Save Hours</button>
+                                                                                    </div>
+                                                                                </form>
+                                                                            </div>
+                                                                        </details>
+                                                                        {% if day.record %}
+                                                                            <form method="POST"
+                                                                                  action="{% url 'workshop_operating_hours_delete' day.record.id %}"
+                                                                                  style="margin-top: 6px;"
+                                                                                  onsubmit="return confirm('Remove operating hours for {{ day.day_name }}?');">
+                                                                                {% csrf_token %}
+                                                                                <button type="submit" class="service-action-button service-deactivate-button compact-btn">
+                                                                                    Remove
+                                                                                </button>
+                                                                            </form>
+                                                                        {% endif %}
+                                                                    {% else %}
+                                                                        &mdash;
+                                                                    {% endif %}
+                                                                </td>
                                                             </tr>
-                                                        </thead>
-
-                                                        <tbody>
-                                                            {% for hours in branch.operating_hours %}
-                                                                <tr>
-                                                                    <td>
-                                                                        {{ hours.weekday_display|default:hours.weekday }}
-                                                                    </td>
-                                                                    <td>
-                                                                        {% if hours.is_closed %}
-                                                                            Closed
-                                                                        {% else %}
-                                                                            Open
-                                                                        {% endif %}
-                                                                    </td>
-                                                                    <td>
-                                                                        {% if hours.is_closed %}
-                                                                            &mdash;
-                                                                        {% else %}
-                                                                            {{ hours.opening_time|default:"—" }}
-                                                                        {% endif %}
-                                                                    </td>
-                                                                    <td>
-                                                                        {% if hours.is_closed %}
-                                                                            &mdash;
-                                                                        {% else %}
-                                                                            {{ hours.closing_time|default:"—" }}
-                                                                        {% endif %}
-                                                                    </td>
-                                                                </tr>
-                                                            {% endfor %}
-                                                        </tbody>
-                                                    </table>
-                                                </div>
-                                            {% else %}
-                                                <p style="margin-top: 10px;">
-                                                    Operating hours have not been added.
-                                                </p>
-                                            {% endif %}
+                                                        {% endfor %}
+                                                    </tbody>
+                                                </table>
+                                            </div>
                                         </div>
                                     </div>
                                 {% endfor %}
@@ -1617,6 +2007,21 @@
                                                     </span>
                                                 </div>
                                             {% endif %}
+
+                                            {% if appointment.alternatives %}
+                                                <div class="detail-item" style="grid-column: 1 / -1;">
+                                                    <span class="detail-label">Proposed Alternative Times</span>
+                                                    <span class="detail-value">
+                                                        {% for alt in appointment.alternatives %}
+                                                            <div>
+                                                                {{ alt.proposed_datetime }} &mdash;
+                                                                <strong>{{ alt.response_status_display|default:alt.response_status }}</strong>
+                                                                {% if alt.customer_response_note %}({{ alt.customer_response_note }}){% endif %}
+                                                            </div>
+                                                        {% endfor %}
+                                                    </span>
+                                                </div>
+                                            {% endif %}
                                         </div>
 
                                         {% if appointment.status == "PENDING" %}
@@ -1714,7 +2119,7 @@
 
                                                             {% for mechanic in branch.mechanics %}
                                                                 <option value="{{ mechanic.id }}">
-                                                                    {{ mechanic.name|default:mechanic.email|default:mechanic.id }}
+                                                                    {{ mechanic.display_name|default:mechanic.username|default:mechanic.email|default:mechanic.id }}
                                                                 </option>
                                                             {% endfor %}
                                                         </select>
@@ -1728,6 +2133,48 @@
                                                     </div>
                                                 </form>
                                             </div>
+
+                                            {% if appointment.has_repair_job %}
+                                                <div class="inline-actions" style="margin-top: 12px;">
+                                                    <span class="status status-active">Repair Job Created</span>
+                                                    <a href="#jobs" class="status status-primary" style="text-decoration: none;">View in Jobs</a>
+                                                </div>
+                                            {% else %}
+                                                <details class="service-edit-details">
+                                                    <summary>Create Repair Job from Booking</summary>
+                                                    <div class="service-form-panel">
+                                                        <h4>Receive Vehicle &amp; Create Repair Job</h4>
+                                                        <form method="POST" action="{% url 'workshop_repair_create' %}">
+                                                            {% csrf_token %}
+                                                            <input type="hidden" name="appointment_id" value="{{ appointment.id }}">
+                                                            <div class="service-form-grid">
+                                                                <div class="service-form-field">
+                                                                    <label>Assign Mechanic (Optional)</label>
+                                                                    <select name="assigned_mechanic">
+                                                                        <option value="">Use Booking Mechanic / Unassigned</option>
+                                                                        {% for mechanic in branch.mechanics %}
+                                                                            <option value="{{ mechanic.id }}" {% if appointment.assigned_mechanic == mechanic.id %}selected{% endif %}>
+                                                                                {{ mechanic.display_name|default:mechanic.username|default:mechanic.email }}
+                                                                            </option>
+                                                                        {% endfor %}
+                                                                    </select>
+                                                                </div>
+                                                                <div class="service-form-field full-width">
+                                                                    <label>Customer Concern</label>
+                                                                    <textarea name="customer_concern" placeholder="Describe the issue reported by the customer">{{ appointment.customer_notes|default:'' }}</textarea>
+                                                                </div>
+                                                                <div class="service-form-field full-width">
+                                                                    <label>Internal Notes (Workshop Only)</label>
+                                                                    <textarea name="internal_notes" placeholder="Optional internal technician notes"></textarea>
+                                                                </div>
+                                                            </div>
+                                                            <div class="service-form-actions">
+                                                                <button type="submit" class="service-action-button">Create Repair Job</button>
+                                                            </div>
+                                                        </form>
+                                                    </div>
+                                                </details>
+                                            {% endif %}
                                         {% endif %}
 
                                         {% if appointment.status == "CONFIRMED" %}
@@ -1805,7 +2252,7 @@
                 <div>
                     <h2>Jobs</h2>
                     <p class="section-description">
-                        Track vehicle repairs and workshop job progress.
+                        Track vehicle repairs, update job status, record inspections, and manage repair tasks.
                     </p>
                 </div>
             </div>
@@ -1814,7 +2261,10 @@
                 {% for workshop in workshops %}
                     {% for branch in workshop.branches %}
                         <div class="panel">
-                            <h3>{{ workshop.name }} ? {{ branch.name }}</h3>
+                            <div class="branch-heading">
+                                <h3>{{ workshop.name }} &mdash; {{ branch.name }}</h3>
+                                <span class="status status-primary">{{ branch.repair_jobs|length }} Jobs</span>
+                            </div>
 
                             {% if branch.repair_jobs %}
                                 {% for job in branch.repair_jobs %}
@@ -1825,35 +2275,288 @@
                                                 <p>
                                                     {{ job.vehicle_name|default:"Vehicle" }}
                                                     {% if job.registration_number %}
-                                                        ? {{ job.registration_number }}
+                                                        &mdash; {{ job.registration_number }}
                                                     {% endif %}
                                                 </p>
                                             </div>
-                                            <span class="status status-pending">
-                                                {{ job.status|default:"Unknown"|cut:"_" }}
-                                            </span>
+                                            <div>
+                                                {% if job.status == "COMPLETED" %}
+                                                    <span class="status status-active">{{ job.status_label|default:job.status }}</span>
+                                                {% elif job.status == "CANCELLED" %}
+                                                    <span class="status status-inactive">{{ job.status_label|default:job.status }}</span>
+                                                {% else %}
+                                                    <span class="status status-pending">{{ job.status_label|default:job.status }}</span>
+                                                {% endif %}
+                                                {% if job.has_invoice %}
+                                                    <a href="#billing" class="status status-primary" style="text-decoration:none;">Invoiced</a>
+                                                {% elif job.status != "CANCELLED" %}
+                                                    <a href="#billing" class="status status-primary" style="text-decoration:none;">Create Invoice</a>
+                                                {% endif %}
+                                            </div>
                                         </div>
 
-                                        <div class="booking-details">
-                                            <p><strong>Customer:</strong> {{ job.customer_name|default:"Not available" }}</p>
-                                            <p><strong>Customer email:</strong> {{ job.customer_email|default:"Not available" }}</p>
-                                            <p><strong>Mechanic:</strong> {{ job.mechanic_name|default:"Not assigned" }}</p>
-                                            <p><strong>Received:</strong> {{ job.received_at|default:"Not available" }}</p>
+                                        <div class="detail-grid">
+                                            <div class="detail-item">
+                                                <span class="detail-label">Customer</span>
+                                                <span class="detail-value">{{ job.customer_name|default:"Not available" }}</span>
+                                            </div>
+                                            <div class="detail-item">
+                                                <span class="detail-label">Customer Email</span>
+                                                <span class="detail-value">{{ job.customer_email|default:"Not available" }}</span>
+                                            </div>
+                                            <div class="detail-item">
+                                                <span class="detail-label">Assigned Mechanic</span>
+                                                <span class="detail-value">{{ job.mechanic_name|default:"Not assigned" }}</span>
+                                            </div>
+                                            <div class="detail-item">
+                                                <span class="detail-label">Received</span>
+                                                <span class="detail-value">{{ job.received_at|default:"Not available" }}</span>
+                                            </div>
                                             {% if job.started_at %}
-                                                <p><strong>Started:</strong> {{ job.started_at }}</p>
+                                                <div class="detail-item">
+                                                    <span class="detail-label">Started</span>
+                                                    <span class="detail-value">{{ job.started_at }}</span>
+                                                </div>
                                             {% endif %}
                                             {% if job.completed_at %}
-                                                <p><strong>Completed:</strong> {{ job.completed_at }}</p>
+                                                <div class="detail-item">
+                                                    <span class="detail-label">Completed</span>
+                                                    <span class="detail-value">{{ job.completed_at }}</span>
+                                                </div>
                                             {% endif %}
                                             {% if job.customer_concern %}
-                                                <p><strong>Customer concern:</strong> {{ job.customer_concern }}</p>
+                                                <div class="detail-item" style="grid-column: 1 / -1;">
+                                                    <span class="detail-label">Customer Concern</span>
+                                                    <span class="detail-value">{{ job.customer_concern }}</span>
+                                                </div>
+                                            {% endif %}
+                                            {% if job.internal_notes %}
+                                                <div class="detail-item" style="grid-column: 1 / -1;">
+                                                    <span class="detail-label">Internal Notes</span>
+                                                    <span class="detail-value">{{ job.internal_notes }}</span>
+                                                </div>
                                             {% endif %}
                                         </div>
+
+                                        {% if job.allowed_next_statuses %}
+                                            <div class="service-form-panel">
+                                                <h4>Update Repair Job Status</h4>
+                                                <form method="POST" action="{% url 'workshop_repair_status_update' job.id %}">
+                                                    {% csrf_token %}
+                                                    <div class="service-form-grid">
+                                                        <div class="service-form-field">
+                                                            <label for="repair-status-{{ job.id }}">Next Status</label>
+                                                            <select id="repair-status-{{ job.id }}" name="status" required>
+                                                                <option value="">Select Next Status</option>
+                                                                {% for code, label in job.allowed_next_statuses %}
+                                                                    <option value="{{ code }}">{{ label }}</option>
+                                                                {% endfor %}
+                                                            </select>
+                                                        </div>
+                                                        <div class="service-form-field">
+                                                            <label for="repair-note-{{ job.id }}">Update Note (Optional)</label>
+                                                            <input type="text" id="repair-note-{{ job.id }}" name="note" placeholder="Optional status update note">
+                                                        </div>
+                                                    </div>
+                                                    <div class="service-form-actions">
+                                                        <button type="submit" class="service-action-button">Update Status</button>
+                                                    </div>
+                                                </form>
+                                            </div>
+                                        {% endif %}
+
+                                        <!-- Inspections & Customer Approvals -->
+                                        <div class="subpanel-box">
+                                            <h4>Vehicle Inspections &amp; Customer Approvals</h4>
+                                            {% if job.inspections %}
+                                                {% for insp in job.inspections %}
+                                                    <div class="service-card" style="margin-bottom: 10px;">
+                                                        <p><strong>Findings:</strong> {{ insp.findings }}</p>
+                                                        {% if insp.recommended_work %}
+                                                            <p><strong>Recommended Work:</strong> {{ insp.recommended_work }}</p>
+                                                        {% endif %}
+                                                        <p><strong>Estimated Cost:</strong> PKR {{ insp.estimated_cost|default:"0.00" }} &middot; <small>Inspected by {{ insp.inspected_by_name|default:"Staff" }} ({{ insp.created_at }})</small></p>
+                                                    </div>
+                                                {% endfor %}
+                                            {% else %}
+                                                <p style="font-size: 13px; color: var(--muted);">No inspections recorded yet.</p>
+                                            {% endif %}
+
+                                            {% if job.approvals %}
+                                                <div style="margin-top: 10px;">
+                                                    <strong style="font-size: 12px; color: var(--navy);">Customer Approval Requests:</strong>
+                                                    {% for appr in job.approvals %}
+                                                        <div style="margin-top: 6px; font-size: 13px;">
+                                                            <span class="status {% if appr.decision == 'APPROVED' %}status-active{% elif appr.decision == 'DECLINED' %}status-inactive{% else %}status-pending{% endif %}">
+                                                                {{ appr.decision }}
+                                                            </span>
+                                                            PKR {{ appr.amount|default:"0.00" }}
+                                                            {% if appr.customer_note %} &mdash; Note: {{ appr.customer_note }}{% endif %}
+                                                        </div>
+                                                    {% endfor %}
+                                                </div>
+                                            {% endif %}
+
+                                            {% if job.status != "COMPLETED" and job.status != "CANCELLED" %}
+                                                <details class="service-edit-details">
+                                                    <summary>Add Vehicle Inspection &amp; Estimate</summary>
+                                                    <div class="service-form-panel">
+                                                        <form method="POST" action="{% url 'workshop_repair_inspection_add' job.id %}">
+                                                            {% csrf_token %}
+                                                            <div class="service-form-grid">
+                                                                <div class="service-form-field full-width">
+                                                                    <label>Inspection Findings *</label>
+                                                                    <textarea name="findings" required placeholder="Describe issues discovered during inspection"></textarea>
+                                                                </div>
+                                                                <div class="service-form-field full-width">
+                                                                    <label>Recommended Work</label>
+                                                                    <textarea name="recommended_work" placeholder="Recommended repairs or replacement parts"></textarea>
+                                                                </div>
+                                                                <div class="service-form-field">
+                                                                    <label>Estimated Cost (PKR) *</label>
+                                                                    <input type="number" name="estimated_cost" min="0" step="0.01" required placeholder="e.g. 5000">
+                                                                </div>
+                                                            </div>
+                                                            <div class="service-form-actions">
+                                                                <button type="submit" class="service-action-button">Submit Inspection for Approval</button>
+                                                            </div>
+                                                        </form>
+                                                    </div>
+                                                </details>
+                                            {% endif %}
+                                        </div>
+
+                                        <!-- Repair Tasks -->
+                                        <div class="subpanel-box">
+                                            <h4>Repair Tasks ({{ job.tasks|length }})</h4>
+                                            {% if job.tasks %}
+                                                <div class="table-wrap">
+                                                    <table>
+                                                        <thead>
+                                                            <tr>
+                                                                <th>Task</th>
+                                                                <th>Mechanic</th>
+                                                                <th>Est. Min</th>
+                                                                <th>Status</th>
+                                                                <th>Update</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {% for task in job.tasks %}
+                                                                <tr>
+                                                                    <td>
+                                                                        <strong>{{ task.title }}</strong>
+                                                                        {% if task.description %}<div style="font-size:12px;color:var(--muted);">{{ task.description }}</div>{% endif %}
+                                                                    </td>
+                                                                    <td>{{ task.assigned_mechanic_name|default:"Unassigned" }}</td>
+                                                                    <td>{{ task.estimated_minutes|default:0 }}</td>
+                                                                    <td>
+                                                                        <span class="status {% if task.status == 'COMPLETED' %}status-active{% elif task.status == 'BLOCKED' %}status-inactive{% else %}status-pending{% endif %}">
+                                                                            {{ task.status }}
+                                                                        </span>
+                                                                    </td>
+                                                                    <td>
+                                                                        <form method="POST" action="{% url 'workshop_repair_task_update' job.id task.id %}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                                                                            {% csrf_token %}
+                                                                            <select name="status" style="padding:5px;border:1px solid var(--border);border-radius:6px;font-size:12px;">
+                                                                                {% for tcode, tlabel in repair_task_status_choices %}
+                                                                                    <option value="{{ tcode }}" {% if task.status == tcode %}selected{% endif %}>{{ tlabel }}</option>
+                                                                                {% endfor %}
+                                                                            </select>
+                                                                            <select name="assigned_mechanic" style="padding:5px;border:1px solid var(--border);border-radius:6px;font-size:12px;">
+                                                                                <option value="">Unassigned</option>
+                                                                                {% for mechanic in branch.mechanics %}
+                                                                                    <option value="{{ mechanic.id }}" {% if task.assigned_mechanic == mechanic.id %}selected{% endif %}>
+                                                                                        {{ mechanic.display_name|default:mechanic.username }}
+                                                                                    </option>
+                                                                                {% endfor %}
+                                                                            </select>
+                                                                            <button type="submit" class="service-action-button compact-btn">Save</button>
+                                                                        </form>
+                                                                    </td>
+                                                                </tr>
+                                                            {% endfor %}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            {% else %}
+                                                <p style="font-size: 13px; color: var(--muted);">No repair tasks added yet.</p>
+                                            {% endif %}
+
+                                            {% if job.status != "COMPLETED" and job.status != "CANCELLED" %}
+                                                <details class="service-edit-details">
+                                                    <summary>Add Repair Task</summary>
+                                                    <div class="service-form-panel">
+                                                        <form method="POST" action="{% url 'workshop_repair_task_add' job.id %}">
+                                                            {% csrf_token %}
+                                                            <div class="service-form-grid">
+                                                                <div class="service-form-field">
+                                                                    <label>Task Title *</label>
+                                                                    <input type="text" name="title" maxlength="200" required placeholder="e.g. Replace front brake pads">
+                                                                </div>
+                                                                <div class="service-form-field">
+                                                                    <label>Assign Mechanic</label>
+                                                                    <select name="assigned_mechanic">
+                                                                        <option value="">Unassigned</option>
+                                                                        {% for mechanic in branch.mechanics %}
+                                                                            <option value="{{ mechanic.id }}">
+                                                                                {{ mechanic.display_name|default:mechanic.username }}
+                                                                            </option>
+                                                                        {% endfor %}
+                                                                    </select>
+                                                                </div>
+                                                                <div class="service-form-field">
+                                                                    <label>Estimated Minutes</label>
+                                                                    <input type="number" name="estimated_minutes" min="0" value="30">
+                                                                </div>
+                                                                <div class="service-form-field full-width">
+                                                                    <label>Description</label>
+                                                                    <textarea name="description" placeholder="Optional task instructions"></textarea>
+                                                                </div>
+                                                            </div>
+                                                            <div class="service-form-actions">
+                                                                <button type="submit" class="service-action-button">Add Task</button>
+                                                            </div>
+                                                        </form>
+                                                    </div>
+                                                </details>
+                                            {% endif %}
+                                        </div>
+
+                                        {% if job.status_history %}
+                                            <details class="service-edit-details">
+                                                <summary>Status History ({{ job.status_history|length }})</summary>
+                                                <div class="table-wrap">
+                                                    <table>
+                                                        <thead>
+                                                            <tr>
+                                                                <th>From</th>
+                                                                <th>To</th>
+                                                                <th>By</th>
+                                                                <th>Note</th>
+                                                                <th>Timestamp</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {% for hist in job.status_history %}
+                                                                <tr>
+                                                                    <td>{{ hist.previous_status|default:"—" }}</td>
+                                                                    <td><strong>{{ hist.new_status }}</strong></td>
+                                                                    <td>{{ hist.changed_by_name|default:"System" }}</td>
+                                                                    <td>{{ hist.note|default:"—" }}</td>
+                                                                    <td>{{ hist.created_at }}</td>
+                                                                </tr>
+                                                            {% endfor %}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </details>
+                                        {% endif %}
                                     </article>
                                 {% endfor %}
                             {% else %}
                                 <div class="empty-state">
-                                    No repair jobs are currently available for this branch.
+                                    No repair jobs are currently available for this branch. Create a repair job from a confirmed booking in the Bookings tab.
                                 </div>
                             {% endif %}
                         </div>
@@ -2161,12 +2864,16 @@
         <section class="dashboard-section" id="mechanics">
             <div class="section-heading">
                 <div>
-                    <h2>Mechanics & Staff</h2>
+                    <h2>Mechanics &amp; Staff</h2>
                     <p class="section-description">
-                        Workshop team and staff information.
+                        Manage branch staff, invite mechanics, update positions and departments, and configure staff working hours.
                     </p>
                 </div>
             </div>
+
+            {% if invitations_error %}
+                <div class="info-notice">{{ invitations_error }}</div>
+            {% endif %}
 
             {% if workshops %}
                 {% for workshop in workshops %}
@@ -2179,58 +2886,268 @@
                                 </h3>
 
                                 <span class="status status-primary">
-                                    Branch ID: {{ branch.id }}
+                                    {{ branch.staff|length }} Staff &middot; {{ branch.invitations|length }} Invitations
                                 </span>
                             </div>
 
-                            {% if branch.staff %}
-                                <div class="table-wrap">
-                                    <table>
-                                        <thead>
-                                            <tr>
-                                                <th>Staff Member</th>
-                                                <th>Email</th>
-                                                <th>Position</th>
-                                                <th>Status</th>
-                                            </tr>
-                                        </thead>
-
-                                        <tbody>
-                                            {% for staff_member in branch.staff %}
-                                                <tr>
-                                                    <td>
-                                                        {{ staff_member.name|default:staff_member.email|default:staff_member.id }}
-                                                    </td>
-
-                                                    <td>
-                                                        {{ staff_member.email|default:"—" }}
-                                                    </td>
-
-                                                    <td>
-                                                        {{ staff_member.position|default:"—" }}
-                                                    </td>
-
-                                                    <td>
-                                                        {% if staff_member.is_active %}
-                                                            <span class="status status-active">
-                                                                Active
-                                                            </span>
-                                                        {% else %}
-                                                            <span class="status status-inactive">
-                                                                Inactive
-                                                            </span>
-                                                        {% endif %}
-                                                    </td>
-                                                </tr>
-                                            {% endfor %}
-                                        </tbody>
-                                    </table>
+                            <!-- Invite Mechanic -->
+                            {% if branch.is_active %}
+                                <div class="service-form-panel" style="margin-bottom: 18px;">
+                                    <h4>Invite Mechanic to {{ branch.name }}</h4>
+                                    <form method="POST" action="{% url 'workshop_staff_invite' branch.id %}">
+                                        {% csrf_token %}
+                                        <div class="service-form-grid">
+                                            <div class="service-form-field">
+                                                <label for="invite-email-{{ branch.id }}">Mechanic Email Address *</label>
+                                                <input type="email"
+                                                       id="invite-email-{{ branch.id }}"
+                                                       name="email"
+                                                       required
+                                                       placeholder="mechanic@example.com">
+                                            </div>
+                                        </div>
+                                        <div class="service-form-actions">
+                                            <button type="submit" class="service-action-button">Send Invitation</button>
+                                        </div>
+                                    </form>
                                 </div>
+                            {% endif %}
+
+                            <h3 style="margin-bottom: 10px;">Staff Members</h3>
+                            {% if branch.staff %}
+                                {% for staff_member in branch.staff %}
+                                    <article class="booking-card">
+                                        <div class="branch-heading">
+                                            <div>
+                                                <h3>{{ staff_member.display_name|default:"Staff Member" }}</h3>
+                                                <p style="font-size: 12px; color: var(--muted);">
+                                                    {{ staff_member.email|default:"No email" }}
+                                                    {% if staff_member.username %} &middot; @{{ staff_member.username }}{% endif %}
+                                                </p>
+                                            </div>
+                                            <div>
+                                                <span class="status status-primary">{{ staff_member.position|default:"STAFF" }}</span>
+                                                {% if staff_member.is_active %}
+                                                    <span class="status status-active">Active</span>
+                                                {% else %}
+                                                    <span class="status status-inactive">Inactive</span>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+
+                                        <div class="detail-grid">
+                                            <div class="detail-item">
+                                                <span class="detail-label">Departments</span>
+                                                <span class="detail-value">
+                                                    {% if staff_member.department_names %}
+                                                        {{ staff_member.department_names|join:", " }}
+                                                    {% else %}
+                                                        None assigned
+                                                    {% endif %}
+                                                </span>
+                                            </div>
+                                            <div class="detail-item">
+                                                <span class="detail-label">Mechanic Availability</span>
+                                                <span class="detail-value">
+                                                    {% if staff_member.mechanic_profile %}
+                                                        {% if staff_member.mechanic_profile.is_available %}Available{% else %}Unavailable{% endif %}
+                                                        ({{ staff_member.mechanic_profile.experience_years|default:0 }} yrs exp.)
+                                                    {% else %}
+                                                        N/A
+                                                    {% endif %}
+                                                </span>
+                                            </div>
+                                            {% if staff_member.mechanic_skill_names %}
+                                                <div class="detail-item">
+                                                    <span class="detail-label">Mechanic Skills</span>
+                                                    <span class="detail-value">{{ staff_member.mechanic_skill_names|join:", " }}</span>
+                                                </div>
+                                            {% endif %}
+                                            {% if staff_member.mechanic_bio %}
+                                                <div class="detail-item" style="grid-column: 1 / -1;">
+                                                    <span class="detail-label">Mechanic Bio</span>
+                                                    <span class="detail-value">{{ staff_member.mechanic_bio }}</span>
+                                                </div>
+                                            {% endif %}
+                                        </div>
+
+                                        {% if staff_member.is_active and branch.is_active %}
+                                            <details class="service-edit-details">
+                                                <summary>Edit Position &amp; Departments</summary>
+                                                <div class="service-form-panel">
+                                                    <form method="POST" action="{% url 'workshop_staff_edit' staff_member.id %}">
+                                                        {% csrf_token %}
+                                                        <div class="service-form-grid">
+                                                            <div class="service-form-field">
+                                                                <label>Position</label>
+                                                                <select name="position" required>
+                                                                    {% for pcode, plabel in staff_position_choices %}
+                                                                        <option value="{{ pcode }}" {% if staff_member.position == pcode %}selected{% endif %}>{{ plabel }}</option>
+                                                                    {% endfor %}
+                                                                </select>
+                                                            </div>
+                                                            <div class="service-form-field">
+                                                                <label>Assigned Departments (Ctrl/Cmd-click for multiple)</label>
+                                                                <select name="departments" multiple size="3">
+                                                                    {% for dept in branch.departments %}
+                                                                        {% if dept.is_active %}
+                                                                            <option value="{{ dept.id }}" {% if dept.id in staff_member.departments %}selected{% endif %}>
+                                                                                {{ dept.name }}
+                                                                            </option>
+                                                                        {% endif %}
+                                                                    {% endfor %}
+                                                                </select>
+                                                            </div>
+                                                        </div>
+                                                        <div class="service-form-actions">
+                                                            <button type="submit" class="service-action-button">Save Staff Changes</button>
+                                                        </div>
+                                                    </form>
+                                                </div>
+                                            </details>
+
+                                            <details class="service-edit-details">
+                                                <summary>Manage Staff Working Hours ({{ staff_member.working_hours|length }}/7)</summary>
+                                                <div class="table-wrap">
+                                                    <table>
+                                                        <thead>
+                                                            <tr>
+                                                                <th>Day</th>
+                                                                <th>Schedule</th>
+                                                                <th>Action</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {% for wh in staff_member.working_hours_by_day %}
+                                                                <tr>
+                                                                    <td><strong>{{ wh.day_name }}</strong></td>
+                                                                    <td>
+                                                                        {% if not wh.record %}
+                                                                            Not set
+                                                                        {% elif wh.record.is_day_off %}
+                                                                            Day Off
+                                                                        {% else %}
+                                                                            {{ wh.record.start_time }} &ndash; {{ wh.record.end_time }}
+                                                                        {% endif %}
+                                                                    </td>
+                                                                    <td>
+                                                                        <details class="service-edit-details" style="margin-top:0;border-top:0;padding-top:0;">
+                                                                            <summary>{% if wh.record %}Edit{% else %}Set{% endif %}</summary>
+                                                                            <div class="service-form-panel" style="margin-top:8px;">
+                                                                                <form method="POST"
+                                                                                      action="{% if wh.record %}{% url 'workshop_staff_working_hours_edit' staff_member.id wh.record.id %}{% else %}{% url 'workshop_staff_working_hours_add' staff_member.id %}{% endif %}">
+                                                                                    {% csrf_token %}
+                                                                                    <input type="hidden" name="weekday" value="{{ wh.weekday }}">
+                                                                                    <div class="service-form-grid">
+                                                                                        <div class="service-form-field full-width">
+                                                                                            <div class="branch-checkbox-field">
+                                                                                                <input type="checkbox"
+                                                                                                       id="swh-off-{{ staff_member.id }}-{{ wh.weekday }}"
+                                                                                                       name="is_day_off"
+                                                                                                       {% if wh.record and wh.record.is_day_off %}checked{% endif %}>
+                                                                                                <label for="swh-off-{{ staff_member.id }}-{{ wh.weekday }}">Day Off</label>
+                                                                                            </div>
+                                                                                        </div>
+                                                                                        <div class="service-form-field">
+                                                                                            <label>Start Time</label>
+                                                                                            <input type="time" name="start_time" value="{{ wh.start_input|default:'09:00' }}">
+                                                                                        </div>
+                                                                                        <div class="service-form-field">
+                                                                                            <label>End Time</label>
+                                                                                            <input type="time" name="end_time" value="{{ wh.end_input|default:'18:00' }}">
+                                                                                        </div>
+                                                                                    </div>
+                                                                                    <div class="service-form-actions">
+                                                                                        <button type="submit" class="service-action-button compact-btn">Save</button>
+                                                                                    </div>
+                                                                                </form>
+                                                                            </div>
+                                                                        </details>
+                                                                        {% if wh.record %}
+                                                                            <form method="POST"
+                                                                                  action="{% url 'workshop_staff_working_hours_delete' staff_member.id wh.record.id %}"
+                                                                                  style="margin-top:6px;"
+                                                                                  onsubmit="return confirm('Remove working hours for {{ wh.day_name }}?');">
+                                                                                {% csrf_token %}
+                                                                                <button type="submit" class="service-action-button service-deactivate-button compact-btn">Remove</button>
+                                                                            </form>
+                                                                        {% endif %}
+                                                                    </td>
+                                                                </tr>
+                                                            {% endfor %}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </details>
+
+                                            <form method="POST"
+                                                  action="{% url 'workshop_staff_deactivate' staff_member.id %}"
+                                                  style="margin-top: 12px;"
+                                                  onsubmit="return confirm('Deactivate {{ staff_member.display_name }} from this branch?');">
+                                                {% csrf_token %}
+                                                <button type="submit" class="service-action-button service-deactivate-button compact-btn">
+                                                    Deactivate Staff
+                                                </button>
+                                            </form>
+                                        {% endif %}
+                                    </article>
+                                {% endfor %}
                             {% else %}
                                 <div class="empty-state">
                                     No staff records are available for this branch.
                                 </div>
                             {% endif %}
+
+                            <div style="margin-top: 22px;">
+                                <h3 style="margin-bottom: 10px;">Mechanic Invitations</h3>
+                                {% if branch.invitations %}
+                                    <div class="table-wrap">
+                                        <table>
+                                            <thead>
+                                                <tr>
+                                                    <th>Email</th>
+                                                    <th>Status</th>
+                                                    <th>Token</th>
+                                                    <th>Expires</th>
+                                                    <th>Action</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {% for invitation in branch.invitations %}
+                                                    <tr>
+                                                        <td>{{ invitation.email }}</td>
+                                                        <td>
+                                                            <span class="status {% if invitation.status == 'ACCEPTED' %}status-active{% elif invitation.status == 'PENDING' %}status-pending{% else %}status-inactive{% endif %}">
+                                                                {{ invitation.status }}
+                                                            </span>
+                                                        </td>
+                                                        <td style="font-size: 11px; font-family: monospace;">{{ invitation.token|default:"—" }}</td>
+                                                        <td>{{ invitation.expires_at|default:"—" }}</td>
+                                                        <td>
+                                                            {% if invitation.status == "PENDING" %}
+                                                                <form method="POST"
+                                                                      action="{% url 'workshop_staff_invitation_revoke' invitation.id %}"
+                                                                      onsubmit="return confirm('Revoke this pending invitation?');">
+                                                                    {% csrf_token %}
+                                                                    <button type="submit" class="service-action-button service-deactivate-button compact-btn">
+                                                                        Revoke
+                                                                    </button>
+                                                                </form>
+                                                            {% else %}
+                                                                &mdash;
+                                                            {% endif %}
+                                                        </td>
+                                                    </tr>
+                                                {% endfor %}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                {% else %}
+                                    <div class="empty-state">
+                                        No mechanic invitations found for this branch.
+                                    </div>
+                                {% endif %}
+                            </div>
 
                         </div>
                     {% endfor %}
@@ -2238,6 +3155,432 @@
             {% else %}
                 <div class="empty-state">
                     Workshop staff information is unavailable.
+                </div>
+            {% endif %}
+        </section>
+
+        <!-- Billing & Invoices -->
+        <section class="dashboard-section" id="billing">
+            <div class="section-heading">
+                <div>
+                    <h2>Billing &amp; Invoices</h2>
+                    <p class="section-description">
+                        Create itemized repair invoices, upload physical bill images, and record customer cash payments.
+                    </p>
+                </div>
+            </div>
+
+            <div class="cards" style="margin-bottom: 20px;">
+                <article class="card">
+                    <p class="card-label">Total Invoices</p>
+                    <p class="card-value">{{ total_invoices|default:0 }}</p>
+                    <p class="card-description">Invoices issued across all branches.</p>
+                </article>
+                <article class="card">
+                    <p class="card-label">Total Collected</p>
+                    <p class="card-value">PKR {{ total_collected|default:"0.00" }}</p>
+                    <p class="card-description">Completed payments recorded.</p>
+                </article>
+                <article class="card">
+                    <p class="card-label">Outstanding Balance</p>
+                    <p class="card-value">PKR {{ total_balance_due|default:"0.00" }}</p>
+                    <p class="card-description">Remaining balance due across invoices.</p>
+                </article>
+            </div>
+
+            {% if billing_error %}
+                <div class="info-notice">{{ billing_error }}</div>
+            {% endif %}
+
+            {% if workshops %}
+                {% for workshop in workshops %}
+                    {% for branch in workshop.branches %}
+                        <div class="panel">
+                            <div class="branch-heading">
+                                <h3>{{ workshop.name }} &mdash; {{ branch.name }}</h3>
+                                <span class="status status-primary">{{ branch.invoices|length }} Invoices</span>
+                            </div>
+
+                            {% if branch.eligible_invoice_jobs %}
+                                <details class="service-edit-details" style="margin-bottom: 16px;">
+                                    <summary>Create New Invoice</summary>
+                                    <div class="service-form-panel">
+                                        <h4>Issue Itemized Invoice</h4>
+                                        <form method="POST" action="{% url 'workshop_invoice_create' %}" class="invoice-create-form">
+                                            {% csrf_token %}
+                                            <div class="service-form-grid">
+                                                <div class="service-form-field full-width">
+                                                    <label>Repair Job *</label>
+                                                    <select name="repair_job_id" required>
+                                                        <option value="">Select Repair Job</option>
+                                                        {% for rjob in branch.eligible_invoice_jobs %}
+                                                            <option value="{{ rjob.id }}">
+                                                                Job #{{ rjob.job_number|default:rjob.id }} &mdash; {{ rjob.customer_name }} ({{ rjob.vehicle_name }}) [{{ rjob.status_label }}]
+                                                            </option>
+                                                        {% endfor %}
+                                                    </select>
+                                                </div>
+                                                <div class="service-form-field">
+                                                    <label>Due Date (Optional)</label>
+                                                    <input type="date" name="due_date">
+                                                </div>
+                                                <div class="service-form-field">
+                                                    <label>Discount (PKR)</label>
+                                                    <input type="number" name="discount" min="0" step="0.01" value="0.00">
+                                                </div>
+                                                <div class="service-form-field">
+                                                    <label>Tax (PKR)</label>
+                                                    <input type="number" name="tax" min="0" step="0.01" value="0.00">
+                                                </div>
+                                                <div class="service-form-field full-width">
+                                                    <label>Notes (Optional)</label>
+                                                    <textarea name="notes" placeholder="Optional billing notes"></textarea>
+                                                </div>
+                                            </div>
+
+                                            <div style="margin-top: 14px;">
+                                                <div class="branch-heading" style="margin-bottom: 8px;">
+                                                    <strong style="font-size: 13px; color: var(--navy);">Invoice Line Items *</strong>
+                                                    <button type="button" class="service-action-button secondary-action-button compact-btn add-invoice-item-btn">
+                                                        + Add Line Item
+                                                    </button>
+                                                </div>
+                                                <div class="invoice-items-container">
+                                                    <div class="item-row">
+                                                        <div class="service-form-field">
+                                                            <label>Type</label>
+                                                            <select name="item_type" required>
+                                                                {% for icode, ilabel in invoice_item_type_choices %}
+                                                                    <option value="{{ icode }}">{{ ilabel }}</option>
+                                                                {% endfor %}
+                                                            </select>
+                                                        </div>
+                                                        <div class="service-form-field">
+                                                            <label>Description *</label>
+                                                            <input type="text" name="item_description" required placeholder="e.g. Brake pad replacement">
+                                                        </div>
+                                                        <div class="service-form-field">
+                                                            <label>Qty *</label>
+                                                            <input type="number" name="item_quantity" min="1" value="1" required>
+                                                        </div>
+                                                        <div class="service-form-field">
+                                                            <label>Unit Price *</label>
+                                                            <input type="number" name="item_unit_price" min="0" step="0.01" required placeholder="0.00">
+                                                        </div>
+                                                        <button type="button" class="service-action-button service-deactivate-button compact-btn remove-invoice-item-btn" style="visibility:hidden;">
+                                                            Remove
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div class="service-form-actions">
+                                                <button type="submit" class="service-action-button">Create Invoice</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </details>
+                            {% else %}
+                                <p style="font-size: 13px; color: var(--muted); margin-bottom: 14px;">
+                                    No uninvoiced active repair jobs are ready for invoicing in this branch yet.
+                                </p>
+                            {% endif %}
+
+                            {% if branch.invoices %}
+                                {% for invoice in branch.invoices %}
+                                    <article class="booking-card">
+                                        <div class="booking-card-header">
+                                            <div>
+                                                <h3>{{ invoice.invoice_number|default:"Invoice" }}</h3>
+                                                <p style="font-size: 13px; color: var(--muted);">
+                                                    Customer: {{ invoice.customer_name|default:"Not available" }}
+                                                    &middot; Issued: {{ invoice.issue_date|default:"—" }}
+                                                    {% if invoice.due_date %}&middot; Due: {{ invoice.due_date }}{% endif %}
+                                                </p>
+                                            </div>
+                                            <span class="status {% if invoice.status == 'PAID' %}status-active{% elif invoice.status == 'CANCELLED' or invoice.status == 'OVERDUE' %}status-inactive{% else %}status-pending{% endif %}">
+                                                {{ invoice.status }}
+                                            </span>
+                                        </div>
+
+                                        <div class="detail-grid">
+                                            <div class="detail-item">
+                                                <span class="detail-label">Subtotal / Discount / Tax</span>
+                                                <span class="detail-value">
+                                                    PKR {{ invoice.subtotal|default:"0.00" }} &minus; PKR {{ invoice.discount|default:"0.00" }} + PKR {{ invoice.tax|default:"0.00" }}
+                                                </span>
+                                            </div>
+                                            <div class="detail-item">
+                                                <span class="detail-label">Total Amount</span>
+                                                <span class="detail-value"><strong>PKR {{ invoice.total_amount|default:"0.00" }}</strong></span>
+                                            </div>
+                                            <div class="detail-item">
+                                                <span class="detail-label">Amount Paid</span>
+                                                <span class="detail-value">PKR {{ invoice.amount_paid|default:"0.00" }}</span>
+                                            </div>
+                                            <div class="detail-item">
+                                                <span class="detail-label">Balance Due</span>
+                                                <span class="detail-value"><strong>PKR {{ invoice.balance_due|default:"0.00" }}</strong></span>
+                                            </div>
+                                        </div>
+
+                                        {% if invoice.items %}
+                                            <div class="table-wrap">
+                                                <table>
+                                                    <thead>
+                                                        <tr>
+                                                            <th>Type</th>
+                                                            <th>Description</th>
+                                                            <th>Qty</th>
+                                                            <th>Unit Price</th>
+                                                            <th>Line Total</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {% for item in invoice.items %}
+                                                            <tr>
+                                                                <td>{{ item.item_type }}</td>
+                                                                <td>{{ item.description }}</td>
+                                                                <td>{{ item.quantity }}</td>
+                                                                <td>PKR {{ item.unit_price }}</td>
+                                                                <td><strong>PKR {{ item.line_total }}</strong></td>
+                                                            </tr>
+                                                        {% endfor %}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        {% endif %}
+
+                                        <!-- Bill Image -->
+                                        <div class="subpanel-box">
+                                            <h4>Bill Image</h4>
+                                            {% if invoice.bill_image %}
+                                                <p style="margin-bottom: 10px;">
+                                                    <a href="{{ invoice.bill_image }}" target="_blank" rel="noopener" class="status status-primary" style="text-decoration:none;">
+                                                        View Uploaded Bill Image
+                                                    </a>
+                                                </p>
+                                            {% else %}
+                                                <p style="font-size: 13px; color: var(--muted); margin-bottom: 8px;">No bill image uploaded yet.</p>
+                                            {% endif %}
+                                            <form method="POST" enctype="multipart/form-data" action="{% url 'workshop_invoice_bill_image_upload' invoice.id %}" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+                                                {% csrf_token %}
+                                                <input type="file" name="bill_image" accept=".jpg,.jpeg,.png" required style="font-size:12px;">
+                                                <button type="submit" class="service-action-button compact-btn">Upload Bill Image</button>
+                                            </form>
+                                        </div>
+
+                                        <!-- Payment Records & Record Cash Payment -->
+                                        <div class="subpanel-box">
+                                            <h4>Payments ({{ invoice.payments|length }})</h4>
+                                            {% if invoice.payments %}
+                                                <div class="table-wrap">
+                                                    <table>
+                                                        <thead>
+                                                            <tr>
+                                                                <th>Amount</th>
+                                                                <th>Method</th>
+                                                                <th>Reference</th>
+                                                                <th>Recorded By</th>
+                                                                <th>Received At</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {% for pay in invoice.payments %}
+                                                                <tr>
+                                                                    <td><strong>PKR {{ pay.amount }}</strong></td>
+                                                                    <td>{{ pay.method }} ({{ pay.status }})</td>
+                                                                    <td>{{ pay.reference_number|default:"—" }}</td>
+                                                                    <td>{{ pay.recorded_by_name|default:"—" }}</td>
+                                                                    <td>{{ pay.received_at|default:pay.created_at }}</td>
+                                                                </tr>
+                                                            {% endfor %}
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            {% else %}
+                                                <p style="font-size: 13px; color: var(--muted);">No payments recorded yet.</p>
+                                            {% endif %}
+
+                                            {% if invoice.status != "PAID" and invoice.status != "CANCELLED" and invoice.status != "REFUNDED" and invoice.status != "DRAFT" %}
+                                                <details class="service-edit-details">
+                                                    <summary>Record Cash Payment</summary>
+                                                    <div class="service-form-panel">
+                                                        <form method="POST" action="{% url 'workshop_invoice_payment_add' invoice.id %}">
+                                                            {% csrf_token %}
+                                                            <div class="service-form-grid">
+                                                                <div class="service-form-field">
+                                                                    <label>Cash Amount (PKR) *</label>
+                                                                    <input type="number" name="amount" min="0.01" step="0.01" max="{{ invoice.balance_due }}" value="{{ invoice.balance_due }}" required>
+                                                                </div>
+                                                                <div class="service-form-field">
+                                                                    <label>Reference Number (Optional)</label>
+                                                                    <input type="text" name="reference_number" maxlength="100" placeholder="Receipt #">
+                                                                </div>
+                                                                <div class="service-form-field full-width">
+                                                                    <label>Notes (Optional)</label>
+                                                                    <input type="text" name="notes" placeholder="Optional payment note">
+                                                                </div>
+                                                            </div>
+                                                            <div class="service-form-actions">
+                                                                <button type="submit" class="service-action-button">Record Cash Payment</button>
+                                                            </div>
+                                                        </form>
+                                                    </div>
+                                                </details>
+                                            {% endif %}
+                                        </div>
+                                    </article>
+                                {% endfor %}
+                            {% else %}
+                                <div class="empty-state">
+                                    No invoices have been issued for this branch yet.
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                {% endfor %}
+            {% else %}
+                <div class="empty-state">Billing data is unavailable because no workshop data was loaded.</div>
+            {% endif %}
+        </section>
+
+        <!-- Customer Chat -->
+        <section class="dashboard-section" id="chat">
+            <div class="section-heading">
+                <div>
+                    <h2>Customer Chat</h2>
+                    <p class="section-description">
+                        View customer conversations across your branches and reply directly.
+                    </p>
+                </div>
+            </div>
+
+            {% if chat_error %}
+                <div class="info-notice">{{ chat_error }}</div>
+            {% endif %}
+
+            {% if chat_conversations %}
+                <div class="chat-shell" id="workshopChatShell" data-current-user-id="{{ website_user.id|default:'' }}">
+                    <div class="chat-list" id="chatConversationList">
+                        {% for conv in chat_conversations %}
+                            <button type="button"
+                                    class="chat-conv-item"
+                                    data-conv-id="{{ conv.id }}"
+                                    data-conv-title="{{ conv.customer_name|default:'Customer' }}"
+                                    data-conv-branch="{{ conv.workshop_name|default:'' }} - {{ conv.branch_name|default:'' }}"
+                                    data-conv-status="{{ conv.status|default:'OPEN' }}"
+                                    data-messages-url="{% url 'workshop_chat_messages' conv.id %}"
+                                    data-send-url="{% url 'workshop_chat_send_message' conv.id %}">
+                                <div class="chat-conv-title">
+                                    <span>{{ conv.customer_name|default:"Customer" }}</span>
+                                    <span class="status {% if conv.status == 'OPEN' %}status-active{% else %}status-inactive{% endif %}">
+                                        {{ conv.status|default:"OPEN" }}
+                                    </span>
+                                </div>
+                                <div class="chat-conv-meta">
+                                    <div>{{ conv.workshop_name|default:"" }}{% if conv.branch_name %} &middot; {{ conv.branch_name }}{% endif %}</div>
+                                    <div>{{ conv.subject|default:"Customer conversation" }}</div>
+                                </div>
+                            </button>
+                        {% endfor %}
+                    </div>
+
+                    <div class="chat-thread-box">
+                        <div class="chat-thread-header">
+                            <div>
+                                <strong id="chatActiveTitle" style="color: var(--navy); font-size: 15px;">Select a conversation</strong>
+                                <div id="chatActiveSubtitle" style="font-size: 12px; color: var(--muted);">Choose a customer thread on the left to load messages.</div>
+                            </div>
+                            <button type="button" id="chatRefreshBtn" class="service-action-button secondary-action-button compact-btn" disabled>
+                                Refresh
+                            </button>
+                        </div>
+
+                        <div class="chat-messages" id="chatMessagesList">
+                            <div class="empty-state" style="margin: auto; border: 0;">
+                                Select a conversation to view and send messages.
+                            </div>
+                        </div>
+
+                        <form id="chatSendForm" class="chat-composer">
+                            {% csrf_token %}
+                            <input type="text" id="chatMessageInput" name="content" placeholder="Type a reply to the customer..." disabled autocomplete="off">
+                            <button type="submit" id="chatSendBtn" class="service-action-button" disabled>Send</button>
+                        </form>
+                    </div>
+                </div>
+            {% else %}
+                <div class="empty-state">
+                    No customer conversations are available yet. Customer inquiries will appear here once started.
+                </div>
+            {% endif %}
+        </section>
+
+        <!-- Roadside Assistance -->
+        <section class="dashboard-section" id="assistance">
+            <div class="section-heading">
+                <div>
+                    <h2>Roadside Assistance</h2>
+                    <p class="section-description">
+                        Monitor emergency roadside assistance requests routed to your workshop branches.
+                    </p>
+                </div>
+            </div>
+
+            {% if assistance_error %}
+                <div class="info-notice">{{ assistance_error }}</div>
+            {% endif %}
+
+            <div class="info-notice">
+                Workshop Owners can monitor all branch roadside assistance requests here. Branch mechanics accept and resolve dispatched requests directly from the mobile app.
+            </div>
+
+            {% if assistance_requests %}
+                <div class="panel">
+                    {% for req in assistance_requests %}
+                        <article class="booking-card">
+                            <div class="booking-card-header">
+                                <div>
+                                    <h3>Request #{{ req.id }} &mdash; {{ req.category_name|default:"Roadside Help" }}</h3>
+                                    <p style="font-size: 13px; color: var(--muted);">{{ req.vehicle_name|default:"Vehicle unavailable" }}</p>
+                                </div>
+                                <span class="status {% if req.status == 'RESOLVED' %}status-active{% elif req.status == 'CANCELLED' %}status-inactive{% else %}status-pending{% endif %}">
+                                    {{ req.status }}
+                                </span>
+                            </div>
+                            <div class="detail-grid">
+                                <div class="detail-item" style="grid-column: 1 / -1;">
+                                    <span class="detail-label">Issue Description</span>
+                                    <span class="detail-value">{{ req.description|default:"No description" }}</span>
+                                </div>
+                                <div class="detail-item">
+                                    <span class="detail-label">Assigned Mechanic</span>
+                                    <span class="detail-value">{{ req.mechanic_name|default:"Awaiting mechanic acceptance" }}</span>
+                                </div>
+                                <div class="detail-item">
+                                    <span class="detail-label">Created At</span>
+                                    <span class="detail-value">{{ req.created_at|default:"—" }}</span>
+                                </div>
+                                {% if req.accepted_at %}
+                                    <div class="detail-item">
+                                        <span class="detail-label">Accepted At</span>
+                                        <span class="detail-value">{{ req.accepted_at }}</span>
+                                    </div>
+                                {% endif %}
+                                {% if req.resolved_at %}
+                                    <div class="detail-item">
+                                        <span class="detail-label">Resolved At</span>
+                                        <span class="detail-value">{{ req.resolved_at }}</span>
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="empty-state">
+                    No roadside assistance requests have been routed to your branches yet.
                 </div>
             {% endif %}
         </section>
@@ -2252,6 +3595,10 @@
                     </p>
                 </div>
             </div>
+
+            {% if notifications_error %}
+                <div class="info-notice">{{ notifications_error }}</div>
+            {% endif %}
 
             <div class="panel">
                 <div class="branch-heading">
@@ -2291,14 +3638,24 @@
                                 <p><small>Related record: {{ notification.related_url }}</small></p>
                             {% endif %}
 
-                            {% if not notification.is_read %}
-                                <form method="post" action="{% url 'workshop_notification_mark_read' notification.id %}">
+                            <div class="inline-actions">
+                                {% if not notification.is_read %}
+                                    <form method="post" action="{% url 'workshop_notification_mark_read' notification.id %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="service-action-button compact-btn">
+                                            Mark as read
+                                        </button>
+                                    </form>
+                                {% endif %}
+                                <form method="post"
+                                      action="{% url 'workshop_notification_delete' notification.id %}"
+                                      onsubmit="return confirm('Delete this notification?');">
                                     {% csrf_token %}
-                                    <button type="submit" class="service-action-button">
-                                        Mark as read
+                                    <button type="submit" class="service-action-button service-deactivate-button compact-btn">
+                                        Delete
                                     </button>
                                 </form>
-                            {% endif %}
+                            </div>
                         </article>
                     {% endfor %}
                 {% else %}
@@ -2373,19 +3730,27 @@
             return;
         }
 
+        function resolveSectionId(rawId) {
+            if (rawId === "workshop-profile") {
+                return "workshop-management";
+            }
+            return rawId;
+        }
+
         function showSection(sectionId, updateHistory) {
-            const selectedSection = document.getElementById(sectionId);
+            const resolvedId = resolveSectionId(sectionId);
+            const selectedSection = document.getElementById(resolvedId);
 
             if (!selectedSection || !selectedSection.classList.contains("dashboard-section")) {
                 return;
             }
 
             sections.forEach(function (section) {
-                section.classList.toggle("active", section.id === sectionId);
+                section.classList.toggle("active", section.id === resolvedId);
             });
 
             navItems.forEach(function (item) {
-                const isActive = item.getAttribute("href") === "#" + sectionId;
+                const isActive = item.getAttribute("href") === "#" + resolvedId;
                 item.classList.toggle("active", isActive);
 
                 if (isActive) {
@@ -2395,10 +3760,10 @@
                 }
             });
 
-            main.classList.toggle("show-overview", sectionId === "overview");
+            main.classList.toggle("show-overview", resolvedId === "overview");
 
-            if (updateHistory && window.location.hash !== "#" + sectionId) {
-                window.history.pushState(null, "", "#" + sectionId);
+            if (updateHistory && window.location.hash !== "#" + resolvedId) {
+                window.history.pushState(null, "", "#" + resolvedId);
             }
 
             window.scrollTo({ top: 0, behavior: "smooth" });
@@ -2407,7 +3772,7 @@
         // Sidebar links and internal dashboard shortcuts.
         document.querySelectorAll('a[href^="#"]').forEach(function (link) {
             link.addEventListener("click", function (event) {
-                const sectionId = link.getAttribute("href").substring(1);
+                const sectionId = resolveSectionId(link.getAttribute("href").substring(1));
                 const target = document.getElementById(sectionId);
 
                 if (target && target.classList.contains("dashboard-section")) {
@@ -2419,7 +3784,7 @@
 
         // Support browser Back and Forward buttons.
         window.addEventListener("popstate", function () {
-            const sectionId = window.location.hash.substring(1);
+            const sectionId = resolveSectionId(window.location.hash.substring(1));
             const validSection = Array.from(sections).some(function (section) {
                 return section.id === sectionId;
             });
@@ -2428,13 +3793,189 @@
         });
 
         // Open the requested page when loading a dashboard URL.
-        const initialId = window.location.hash.substring(1);
+        const initialId = resolveSectionId(window.location.hash.substring(1));
         const validInitialSection = Array.from(sections).some(function (section) {
             return section.id === initialId;
         });
 
         showSection(validInitialSection ? initialId : "overview", false);
     })();
+
+    // Dynamic invoice line items builder.
+    (function () {
+        document.querySelectorAll(".invoice-create-form").forEach(function (form) {
+            const container = form.querySelector(".invoice-items-container");
+            const addBtn = form.querySelector(".add-invoice-item-btn");
+            if (!container || !addBtn) return;
+
+            addBtn.addEventListener("click", function () {
+                const firstRow = container.querySelector(".item-row");
+                if (!firstRow) return;
+                const clone = firstRow.cloneNode(true);
+                clone.querySelectorAll("input").forEach(function (inp) {
+                    inp.value = inp.name === "item_quantity" ? "1" : "";
+                });
+                const removeBtn = clone.querySelector(".remove-invoice-item-btn");
+                if (removeBtn) {
+                    removeBtn.style.visibility = "visible";
+                    removeBtn.addEventListener("click", function () {
+                        clone.remove();
+                    });
+                }
+                container.appendChild(clone);
+            });
+        });
+    })();
+
+    // Interactive Customer Chat panel.
+    (function () {
+        const shell = document.getElementById("workshopChatShell");
+        if (!shell) return;
+
+        const currentUserId = String(shell.dataset.currentUserId || "");
+        const convButtons = shell.querySelectorAll(".chat-conv-item");
+        const activeTitle = document.getElementById("chatActiveTitle");
+        const activeSubtitle = document.getElementById("chatActiveSubtitle");
+        const messagesList = document.getElementById("chatMessagesList");
+        const refreshBtn = document.getElementById("chatRefreshBtn");
+        const sendForm = document.getElementById("chatSendForm");
+        const messageInput = document.getElementById("chatMessageInput");
+        const sendBtn = document.getElementById("chatSendBtn");
+        const csrfInput = sendForm ? sendForm.querySelector('input[name="csrfmiddlewaretoken"]') : null;
+
+        let activeConv = null;
+
+        function renderEmpty(text) {
+            messagesList.innerHTML = "";
+            const div = document.createElement("div");
+            div.className = "empty-state";
+            div.style.margin = "auto";
+            div.style.border = "0";
+            div.textContent = text;
+            messagesList.appendChild(div);
+        }
+
+        function renderMessages(items) {
+            messagesList.innerHTML = "";
+            if (!items || !items.length) {
+                renderEmpty("No messages yet. Start the conversation below.");
+                return;
+            }
+            items.forEach(function (msg) {
+                const isMine = currentUserId && String(msg.sender || "") === currentUserId;
+                const bubble = document.createElement("div");
+                bubble.className = "chat-bubble" + (isMine ? " mine" : "");
+
+                const body = document.createElement("div");
+                body.textContent = msg.content || "";
+                bubble.appendChild(body);
+
+                const meta = document.createElement("div");
+                meta.className = "chat-bubble-meta";
+                meta.textContent = (msg.sender_name || "User") + (msg.created_at ? " · " + msg.created_at : "");
+                bubble.appendChild(meta);
+
+                messagesList.appendChild(bubble);
+            });
+            messagesList.scrollTop = messagesList.scrollHeight;
+        }
+
+        async function loadMessages() {
+            if (!activeConv) return;
+            refreshBtn.disabled = true;
+            try {
+                const res = await fetch(activeConv.messagesUrl, { credentials: "same-origin" });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.message || "Unable to load messages.");
+                }
+                renderMessages(data.messages);
+            } catch (err) {
+                renderEmpty(err.message || "Unable to load messages.");
+            } finally {
+                refreshBtn.disabled = false;
+            }
+        }
+
+        function selectConversation(btn) {
+            convButtons.forEach(function (b) { b.classList.toggle("active", b === btn); });
+            activeConv = {
+                id: btn.dataset.convId,
+                title: btn.dataset.convTitle || "Customer",
+                branch: btn.dataset.convBranch || "",
+                status: (btn.dataset.convStatus || "OPEN").toUpperCase(),
+                messagesUrl: btn.dataset.messagesUrl,
+                sendUrl: btn.dataset.sendUrl
+            };
+            activeTitle.textContent = activeConv.title;
+            activeSubtitle.textContent = activeConv.branch + " (" + activeConv.status + ")";
+            const isOpen = activeConv.status === "OPEN";
+            messageInput.disabled = !isOpen;
+            sendBtn.disabled = !isOpen;
+            messageInput.placeholder = isOpen
+                ? "Type a reply to the customer..."
+                : "This conversation is closed.";
+            renderEmpty("Loading messages...");
+            loadMessages();
+        }
+
+        convButtons.forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                selectConversation(btn);
+            });
+        });
+
+        if (refreshBtn) {
+            refreshBtn.addEventListener("click", loadMessages);
+        }
+
+        if (sendForm) {
+            sendForm.addEventListener("submit", async function (event) {
+                event.preventDefault();
+                if (!activeConv) return;
+                const content = (messageInput.value || "").trim();
+                if (!content) return;
+
+                sendBtn.disabled = true;
+                try {
+                    const res = await fetch(activeConv.sendUrl, {
+                        method: "POST",
+                        credentials: "same-origin",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "X-CSRFToken": csrfInput ? csrfInput.value : "",
+                            "X-Requested-With": "XMLHttpRequest"
+                        },
+                        body: JSON.stringify({ content: content })
+                    });
+                    const data = await res.json();
+                    if (!res.ok || !data.success) {
+                        throw new Error(data.message || "Unable to send message.");
+                    }
+                    messageInput.value = "";
+                    await loadMessages();
+                } catch (err) {
+                    alert(err.message || "Unable to send message.");
+                } finally {
+                    sendBtn.disabled = activeConv.status !== "OPEN";
+                }
+            });
+        }
+
+        if (convButtons.length) {
+            selectConversation(convButtons[0]);
+        }
+
+        // Auto-poll active chat thread every 4 seconds when #chat is visible.
+        setInterval(function () {
+            if (document.hidden || !activeConv) return;
+            const chatSec = document.getElementById("chat");
+            if (chatSec && chatSec.classList.contains("active")) {
+                loadMessages();
+            }
+        }, 4000);
+    })();
+
 </script>
 
 </body>
