@@ -3976,6 +3976,364 @@
         }, 4000);
     })();
 
+    // Comprehensive form error handling & mutually-exclusive closed/day-off controls.
+    (function () {
+        function syncClosedToggle(checkbox) {
+            const form = checkbox.closest("form");
+            if (!form) return;
+            const isClosed = checkbox.checked;
+            const timeInputs = form.querySelectorAll('input[type="time"]');
+            timeInputs.forEach(function (inp) {
+                inp.disabled = isClosed;
+                if (isClosed) {
+                    inp.removeAttribute("required");
+                }
+            });
+        }
+
+        document.querySelectorAll('input[name="is_closed"], input[name="is_day_off"]').forEach(function (cb) {
+            syncClosedToggle(cb);
+            cb.addEventListener("change", function () { syncClosedToggle(cb); });
+        });
+
+        document.querySelectorAll("form").forEach(function (form) {
+            if (form.id === "chatSendForm") return;
+            form.addEventListener("submit", function (event) {
+                // Validate open/close or start/end time ranges when not closed/day-off.
+                const closedCb = form.querySelector('input[name="is_closed"], input[name="is_day_off"]');
+                const startInp = form.querySelector('input[name="opening_time"], input[name="start_time"]');
+                const endInp = form.querySelector('input[name="closing_time"], input[name="end_time"]');
+                if (startInp && endInp && (!closedCb || !closedCb.checked)) {
+                    if (!startInp.value || !endInp.value) {
+                        event.preventDefault();
+                        alert("Please enter both start/opening and end/closing times, or mark the day as Closed / Day Off.");
+                        return;
+                    }
+                    if (endInp.value <= startInp.value) {
+                        event.preventDefault();
+                        alert("Closing / end time must be later than opening / start time.");
+                        return;
+                    }
+                }
+
+                // Validate bill image uploads client-side.
+                const billInput = form.querySelector('input[type="file"][name="bill_image"]');
+                if (billInput && billInput.files && billInput.files.length) {
+                    const file = billInput.files[0];
+                    const allowed = /\.(jpe?g|png|webp)$/i;
+                    if (!allowed.test(file.name)) {
+                        event.preventDefault();
+                        alert("Bill image must be a JPG, JPEG, PNG, or WEBP file.");
+                        return;
+                    }
+                    if (file.size > 5 * 1024 * 1024) {
+                        event.preventDefault();
+                        alert("Bill image must not exceed 5 MB.");
+                        return;
+                    }
+                }
+
+                // Validate invoice totals before submitting.
+                if (form.classList.contains("invoice-create-form")) {
+                    const qtys = form.querySelectorAll('input[name="item_quantity"]');
+                    const prices = form.querySelectorAll('input[name="item_unit_price"]');
+                    let subtotal = 0;
+                    for (let i = 0; i < qtys.length; i++) {
+                        const q = Number(qtys[i].value || 0);
+                        const p = Number(prices[i] ? prices[i].value : 0);
+                        if (!Number.isInteger(q) || q < 1 || !Number.isFinite(p) || p < 0) {
+                            event.preventDefault();
+                            alert("Each invoice item must have a positive whole quantity and a non-negative unit price.");
+                            return;
+                        }
+                        subtotal += q * p;
+                    }
+                    const discount = Number((form.querySelector('input[name="discount"]')?.value) || 0);
+                    const tax = Number((form.querySelector('input[name="tax"]')?.value) || 0);
+                    if (discount < 0 || tax < 0) {
+                        event.preventDefault();
+                        alert("Discount and tax cannot be negative.");
+                        return;
+                    }
+                    if (discount > subtotal) {
+                        event.preventDefault();
+                        alert("Discount cannot exceed the invoice subtotal.");
+                        return;
+                    }
+                    if (subtotal - discount + tax <= 0) {
+                        event.preventDefault();
+                        alert("Invoice total must be greater than zero.");
+                        return;
+                    }
+                }
+
+                // Prevent accidental double submissions.
+                const submitBtn = form.querySelector('button[type="submit"]');
+                if (submitBtn && !submitBtn.disabled) {
+                    setTimeout(function () {
+                        submitBtn.disabled = true;
+                    }, 0);
+                }
+            });
+        });
+    })();
+
+    // Real-Time Automatic Sync & Dynamic Suspension Banner Controller.
+    (function () {
+        const liveStatusUrl = "{% url 'workshop_live_status' %}";
+        const bannerSlot = document.getElementById("workshopSuspensionBannerSlot");
+        const livePill = document.getElementById("workshopLiveSyncPill");
+        const liveText = document.getElementById("workshopLiveSyncText");
+        const unreadBadge = document.getElementById("workshopUnreadBadge");
+
+        const toastEl = document.createElement("div");
+        toastEl.id = "workshopLiveToast";
+        toastEl.className = "workshop-toast";
+        toastEl.setAttribute("role", "status");
+        toastEl.setAttribute("aria-live", "polite");
+        document.body.appendChild(toastEl);
+
+        let toastHideTimer = null;
+        function showLiveToast(message, showRefreshBtn) {
+            toastEl.innerHTML = "";
+            const span = document.createElement("span");
+            span.textContent = message;
+            toastEl.appendChild(span);
+            if (showRefreshBtn) {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.textContent = "Update Now";
+                btn.addEventListener("click", function () { window.location.reload(); });
+                toastEl.appendChild(btn);
+            }
+            toastEl.classList.add("show");
+            clearTimeout(toastHideTimer);
+            if (!showRefreshBtn) {
+                toastHideTimer = setTimeout(function () {
+                    toastEl.classList.remove("show");
+                }, 4000);
+            }
+        }
+
+        function escapeText(value) {
+            return String(value ?? "").replace(/[&<>"']/g, function (c) {
+                return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[c];
+            });
+        }
+
+        let currentSuspension = null;
+        try {
+            const initEl = document.getElementById("initial-suspension-data");
+            currentSuspension = initEl ? JSON.parse(initEl.textContent || "null") : null;
+        } catch (err) {
+            currentSuspension = null;
+        }
+
+        let currentSuspensionKey = JSON.stringify(currentSuspension || null);
+        let currentFingerprint = "{{ initial_live_fingerprint|default:''|escapejs }}";
+        let countdownInterval = null;
+        let pollInFlight = false;
+        let pendingReload = false;
+
+        function startCountdownTimer(banner, untilValue) {
+            if (countdownInterval) {
+                clearInterval(countdownInterval);
+                countdownInterval = null;
+            }
+            if (!banner || !untilValue) return;
+
+            const endTime = new Date(untilValue).getTime();
+            const endDate = document.getElementById("suspensionEndDate");
+            let sideTimer = document.getElementById("suspensionSideTimer");
+            if (!sideTimer) {
+                sideTimer = document.createElement("div");
+                sideTimer.id = "suspensionSideTimer";
+                sideTimer.style.cssText = [
+                    "position:relative", "display:flex", "align-items:center",
+                    "justify-content:center", "gap:14px", "width:fit-content",
+                    "min-width:290px", "max-width:100%", "box-sizing:border-box",
+                    "margin:20px auto 4px", "padding:15px 22px", "background:#FCE1DE",
+                    "color:#762A27", "border:1px solid #E9B7B2", "border-radius:14px",
+                    "box-shadow:0 5px 16px rgba(120,42,39,.10)", "font-family:inherit"
+                ].join(";");
+                sideTimer.innerHTML =
+                    '<div style="width:46px;height:46px;min-width:46px;border-radius:50%;background:#A83232;color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;">&#9201;</div>' +
+                    '<div style="display:flex;flex-direction:column;gap:5px;text-align:left;">' +
+                    '<div style="font-size:11px;font-weight:700;letter-spacing:1px;color:#87302B;">TIME UNTIL REACTIVATION</div>' +
+                    '<div id="suspensionSideCountdown" style="font-size:20px;font-weight:800;letter-spacing:.3px;color:#762A27;font-variant-numeric:tabular-nums;">Calculating...</div>' +
+                    '</div>';
+                banner.appendChild(sideTimer);
+            }
+
+            const sideCountdown = document.getElementById("suspensionSideCountdown");
+            if (!Number.isFinite(endTime)) {
+                if (sideCountdown) sideCountdown.textContent = "Time unavailable";
+                return;
+            }
+            if (endDate) endDate.textContent = new Date(endTime).toLocaleString();
+
+            function tick() {
+                const remaining = endTime - Date.now();
+                if (remaining <= 0) {
+                    clearInterval(countdownInterval);
+                    countdownInterval = null;
+                    applySuspensionUI(null, true);
+                    pollWorkshopLiveStatus();
+                    return;
+                }
+                const totalSeconds = Math.floor(remaining / 1000);
+                const days = Math.floor(totalSeconds / 86400);
+                const hours = Math.floor((totalSeconds % 86400) / 3600);
+                const minutes = Math.floor((totalSeconds % 3600) / 60);
+                const seconds = totalSeconds % 60;
+                if (sideCountdown) {
+                    sideCountdown.textContent =
+                        days + "d " +
+                        String(hours).padStart(2, "0") + "h " +
+                        String(minutes).padStart(2, "0") + "m " +
+                        String(seconds).padStart(2, "0") + "s";
+                }
+            }
+
+            tick();
+            if (Date.now() < endTime) {
+                countdownInterval = setInterval(tick, 1000);
+            }
+        }
+
+        function applySuspensionUI(susp, announce) {
+            if (!bannerSlot) return;
+            if (countdownInterval) {
+                clearInterval(countdownInterval);
+                countdownInterval = null;
+            }
+
+            if (susp && susp.is_suspended) {
+                document.body.classList.add("workshop-suspended");
+                const isIndef = Boolean(susp.indefinite);
+                const untilVal = susp.suspension_until || "";
+                const timeHtml = isIndef
+                    ? '<p class="suspension-time">Suspension duration: Indefinite &mdash; No expiry</p>'
+                    : '<p class="suspension-time">Suspension ends: <span id="suspensionEndDate">' + escapeText(untilVal) + '</span></p>';
+
+                bannerSlot.innerHTML =
+                    '<section class="suspension-banner" id="workshopSuspensionBanner" data-until="' + escapeText(untilVal) + '" data-indefinite="' + (isIndef ? "true" : "false") + '">' +
+                    '<h2>Workshop Suspended</h2>' +
+                    '<p>Your workshop has been suspended.</p>' +
+                    '<p><strong>Workshop:</strong> ' + escapeText(susp.name || "Your Workshop") + '</p>' +
+                    '<p><strong>Reason:</strong> ' + escapeText(susp.reason || "No reason provided.") + '</p>' +
+                    timeHtml +
+                    '<p>You cannot perform restricted workshop operations while this suspension is active.</p>' +
+                    '<div class="reapproval-action">' +
+                    '<h3>Request Re-Approval</h3>' +
+                    '<p>Contact the Admin to request a review of your workshop suspension.</p>' +
+                    '<button type="button" onclick="alert(\'Your request has NOT been submitted. Backend API integration is pending.\')">Request Re-Approval</button>' +
+                    '<p class="reapproval-note">Request submission is pending backend API integration. This button does not send a request yet.</p>' +
+                    '</div></section>';
+
+                if (!isIndef && untilVal) {
+                    startCountdownTimer(document.getElementById("workshopSuspensionBanner"), untilVal);
+                }
+            } else {
+                document.body.classList.remove("workshop-suspended");
+                bannerSlot.innerHTML = "";
+                if (announce) {
+                    showLiveToast("Workshop suspension lifted! Your dashboard is now active.", false);
+                }
+            }
+        }
+
+        // Start timer immediately if already suspended on initial render.
+        if (currentSuspension && currentSuspension.is_suspended && !currentSuspension.indefinite && currentSuspension.suspension_until) {
+            startCountdownTimer(document.getElementById("workshopSuspensionBanner"), currentSuspension.suspension_until);
+        }
+
+        function isUserActivelyEditing() {
+            const active = document.activeElement;
+            if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && active.id !== "chatMessageInput") {
+                return true;
+            }
+            const openFormDetails = document.querySelector("details[open] form");
+            return Boolean(openFormDetails);
+        }
+
+        async function pollWorkshopLiveStatus() {
+            if (pollInFlight) return;
+            pollInFlight = true;
+            try {
+                const resp = await fetch(liveStatusUrl, {
+                    credentials: "same-origin",
+                    headers: { "X-Requested-With": "XMLHttpRequest" }
+                });
+                if (resp.status === 401) {
+                    const d = await resp.json().catch(function () { return {}; });
+                    window.location.href = d.redirect_url || "{% url 'qr_pairing' %}";
+                    return;
+                }
+                if (!resp.ok) {
+                    if (livePill) livePill.classList.add("offline");
+                    if (liveText) liveText.textContent = "Reconnecting...";
+                    return;
+                }
+                const data = await resp.json();
+                if (!data || !data.success) return;
+
+                if (livePill) livePill.classList.remove("offline");
+                if (liveText) liveText.textContent = "Live Sync";
+
+                if (unreadBadge) {
+                    const count = Number(data.unread_notification_count || 0);
+                    unreadBadge.textContent = String(count);
+                    unreadBadge.style.display = count > 0 ? "inline-block" : "none";
+                }
+
+                const newSusp = data.suspension_status || null;
+                const newSuspKey = JSON.stringify(newSusp);
+                const suspChanged = newSuspKey !== currentSuspensionKey;
+                if (suspChanged) {
+                    const wasSuspended = Boolean(currentSuspension && currentSuspension.is_suspended);
+                    const nowSuspended = Boolean(newSusp && newSusp.is_suspended);
+                    currentSuspension = newSusp;
+                    currentSuspensionKey = newSuspKey;
+                    applySuspensionUI(newSusp, wasSuspended && !nowSuspended);
+                    // Update baseline fingerprint so a pure suspension toggle doesn't force a redundant reload.
+                    currentFingerprint = data.fingerprint || currentFingerprint;
+                    return;
+                }
+
+                if (data.fingerprint && currentFingerprint && data.fingerprint !== currentFingerprint) {
+                    currentFingerprint = data.fingerprint;
+                    if (isUserActivelyEditing()) {
+                        pendingReload = true;
+                        showLiveToast("New workshop updates arrived.", true);
+                    } else {
+                        window.location.reload();
+                    }
+                }
+            } catch (err) {
+                if (livePill) livePill.classList.add("offline");
+                if (liveText) liveText.textContent = "Offline";
+            } finally {
+                pollInFlight = false;
+            }
+        }
+
+        setInterval(function () {
+            if (!document.hidden) pollWorkshopLiveStatus();
+        }, 4000);
+        document.addEventListener("visibilitychange", function () {
+            if (!document.hidden) pollWorkshopLiveStatus();
+        });
+        window.addEventListener("focus", function () {
+            pollWorkshopLiveStatus();
+        });
+        document.addEventListener("focusout", function () {
+            if (pendingReload && !isUserActivelyEditing()) {
+                pendingReload = false;
+                window.location.reload();
+            }
+        });
+    })();
 </script>
 
 </body>
