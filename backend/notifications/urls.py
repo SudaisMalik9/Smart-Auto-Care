@@ -10,6 +10,7 @@ from .views import (
     DeviceTokenRegistrationView,
     PushDeliveryLogListView,
     TestPushNotificationView,
+    TestEmailNotificationView,
 )
 
 
@@ -38,6 +39,11 @@ urlpatterns = [
         "devices/test-push/",
         TestPushNotificationView.as_view(),
         name="device-test-push",
+    ),
+    path(
+        "test-email/",
+        TestEmailNotificationView.as_view(),
+        name="notification-test-email",
     ),
     path(
         "deliveries/",

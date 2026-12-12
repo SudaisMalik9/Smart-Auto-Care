@@ -174,6 +174,10 @@ DEFAULT_FROM_EMAIL = os.getenv(
     "DEFAULT_FROM_EMAIL",
     "Smart Auto Care <noreply@smartautocare.local>",
 )
+EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "10"))
+EMAIL_NOTIFICATIONS_ENABLED = (
+    os.getenv("EMAIL_NOTIFICATIONS_ENABLED", "True").lower() == "true"
+)
 
 
 # Push Notifications (FCM HTTP v1 for delivery only; safe console fallback)

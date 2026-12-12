@@ -765,3 +765,127 @@ class PushNotificationDeliveryTests(APITestCase):
         admin_logs = self.client.get("/api/notifications/deliveries/")
         self.assertEqual(admin_logs.status_code, status.HTTP_200_OK)
         self.assertEqual(len(admin_logs.data), 2)
+
+
+class EmailNotificationDeliveryTests(APITestCase):
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="email_customer",
+            email="email_customer@example.com",
+            password="TestPass123!",
+            first_name="Ali",
+            last_name="Raza",
+            role="CUSTOMER",
+        )
+        self.owner = User.objects.create_user(
+            username="email_owner",
+            email="email_owner@example.com",
+            password="TestPass123!",
+            role="WORKSHOP_OWNER",
+        )
+        self.client.force_authenticate(user=self.user)
+
+    def test_create_notification_sends_email_on_commit(self):
+        from django.core import mail
+        from django.test import override_settings
+
+        with override_settings(
+            EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+            EMAIL_NOTIFICATIONS_ENABLED=True,
+            PUSH_NOTIFICATION_BACKEND="disabled",
+        ):
+            mail.outbox.clear()
+            with self.captureOnCommitCallbacks(execute=True):
+                create_notification(
+                    recipient=self.user,
+                    notification_type=Notification.NotificationType.INVOICE,
+                    title="Invoice generated",
+                    message="Invoice INV-101 is ready.",
+                    related_url="/billing/invoices/101",
+                )
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].subject, "[Smart Auto Care] Invoice generated")
+        self.assertEqual(mail.outbox[0].to, ["email_customer@example.com"])
+        self.assertIn("Invoice INV-101 is ready.", mail.outbox[0].body)
+        self.assertIn("/billing/invoices/101", mail.outbox[0].body)
+
+    def test_email_failure_is_isolated_and_does_not_raise(self):
+        from unittest.mock import patch
+        from django.test import override_settings
+        from .email import send_email_for_notification
+
+        notification = create_notification(
+            recipient=self.user,
+            title="SMTP down",
+            message="Testing failure isolation.",
+            send_push=False,
+            send_email=False,
+        )
+
+        with override_settings(EMAIL_NOTIFICATIONS_ENABLED=True), patch(
+            "notifications.email.send_mail",
+            side_effect=OSError("SMTP connection refused"),
+        ):
+            sent = send_email_for_notification(notification.id)
+
+        self.assertFalse(sent)
+
+    def test_test_email_endpoint_sends_email_to_authenticated_user(self):
+        from django.core import mail
+        from django.test import override_settings
+
+        with override_settings(
+            EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+            EMAIL_NOTIFICATIONS_ENABLED=True,
+        ):
+            mail.outbox.clear()
+            res = self.client.post(
+                "/api/notifications/test-email/",
+                {"title": "Gmail Check", "message": "Hello via Gmail SMTP"},
+                format="json",
+            )
+
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertTrue(res.data["sent"])
+        self.assertEqual(res.data["recipient"], "email_customer@example.com")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].subject, "[Smart Auto Care] Gmail Check")
+
+    def test_mechanic_invitation_sends_token_email_on_commit(self):
+        from django.core import mail
+        from django.test import override_settings
+        from workshops.models import Workshop, WorkshopBranch
+
+        workshop = Workshop.objects.create(
+            owner=self.owner,
+            name="Invite Auto",
+        )
+        branch = WorkshopBranch.objects.create(
+            workshop=workshop,
+            name="Main Branch",
+            address="Street 1",
+            city="Islamabad",
+            is_primary=True,
+        )
+
+        self.client.force_authenticate(user=self.owner)
+        with override_settings(
+            EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+            EMAIL_NOTIFICATIONS_ENABLED=True,
+            PUSH_NOTIFICATION_BACKEND="disabled",
+        ):
+            mail.outbox.clear()
+            with self.captureOnCommitCallbacks(execute=True):
+                res = self.client.post(
+                    "/api/staff/invitations/",
+                    {"branch_id": branch.id, "email": "newmech@example.com"},
+                    format="json",
+                )
+
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        token = res.data["acceptance_token"]
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["newmech@example.com"])
+        self.assertIn(token, mail.outbox[0].body)

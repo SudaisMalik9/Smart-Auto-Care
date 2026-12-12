@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 
 from accounts.models import User
 
+from .email import send_email_for_notification
 from .models import Notification, DeviceToken, PushDeliveryLog
 from .push import dispatch_push_for_notification
 from .serializers import (
@@ -249,6 +250,7 @@ class TestPushNotificationView(APIView):
             title=title[:200],
             message=message,
             send_push=False,
+            send_email=False,
         )
 
         deliveries = dispatch_push_for_notification(notification.id)
@@ -260,6 +262,46 @@ class TestPushNotificationView(APIView):
                     deliveries,
                     many=True,
                 ).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class TestEmailNotificationView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        recipient_email = (getattr(request.user, "email", "") or "").strip()
+        if not recipient_email:
+            return Response(
+                {"detail": "No email address is configured on this account."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        title = str(
+            request.data.get("title") or "Smart Auto Care Test Email"
+        ).strip()
+        message = str(
+            request.data.get("message")
+            or "Email notifications are configured and working."
+        ).strip()
+
+        notification = create_notification(
+            recipient=request.user,
+            notification_type=Notification.NotificationType.SYSTEM,
+            title=title[:200],
+            message=message,
+            send_push=False,
+            send_email=False,
+        )
+
+        sent = send_email_for_notification(notification.id)
+
+        return Response(
+            {
+                "sent": sent,
+                "recipient": recipient_email,
+                "notification": NotificationSerializer(notification).data,
             },
             status=status.HTTP_200_OK,
         )
