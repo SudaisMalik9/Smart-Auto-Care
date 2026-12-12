@@ -330,6 +330,7 @@ Flutter and Website developers must:
 - `POST /api/auth/login/` — Login by `username` or `email` (rate-limited)
 - `POST /api/auth/logout/` — Invalidate auth token
 - `GET /api/auth/profile/` — Authenticated user profile
+- `GET /api/auth/admin/users/?role=&is_active=&search=` — Admin platform user directory (`ADMIN` only)
 - `POST /api/auth/website-pairing/generate/` — Generate logged-out website QR code (5-minute expiry, SHA-256 hashed)
 - `POST /api/auth/website-pairing/scan/` — Authenticated Workshop Owner scans QR code
 - `POST /api/auth/website-pairing/approve/` — Explicit Workshop Owner approve/reject
@@ -358,6 +359,14 @@ Accessible to any authenticated user (including `CUSTOMER`):
 - `GET /api/workshops/admin/applications/?status=` — Admin application queue
 - `PATCH /api/workshops/admin/applications/<id>/review/` — Admin approve/reject
 - `GET /api/workshops/admin/applications/<id>/document/` — Admin authenticated document download
+- `GET /api/workshops/admin/moderation/workshops/` — Admin workshop moderation list (auto-expires timed suspensions)
+- `POST /api/workshops/admin/moderation/workshops/<workshop_id>/suspend/` — Admin suspend workshop (`indefinite: true` OR timed `duration` + `unit`)
+- `POST /api/workshops/admin/moderation/workshops/<workshop_id>/reactivate/` — Admin lift workshop suspension
+- `GET /api/workshops/admin/moderation/workshops/<workshop_id>/history/` — Admin moderation audit log
+- `GET /api/workshops/owner/suspension-status/` — Workshop Owner active suspension & latest re-approval status
+- `GET, POST /api/workshops/owner/reapproval-requests/` — Suspended Workshop Owner submits/views re-approval appeal
+- `GET /api/workshops/admin/moderation/reapproval-requests/?status=` — Admin re-approval request queue
+- `PATCH /api/workshops/admin/moderation/reapproval-requests/<id>/review/` — Admin approve (auto-reactivates workshop) or reject re-approval request
 - `GET, POST /api/workshops/`, `GET, PUT, PATCH, DELETE /api/workshops/<id>/`
 - `GET, POST /api/workshops/<workshop_id>/branches/`, `GET, PUT, PATCH, DELETE /api/workshops/branches/<id>/`
 - `GET, POST /api/workshops/branches/<branch_id>/operating-hours/`, `GET, PUT, PATCH, DELETE /api/workshops/operating-hours/<id>/`
@@ -387,4 +396,5 @@ Accessible to any authenticated user (including `CUSTOMER`):
 - `PATCH /api/notifications/<id>/read/`, `PATCH /api/notifications/read-all/`
 - `GET, POST, DELETE /api/notifications/devices/` — List, register, or deactivate device push tokens (`ANDROID`, `IOS`, `WEB`)
 - `POST /api/notifications/devices/test-push/` — Send a test push notification to the authenticated user's active devices
+- `POST /api/notifications/test-email/` — Send a test email notification via configured SMTP/Gmail backend
 - `GET /api/notifications/deliveries/` — View push delivery audit logs (`SENT`, `FAILED`, `SKIPPED`)
