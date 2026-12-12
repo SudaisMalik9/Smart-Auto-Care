@@ -407,6 +407,20 @@ INVOICE_ITEM_TYPE_CHOICES = [
     ("OTHER", "Other"),
 ]
 
+ADMIN_SESSION_KEYS = (
+    "admin_authenticated",
+    "admin_access_token",
+    "admin_user",
+    "admin_login_error",
+)
+
+WEBSITE_SESSION_KEYS = (
+    "website_authenticated",
+    "website_access_token",
+    "website_user",
+    "website_pairing_code",
+)
+
 def _format_staff_display_name(member):
     if not isinstance(member, dict):
         return "Staff Member"
@@ -501,7 +515,7 @@ def admin_login(request):
                         "This account does not have Admin access."
                     )
                 else:
-                    request.session.flush()
+                    _clear_admin_session(request)
                     request.session.cycle_key()
 
                     request.session["admin_access_token"] = token
@@ -617,7 +631,7 @@ def admin_dashboard(request):
             },
         )
 
-    request.session.flush()
+    _clear_admin_session(request)
 
     if status_code == 503:
         request.session["admin_login_error"] = (
@@ -807,7 +821,7 @@ def admin_workshop_application_review(request, application_id):
 
 @require_POST
 def admin_logout(request):
-    request.session.flush()
+    _clear_admin_session(request)
     return redirect("admin_login")
 # ---------------------------------------------------------
 # WORKSHOP OWNER DASHBOARD
@@ -819,14 +833,14 @@ def workshop_dashboard(request):
     user = request.session.get("website_user", {})
 
     if user.get("role") != "WORKSHOP_OWNER":
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("qr_pairing")
 
     # Real QR-authenticated session.
     token = request.session.get("website_access_token")
 
     if not token:
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("qr_pairing")
 
     api_errors = []
@@ -835,7 +849,7 @@ def workshop_dashboard(request):
     status_code, data = backend_get("workshops/", token)
 
     if status_code == 401:
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("qr_pairing")
 
     if status_code != 200:
@@ -866,7 +880,7 @@ def workshop_dashboard(request):
         )
 
         if status_code == 401:
-            request.session.flush()
+            _clear_website_session(request)
             return redirect("qr_pairing")
 
         if status_code != 200:
@@ -903,7 +917,7 @@ def workshop_dashboard(request):
             )
 
             if status_code == 401:
-                request.session.flush()
+                _clear_website_session(request)
                 return redirect("qr_pairing")
 
             if status_code == 200:
@@ -932,7 +946,7 @@ def workshop_dashboard(request):
             )
 
             if status_code == 401:
-                request.session.flush()
+                _clear_website_session(request)
                 return redirect("qr_pairing")
 
             if status_code == 200:
@@ -955,7 +969,7 @@ def workshop_dashboard(request):
             )
 
             if status_code == 401:
-                request.session.flush()
+                _clear_website_session(request)
                 return redirect("qr_pairing")
 
             if status_code == 200:
@@ -978,7 +992,7 @@ def workshop_dashboard(request):
             )
 
             if status_code == 401:
-                request.session.flush()
+                _clear_website_session(request)
                 return redirect("qr_pairing")
 
             if status_code == 200:
@@ -1001,7 +1015,7 @@ def workshop_dashboard(request):
             )
 
             if status_code == 401:
-                request.session.flush()
+                _clear_website_session(request)
                 return redirect("qr_pairing")
 
             if status_code == 200:
@@ -1032,7 +1046,7 @@ def workshop_dashboard(request):
             )
 
             if status_code == 401:
-                request.session.flush()
+                _clear_website_session(request)
                 return redirect("qr_pairing")
 
             if status_code == 200:
@@ -1054,7 +1068,7 @@ def workshop_dashboard(request):
     )
 
     if suspension_code == 401:
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("qr_pairing")
 
     if suspension_code == 200:
@@ -1074,7 +1088,7 @@ def workshop_dashboard(request):
     )
 
     if status_code == 401:
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("qr_pairing")
 
     if status_code == 200:
@@ -1089,7 +1103,7 @@ def workshop_dashboard(request):
     )
 
     if status_code == 401:
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("qr_pairing")
 
     unread_notification_count = (
@@ -1156,14 +1170,14 @@ def _booking_owner_token(request):
     user = request.session.get("website_user", {})
 
     if user.get("role") != "WORKSHOP_OWNER":
-        request.session.flush()
+        _clear_website_session(request)
         return None
 
 
     token = request.session.get("website_access_token")
 
     if not token:
-        request.session.flush()
+        _clear_website_session(request)
         return None
 
     return token
@@ -1183,7 +1197,7 @@ def workshop_notification_mark_read(request, notification_id):
     )
 
     if status_code == 401:
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("qr_pairing")
 
     if 200 <= status_code < 300:
@@ -1211,7 +1225,7 @@ def workshop_notifications_mark_all_read(request):
     )
 
     if status_code == 401:
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("qr_pairing")
 
     if 200 <= status_code < 300:
@@ -1242,7 +1256,7 @@ def _booking_action(request, appointment_id, action, payload=None):
     )
 
     if status_code == 401:
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("qr_pairing")
 
     if 200 <= status_code < 300:
@@ -1392,13 +1406,13 @@ def workshop_create(request):
     user = request.session.get("website_user", {})
 
     if user.get("role") != "WORKSHOP_OWNER":
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("qr_pairing")
 
     token = request.session.get("website_access_token")
 
     if not token:
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("qr_pairing")
 
     name = request.POST.get("name", "").strip()
@@ -1429,14 +1443,14 @@ def workshop_profile_edit(request, workshop_id):
     user = request.session.get("website_user", {})
 
     if user.get("role") != "WORKSHOP_OWNER":
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("qr_pairing")
 
 
     token = request.session.get("website_access_token")
 
     if not token:
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("qr_pairing")
 
     name = request.POST.get("name", "").strip()
@@ -1470,7 +1484,7 @@ def workshop_profile_edit(request, workshop_id):
     )
 
     if status_code == 401:
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("qr_pairing")
 
     if status_code in (200, 202, 204):
@@ -1507,14 +1521,14 @@ def _service_owner_token(request):
     user = request.session.get("website_user", {})
 
     if user.get("role") != "WORKSHOP_OWNER":
-        request.session.flush()
+        _clear_website_session(request)
         return None, redirect("qr_pairing")
 
 
     token = request.session.get("website_access_token")
 
     if not token:
-        request.session.flush()
+        _clear_website_session(request)
         return None, redirect("qr_pairing")
 
     return token, None
@@ -1584,7 +1598,7 @@ def _handle_service_api_response(
     success_message,
 ):
     if status_code == 401:
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("qr_pairing")
 
     if status_code in (200, 201, 202, 204):
@@ -1688,7 +1702,7 @@ def workshop_service_deactivate(request, service_id):
 # ---------------------------------------------------------
 
 def _start_workshop_owner_session(request, token, user):
-    request.session.flush()
+    _clear_website_session(request)
     request.session.cycle_key()
 
     request.session["website_access_token"] = token
@@ -1709,7 +1723,7 @@ def workshop_owner_login(request):
         user = request.session.get("website_user", {})
         if user.get("role") == "WORKSHOP_OWNER":
             return redirect("workshop_dashboard")
-        request.session.flush()
+        _clear_website_session(request)
 
     error_message = ""
 
@@ -1881,12 +1895,12 @@ def workshop_application_status(request):
         return redirect("workshop_dashboard")
 
     if user.get("role") != "CUSTOMER":
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("workshop_owner_login")
 
     token = request.session.get("website_access_token")
     if not token:
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("workshop_owner_login")
 
     error_message = ""
@@ -1980,7 +1994,7 @@ def qr_pairing(request):
         if user.get("role") == "CUSTOMER":
             return redirect("workshop_application_status")
 
-        request.session.flush()
+        _clear_website_session(request)
 
     return render(request, "website/qr_pairing.html")
 
@@ -2048,7 +2062,7 @@ def pairing_exchange(request):
     user = data.get("user") or {}
 
     if user.get("role") != "WORKSHOP_OWNER":
-        request.session.flush()
+        _clear_website_session(request)
         return JsonResponse(
             {
                 "detail": (
@@ -2075,7 +2089,7 @@ def pairing_exchange(request):
 
 @require_POST
 def website_logout(request):
-    request.session.flush()
+    _clear_website_session(request)
     return redirect("qr_pairing")
 # WORKSHOP BRANCH MANAGEMENT
 # ---------------------------------------------------------
@@ -2093,14 +2107,14 @@ def _branch_owner_token(request):
     user = request.session.get("website_user", {})
 
     if user.get("role") != "WORKSHOP_OWNER":
-        request.session.flush()
+        _clear_website_session(request)
         return None, redirect("qr_pairing")
 
 
     token = request.session.get("website_access_token")
 
     if not token:
-        request.session.flush()
+        _clear_website_session(request)
         return None, redirect("qr_pairing")
 
     return token, None
@@ -2149,7 +2163,7 @@ def _handle_branch_api_response(
     success_message,
 ):
     if status_code == 401:
-        request.session.flush()
+        _clear_website_session(request)
         return redirect("qr_pairing")
 
     if status_code in (200, 201, 202, 204):
@@ -2241,3 +2255,9 @@ def workshop_branch_deactivate(request, branch_id):
         data,
         "Branch deactivated successfully.",
     )
+
+
+# ---------------------------------------------------------
+# SHARED WORKSHOP OWNER ACTION HELPERS
+# ---------------------------------------------------------
+
