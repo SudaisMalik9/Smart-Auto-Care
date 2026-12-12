@@ -1,5 +1,6 @@
 
 import base64
+import tempfile
 from unittest.mock import ANY, patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -33,7 +34,7 @@ class WebsitePageTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Workshop Owner Login")
-        self.assertContains(response, "Scan to Login")
+        self.assertContains(response, "QR Login")
         self.assertContains(response, "retry-button")
         self.assertContains(response, "qr-pairing.js")
 
@@ -185,14 +186,15 @@ class AdminAuthenticationTests(TestCase):
                     "role": "ADMIN",
                 },
             ),
-            (
-                200,
-                [],
-            ),
-            (
-                200,
-                [],
-            ),
+            (200, []),
+            (200, []),
+            (200, []),
+            (200, []),
+            (200, {"unread_count": 0}),
+            (200, []),
+            (200, []),
+            (200, []),
+            (200, []),
         ]
 
         response = self.client.get(reverse("admin_dashboard"))
@@ -216,7 +218,12 @@ class AdminAuthenticationTests(TestCase):
             "admin-test-token",
         )
 
-        self.assertEqual(mock_backend.call_count, 3)
+        mock_backend.assert_any_call(
+            "workshops/admin/moderation/workshops/",
+            "admin-test-token",
+        )
+
+        self.assertEqual(mock_backend.call_count, 10)
 
     @patch("website.views.backend_get")
     def test_dashboard_rejects_non_admin_profile(self, mock_backend):
@@ -1716,10 +1723,12 @@ class WorkshopOwnerAuthenticationTests(TestCase):
         registration_payload = self.registration_data.copy()
         registration_payload["business_document"] = business_document
 
-        response = self.client.post(
-            reverse("workshop_owner_register"),
-            registration_payload,
-        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with override_settings(APPLICATION_DOCUMENTS_DIR=tmpdir):
+                response = self.client.post(
+                    reverse("workshop_owner_register"),
+                    registration_payload,
+                )
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(
@@ -1935,3 +1944,585 @@ class AdminWorkshopApplicationReviewTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(response.json()["success"])
         mock_backend.assert_called_once()
+
+
+class WorkshopExtendedFeaturesTests(TestCase):
+
+    def setUp(self):
+        session = self.client.session
+        session["website_authenticated"] = True
+        session["website_user"] = {
+            "id": 10,
+            "username": "owner1",
+            "email": "owner@example.com",
+            "first_name": "Ali",
+            "role": "WORKSHOP_OWNER",
+        }
+        session["website_access_token"] = "owner-token"
+        session.save()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_department_add_edit_deactivate(self, mock_backend):
+        mock_backend.return_value = (201, {"id": 4, "name": "Engine"})
+        res = self.client.post(
+            reverse("workshop_department_add", args=[2]),
+            {"name": "Engine", "description": "Engine diagnostics"},
+        )
+        self.assertRedirects(
+            res, reverse("workshop_dashboard") + "#workshop-management", fetch_redirect_response=False
+        )
+        mock_backend.assert_called_once_with(
+            "workshops/branches/2/departments/",
+            "owner-token",
+            "POST",
+            {"name": "Engine", "description": "Engine diagnostics"},
+        )
+
+        mock_backend.reset_mock()
+        mock_backend.return_value = (200, {"id": 4, "name": "Engine & AC"})
+        res = self.client.post(
+            reverse("workshop_department_edit", args=[4]),
+            {"name": "Engine & AC", "description": "Updated"},
+        )
+        self.assertRedirects(
+            res, reverse("workshop_dashboard") + "#workshop-management", fetch_redirect_response=False
+        )
+        mock_backend.assert_called_once_with(
+            "workshops/departments/4/",
+            "owner-token",
+            "PATCH",
+            {"name": "Engine & AC", "description": "Updated"},
+        )
+
+        mock_backend.reset_mock()
+        mock_backend.return_value = (204, {})
+        res = self.client.post(reverse("workshop_department_deactivate", args=[4]))
+        self.assertRedirects(
+            res, reverse("workshop_dashboard") + "#workshop-management", fetch_redirect_response=False
+        )
+        mock_backend.assert_called_once_with(
+            "workshops/departments/4/",
+            "owner-token",
+            "DELETE",
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_operating_hours_crud_and_validation(self, mock_backend):
+        mock_backend.return_value = (201, {"id": 9})
+        res = self.client.post(
+            reverse("workshop_operating_hours_add", args=[2]),
+            {"weekday": "0", "opening_time": "09:00", "closing_time": "18:00"},
+        )
+        self.assertRedirects(
+            res, reverse("workshop_dashboard") + "#workshop-management", fetch_redirect_response=False
+        )
+        mock_backend.assert_called_once_with(
+            "workshops/branches/2/operating-hours/",
+            "owner-token",
+            "POST",
+            {
+                "weekday": 0,
+                "is_closed": False,
+                "opening_time": "09:00:00",
+                "closing_time": "18:00:00",
+            },
+        )
+
+        # Invalid closing <= opening blocked before hitting backend
+        mock_backend.reset_mock()
+        self.client.post(
+            reverse("workshop_operating_hours_add", args=[2]),
+            {"weekday": "1", "opening_time": "18:00", "closing_time": "09:00"},
+        )
+        mock_backend.assert_not_called()
+
+        # Closed day edit sends nulls
+        mock_backend.return_value = (200, {"id": 9})
+        self.client.post(
+            reverse("workshop_operating_hours_edit", args=[9]),
+            {"weekday": "6", "is_closed": "on"},
+        )
+        mock_backend.assert_called_once_with(
+            "workshops/operating-hours/9/",
+            "owner-token",
+            "PATCH",
+            {
+                "weekday": 6,
+                "is_closed": True,
+                "opening_time": None,
+                "closing_time": None,
+            },
+        )
+
+        # Delete
+        mock_backend.reset_mock()
+        mock_backend.return_value = (204, {})
+        self.client.post(reverse("workshop_operating_hours_delete", args=[9]))
+        mock_backend.assert_called_once_with(
+            "workshops/operating-hours/9/",
+            "owner-token",
+            "DELETE",
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_staff_invitations_edit_deactivate_and_working_hours(self, mock_backend):
+        mock_backend.return_value = (201, {"acceptance_token": "abc-123"})
+        res = self.client.post(
+            reverse("workshop_staff_invite", args=[2]),
+            {"email": "mech@example.com"},
+        )
+        self.assertRedirects(
+            res, reverse("workshop_dashboard") + "#mechanics", fetch_redirect_response=False
+        )
+        mock_backend.assert_called_once_with(
+            "staff/invitations/",
+            "owner-token",
+            "POST",
+            {"branch_id": 2, "email": "mech@example.com"},
+        )
+
+        mock_backend.reset_mock()
+        mock_backend.return_value = (200, {"message": "Revoked"})
+        self.client.post(reverse("workshop_staff_invitation_revoke", args=[7]))
+        mock_backend.assert_called_once_with(
+            "staff/invitations/7/revoke/",
+            "owner-token",
+            "POST",
+            {},
+        )
+
+        mock_backend.reset_mock()
+        mock_backend.return_value = (200, {"id": 3})
+        self.client.post(
+            reverse("workshop_staff_edit", args=[3]),
+            {"position": "SERVICE_ADVISOR", "departments": ["1", "2"]},
+        )
+        mock_backend.assert_called_once_with(
+            "staff/3/",
+            "owner-token",
+            "PATCH",
+            {"position": "SERVICE_ADVISOR", "departments": [1, 2]},
+        )
+
+        mock_backend.reset_mock()
+        mock_backend.return_value = (200, {"message": "Deactivated"})
+        self.client.post(reverse("workshop_staff_deactivate", args=[3]))
+        mock_backend.assert_called_once_with(
+            "staff/3/deactivate/",
+            "owner-token",
+            "POST",
+            {},
+        )
+
+        mock_backend.reset_mock()
+        mock_backend.return_value = (201, {"id": 11})
+        self.client.post(
+            reverse("workshop_staff_working_hours_add", args=[3]),
+            {"weekday": "2", "start_time": "08:30", "end_time": "17:00"},
+        )
+        mock_backend.assert_called_once_with(
+            "staff/3/working-hours/",
+            "owner-token",
+            "POST",
+            {
+                "weekday": 2,
+                "is_day_off": False,
+                "start_time": "08:30:00",
+                "end_time": "17:00:00",
+            },
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_repair_job_lifecycle_actions(self, mock_backend):
+        mock_backend.return_value = (201, {"id": 15})
+        res = self.client.post(
+            reverse("workshop_repair_create"),
+            {
+                "appointment_id": "20",
+                "customer_concern": "Brake noise",
+                "internal_notes": "Check front rotors",
+                "assigned_mechanic": "3",
+            },
+        )
+        self.assertRedirects(
+            res, reverse("workshop_dashboard") + "#jobs", fetch_redirect_response=False
+        )
+        mock_backend.assert_called_once_with(
+            "repairs/",
+            "owner-token",
+            "POST",
+            {
+                "appointment_id": 20,
+                "customer_concern": "Brake noise",
+                "internal_notes": "Check front rotors",
+                "assigned_mechanic": 3,
+            },
+        )
+
+        mock_backend.reset_mock()
+        mock_backend.return_value = (200, {"id": 15, "status": "INSPECTION"})
+        self.client.post(
+            reverse("workshop_repair_status_update", args=[15]),
+            {"status": "INSPECTION", "note": "Starting check"},
+        )
+        mock_backend.assert_called_once_with(
+            "repairs/15/status/",
+            "owner-token",
+            "POST",
+            {"status": "INSPECTION", "note": "Starting check"},
+        )
+
+        mock_backend.reset_mock()
+        mock_backend.return_value = (201, {"inspection": {}, "approval": {}})
+        self.client.post(
+            reverse("workshop_repair_inspection_add", args=[15]),
+            {
+                "findings": "Worn brake pads",
+                "recommended_work": "Replace pads",
+                "estimated_cost": "4500.00",
+            },
+        )
+        mock_backend.assert_called_once_with(
+            "repairs/15/inspections/",
+            "owner-token",
+            "POST",
+            {
+                "findings": "Worn brake pads",
+                "recommended_work": "Replace pads",
+                "estimated_cost": "4500.00",
+            },
+        )
+
+        mock_backend.reset_mock()
+        mock_backend.return_value = (201, {"id": 31})
+        self.client.post(
+            reverse("workshop_repair_task_add", args=[15]),
+            {
+                "title": "Swap pads",
+                "description": "Front pair",
+                "estimated_minutes": "45",
+                "assigned_mechanic": "3",
+            },
+        )
+        mock_backend.assert_called_once_with(
+            "repairs/15/tasks/",
+            "owner-token",
+            "POST",
+            {
+                "title": "Swap pads",
+                "description": "Front pair",
+                "estimated_minutes": 45,
+                "assigned_mechanic": 3,
+            },
+        )
+
+        mock_backend.reset_mock()
+        mock_backend.return_value = (200, {"id": 31, "status": "COMPLETED"})
+        self.client.post(
+            reverse("workshop_repair_task_update", args=[15, 31]),
+            {"status": "COMPLETED", "assigned_mechanic": "3"},
+        )
+        mock_backend.assert_called_once_with(
+            "repairs/15/tasks/31/",
+            "owner-token",
+            "PATCH",
+            {"status": "COMPLETED", "assigned_mechanic": 3},
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_billing_invoice_bill_image_and_payment(self, mock_backend):
+        mock_backend.return_value = (201, {"id": 40})
+        res = self.client.post(
+            reverse("workshop_invoice_create"),
+            {
+                "repair_job_id": "15",
+                "discount": "500.00",
+                "tax": "100.00",
+                "notes": "Brake job",
+                "item_type": ["LABOR", "PART"],
+                "item_description": ["Labor", "Front Pads"],
+                "item_quantity": ["1", "2"],
+                "item_unit_price": ["1500.00", "2000.00"],
+            },
+        )
+        self.assertRedirects(
+            res, reverse("workshop_dashboard") + "#billing", fetch_redirect_response=False
+        )
+        mock_backend.assert_called_once_with(
+            "billing/invoices/",
+            "owner-token",
+            "POST",
+            {
+                "repair_job_id": 15,
+                "discount": "500.00",
+                "tax": "100.00",
+                "notes": "Brake job",
+                "items": [
+                    {
+                        "item_type": "LABOR",
+                        "description": "Labor",
+                        "quantity": 1,
+                        "unit_price": "1500.00",
+                    },
+                    {
+                        "item_type": "PART",
+                        "description": "Front Pads",
+                        "quantity": 2,
+                        "unit_price": "2000.00",
+                    },
+                ],
+            },
+        )
+
+        # Reject invalid discount > subtotal
+        mock_backend.reset_mock()
+        self.client.post(
+            reverse("workshop_invoice_create"),
+            {
+                "repair_job_id": "15",
+                "discount": "9999.00",
+                "tax": "0",
+                "item_type": ["LABOR"],
+                "item_description": ["Labor"],
+                "item_quantity": ["1"],
+                "item_unit_price": ["100.00"],
+            },
+        )
+        mock_backend.assert_not_called()
+
+        # Upload valid PNG bill image
+        mock_backend.return_value = (200, {"detail": "Uploaded"})
+        png_file = SimpleUploadedFile(
+            "bill.png", b"\x89PNG\r\n\x1a\nfake", content_type="image/png"
+        )
+        self.client.post(
+            reverse("workshop_invoice_bill_image_upload", args=[40]),
+            {"bill_image": png_file},
+        )
+        mock_backend.assert_called_once_with(
+            "billing/invoices/40/bill-image/",
+            "owner-token",
+            "PATCH",
+            {"bill_image": ANY},
+        )
+
+        # Reject invalid bill image extension
+        mock_backend.reset_mock()
+        bad_file = SimpleUploadedFile("bill.txt", b"hello", content_type="text/plain")
+        self.client.post(
+            reverse("workshop_invoice_bill_image_upload", args=[40]),
+            {"bill_image": bad_file},
+        )
+        mock_backend.assert_not_called()
+
+        # Record cash payment
+        mock_backend.return_value = (201, {"id": 99})
+        self.client.post(
+            reverse("workshop_invoice_payment_add", args=[40]),
+            {"amount": "2500.00", "reference_number": "REC-1", "notes": "Cash"},
+        )
+        mock_backend.assert_called_once_with(
+            "billing/invoices/40/payments/",
+            "owner-token",
+            "POST",
+            {"amount": "2500.00", "reference_number": "REC-1", "notes": "Cash"},
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    @patch("website.views.backend_get")
+    def test_chat_and_notification_delete(self, mock_get, mock_req):
+        mock_get.return_value = (
+            200,
+            [{"id": 1, "sender": 5, "sender_name": "cust", "content": "Hi"}],
+        )
+        res = self.client.get(reverse("workshop_chat_messages", args=[8]))
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json()["success"])
+        self.assertEqual(len(res.json()["messages"]), 1)
+
+        mock_req.return_value = (201, {"id": 2, "content": "Hello!"})
+        res = self.client.post(
+            reverse("workshop_chat_send_message", args=[8]),
+            '{"content": "Hello!"}',
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(res.status_code, 201)
+        self.assertTrue(res.json()["success"])
+        mock_req.assert_called_once_with(
+            "chat/conversations/8/messages/",
+            "owner-token",
+            "POST",
+            {"content": "Hello!"},
+        )
+
+        mock_req.reset_mock()
+        mock_req.return_value = (204, {})
+        res = self.client.post(reverse("workshop_notification_delete", args=[55]))
+        self.assertRedirects(
+            res, reverse("workshop_dashboard") + "#notifications", fetch_redirect_response=False
+        )
+        mock_req.assert_called_once_with(
+            "notifications/55/",
+            "owner-token",
+            "DELETE",
+        )
+
+    @patch("website.views.backend_get")
+    def test_workshop_dashboard_renders_all_sections_gracefully_with_404s(self, mock_get):
+        def fake_get(endpoint, token):
+            if endpoint == "workshops/":
+                return (200, [{"id": 1, "name": "Apex Auto", "is_active": True}])
+            if endpoint == "workshops/1/branches/":
+                return (200, [{"id": 2, "name": "Main", "is_primary": True, "is_active": True}])
+            if endpoint == "workshops/branches/2/services/":
+                return (200, [])
+            if endpoint == "workshops/branches/2/departments/":
+                return (200, [])
+            if endpoint == "workshops/branches/2/operating-hours/":
+                return (200, [])
+            return (404, {"detail": "Not found"})
+
+        mock_get.side_effect = fake_get
+        res = self.client.get(reverse("workshop_dashboard"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Billing &amp; Invoices")
+        self.assertContains(res, "Customer Chat")
+        self.assertContains(res, "Roadside Assistance")
+        self.assertContains(res, "Operating Hours (Weekly Schedule)")
+
+
+class AdminExtendedFeaturesTests(TestCase):
+
+    def setUp(self):
+        session = self.client.session
+        session["admin_authenticated"] = True
+        session["admin_access_token"] = "admin-token"
+        session["admin_user"] = {"id": 1, "username": "admin", "role": "ADMIN"}
+        session.save()
+
+    @patch("website.views.backend_get_binary")
+    def test_admin_application_document_download(self, mock_bin):
+        mock_bin.return_value = (
+            200,
+            b"%PDF-1.4 fake",
+            "application/pdf",
+            'attachment; filename="license.pdf"',
+            "",
+        )
+        res = self.client.get(reverse("admin_workshop_application_document", args=[12]))
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res["Content-Type"], "application/pdf")
+        self.assertIn("license.pdf", res["Content-Disposition"])
+        self.assertEqual(res.content, b"%PDF-1.4 fake")
+
+    @patch("website.views.backend_authenticated_request")
+    def test_admin_notifications_actions(self, mock_req):
+        mock_req.return_value = (200, {"id": 5, "is_read": True})
+        res = self.client.post(reverse("admin_notification_mark_read", args=[5]))
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json()["success"])
+
+        mock_req.reset_mock()
+        mock_req.return_value = (200, {"updated_count": 3})
+        res = self.client.post(reverse("admin_notifications_mark_all_read"))
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json()["success"])
+
+        mock_req.reset_mock()
+        mock_req.return_value = (204, {})
+        res = self.client.post(reverse("admin_notification_delete", args=[5]))
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json()["success"])
+
+
+class RemovedPortalsTests(TestCase):
+
+    def test_portal_home_and_mechanic_and_customer_routes_return_404(self):
+        for removed_path in (
+            "/",
+            "/mechanic-login/",
+            "/mechanic-invite/",
+            "/mechanic-dashboard/",
+            "/customer-login/",
+            "/customer-register/",
+            "/customer-dashboard/",
+        ):
+            res = self.client.get(removed_path)
+            self.assertEqual(res.status_code, 404, f"Expected 404 for {removed_path}")
+
+
+class AdminAnalyticsAndMechanicSkillsTests(TestCase):
+
+    @patch("website.views.backend_get")
+    def test_admin_dashboard_computes_platform_analytics_and_renders_tables(self, mock_get):
+        session = self.client.session
+        session["admin_authenticated"] = True
+        session["admin_access_token"] = "admin-token"
+        session["admin_user"] = {"id": 1, "username": "admin", "role": "ADMIN"}
+        session.save()
+
+        def fake_get(endpoint, token):
+            if endpoint == "auth/profile/":
+                return (200, {"id": 1, "username": "admin", "email": "admin@example.com", "role": "ADMIN"})
+            if endpoint == "appointments/":
+                return (200, [{"id": 10, "customer_name": "Bilal", "workshop_name": "Apex", "branch_name": "Main", "service_name": "Oil Change", "status": "COMPLETED"}])
+            if endpoint == "repairs/":
+                return (200, [{"id": 20, "job_number": "JOB-20", "vehicle_name": "2022 Toyota Corolla", "branch_name": "Main", "status": "COMPLETED"}])
+            if endpoint == "billing/invoices/":
+                return (200, [{"id": 30, "invoice_number": "INV-30", "customer_name": "Bilal", "total_amount": "5000.00", "amount_paid": "3500.00", "balance_due": "1500.00", "status": "PARTIALLY_PAID"}])
+            if endpoint == "staff/":
+                return (200, [{"id": 40, "username": "mech1"}])
+            if endpoint == "notifications/unread-count/":
+                return (200, {"unread_count": 2})
+            return (200, [])
+
+        mock_get.side_effect = fake_get
+        res = self.client.get(reverse("admin_dashboard"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "3500.00")
+        self.assertContains(res, "1500.00")
+        self.assertContains(res, "JOB-20")
+        self.assertContains(res, "INV-30")
+        self.assertContains(res, "Oil Change")
+
+    @patch("website.views.backend_get")
+    def test_workshop_dashboard_displays_mechanic_skills_and_bio(self, mock_get):
+        session = self.client.session
+        session["website_authenticated"] = True
+        session["website_access_token"] = "owner-token"
+        session["website_user"] = {"id": 10, "username": "owner1", "role": "WORKSHOP_OWNER"}
+        session.save()
+
+        def fake_get(endpoint, token):
+            if endpoint == "workshops/":
+                return (200, [{"id": 1, "name": "Apex Auto", "is_active": True}])
+            if endpoint == "workshops/1/branches/":
+                return (200, [{"id": 2, "name": "Main", "is_primary": True, "is_active": True}])
+            if endpoint == "staff/skills/":
+                return (200, [{"id": 1, "name": "Engine Diagnostics"}, {"id": 2, "name": "Brake Repair"}])
+            if endpoint == "staff/?branch=2":
+                return (200, [{
+                    "id": 7,
+                    "username": "ustad_ali",
+                    "branch": 2,
+                    "position": "MECHANIC",
+                    "is_active": True,
+                    "mechanic_profile": {
+                        "skills": [1, 2],
+                        "bio": "10 years hybrid and EFI specialist",
+                        "experience_years": 10,
+                        "is_available": True,
+                    },
+                }])
+            if endpoint == "notifications/unread-count/":
+                return (200, {"unread_count": 0})
+            return (200, [])
+
+        mock_get.side_effect = fake_get
+        res = self.client.get(reverse("workshop_dashboard"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Engine Diagnostics, Brake Repair")
+        self.assertContains(res, "10 years hybrid and EFI specialist")
+
+
