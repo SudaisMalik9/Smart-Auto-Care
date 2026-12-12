@@ -173,6 +173,23 @@ urlpatterns = [
         name="workshop_department_deactivate",
     ),
 
+    # Workshop Branch Operating Hours
+    path(
+        "workshop-hours/<int:branch_id>/add/",
+        views.workshop_operating_hours_add,
+        name="workshop_operating_hours_add",
+    ),
+    path(
+        "workshop-hours/<int:hours_id>/edit/",
+        views.workshop_operating_hours_edit,
+        name="workshop_operating_hours_edit",
+    ),
+    path(
+        "workshop-hours/<int:hours_id>/delete/",
+        views.workshop_operating_hours_delete,
+        name="workshop_operating_hours_delete",
+    ),
+
     # Workshop Owner Authentication
     path(
         "workshop-login/",

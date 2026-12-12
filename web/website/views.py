@@ -3106,3 +3106,121 @@ def workshop_department_deactivate(request, department_id):
 # BRANCH OPERATING HOURS MANAGEMENT
 # ---------------------------------------------------------
 
+def _operating_hours_payload(request):
+    weekday_text = request.POST.get("weekday", "").strip()
+    try:
+        weekday = int(weekday_text)
+    except (TypeError, ValueError):
+        return None, "Select a valid weekday."
+
+    if weekday < 0 or weekday > 6:
+        return None, "Select a valid weekday."
+
+    is_closed = request.POST.get("is_closed") in ("on", "true", "True", "1")
+    if is_closed:
+        return {
+            "weekday": weekday,
+            "is_closed": True,
+            "opening_time": None,
+            "closing_time": None,
+        }, None
+
+    opening_time = _normalize_time_value(request.POST.get("opening_time"))
+    closing_time = _normalize_time_value(request.POST.get("closing_time"))
+
+    if not opening_time or not closing_time:
+        return None, "Opening and closing times are required when the branch is open."
+
+    if _time_to_seconds(closing_time) <= _time_to_seconds(opening_time):
+        return None, "Closing time must be later than opening time."
+
+    return {
+        "weekday": weekday,
+        "is_closed": False,
+        "opening_time": opening_time,
+        "closing_time": closing_time,
+    }, None
+
+
+@require_POST
+def workshop_operating_hours_add(request, branch_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    payload, error = _operating_hours_payload(request)
+    if error:
+        messages.error(request, error)
+        return _dashboard_section_redirect("workshop-management")
+
+    status_code, data = backend_authenticated_request(
+        f"workshops/branches/{branch_id}/operating-hours/",
+        token,
+        "POST",
+        payload,
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Operating hours saved successfully.",
+        "Unable to save operating hours.",
+        "workshop-management",
+    )
+
+
+@require_POST
+def workshop_operating_hours_edit(request, hours_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    payload, error = _operating_hours_payload(request)
+    if error:
+        messages.error(request, error)
+        return _dashboard_section_redirect("workshop-management")
+
+    status_code, data = backend_authenticated_request(
+        f"workshops/operating-hours/{hours_id}/",
+        token,
+        "PATCH",
+        payload,
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Operating hours updated successfully.",
+        "Unable to update operating hours.",
+        "workshop-management",
+    )
+
+
+@require_POST
+def workshop_operating_hours_delete(request, hours_id):
+    token, response = _branch_owner_token(request)
+    if response:
+        return response
+
+    status_code, data = backend_authenticated_request(
+        f"workshops/operating-hours/{hours_id}/",
+        token,
+        "DELETE",
+    )
+
+    return _handle_owner_api_response(
+        request,
+        status_code,
+        data,
+        "Operating hours removed.",
+        "Unable to remove operating hours.",
+        "workshop-management",
+    )
+
+
+# ---------------------------------------------------------
+# STAFF, INVITATIONS & WORKING HOURS MANAGEMENT
+# ---------------------------------------------------------
+
