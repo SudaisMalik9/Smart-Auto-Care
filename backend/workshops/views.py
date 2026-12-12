@@ -22,6 +22,7 @@ from notifications.services import create_notification
 
 from .models import (
     Workshop,
+    WorkshopModerationLog,
     WorkshopOwnerApplication,
     WorkshopBranch,
     BranchOperatingHours,
@@ -41,6 +42,10 @@ from .serializers import (
     PublicWorkshopDetailSerializer,
     PublicWorkshopBranchDetailSerializer,
     PublicWorkshopServiceSerializer,
+    WorkshopModerationSerializer,
+    WorkshopSuspendSerializer,
+    WorkshopReactivateSerializer,
+    WorkshopModerationLogSerializer,
 )
 
 
@@ -557,11 +562,28 @@ def _public_branch_prefetches():
     ]
 
 
+def _refresh_expired_suspensions(workshops=None):
+    """Auto-lift any timed suspensions whose suspension_until has passed."""
+    if workshops is None:
+        expired = Workshop.objects.filter(
+            is_suspended=True,
+            suspension_is_indefinite=False,
+            suspension_until__lte=timezone.now(),
+        )
+        for ws in expired:
+            ws.refresh_suspension_status(save=True)
+        return
+
+    for ws in workshops:
+        ws.refresh_suspension_status(save=True)
+
+
 class PublicWorkshopListView(generics.ListAPIView):
     serializer_class = PublicWorkshopListSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
+        _refresh_expired_suspensions()
         active_branches_qs = WorkshopBranch.objects.filter(
             is_active=True
         ).select_related("workshop").prefetch_related(
@@ -570,6 +592,7 @@ class PublicWorkshopListView(generics.ListAPIView):
 
         queryset = Workshop.objects.filter(
             is_active=True,
+            is_suspended=False,
             branches__is_active=True,
         ).prefetch_related(
             Prefetch(
@@ -621,6 +644,7 @@ class PublicWorkshopDetailView(generics.RetrieveAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
+        _refresh_expired_suspensions()
         active_branches_qs = WorkshopBranch.objects.filter(
             is_active=True
         ).select_related("workshop").prefetch_related(
@@ -629,6 +653,7 @@ class PublicWorkshopDetailView(generics.RetrieveAPIView):
 
         return Workshop.objects.filter(
             is_active=True,
+            is_suspended=False,
             branches__is_active=True,
         ).prefetch_related(
             Prefetch(
@@ -644,9 +669,11 @@ class PublicBranchListView(generics.ListAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
+        _refresh_expired_suspensions()
         queryset = WorkshopBranch.objects.filter(
             is_active=True,
             workshop__is_active=True,
+            workshop__is_suspended=False,
         ).select_related("workshop").prefetch_related(
             *_public_branch_prefetches()
         ).order_by("workshop__name", "-is_primary", "name")
@@ -687,11 +714,13 @@ class PublicBranchServiceListView(generics.ListAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_branch(self):
+        _refresh_expired_suspensions()
         return get_object_or_404(
             WorkshopBranch,
             pk=self.kwargs["branch_pk"],
             is_active=True,
             workshop__is_active=True,
+            workshop__is_suspended=False,
         )
 
     def get_queryset(self):
@@ -728,11 +757,13 @@ class PublicBranchAvailableSlotsView(APIView):
         from appointments.models import Appointment
         from staff.models import BranchStaff
 
+        _refresh_expired_suspensions()
         branch = get_object_or_404(
             WorkshopBranch.objects.select_related("workshop"),
             pk=branch_pk,
             is_active=True,
             workshop__is_active=True,
+            workshop__is_suspended=False,
         )
 
         raw_date = (request.query_params.get("date") or "").strip()
@@ -906,4 +937,196 @@ class PublicBranchAvailableSlotsView(APIView):
                 "capacity": capacity,
                 "slots": slots,
             }
+        )
+
+
+# -------------------------------------------------
+# WORKSHOP MODERATION & SUSPENSION
+# -------------------------------------------------
+
+class AdminWorkshopModerationListView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        workshops = list(
+            Workshop.objects.select_related("owner", "suspended_by")
+            .all()
+            .order_by("name")
+        )
+        _refresh_expired_suspensions(workshops)
+        return Response(
+            WorkshopModerationSerializer(workshops, many=True).data
+        )
+
+
+class AdminWorkshopSuspendView(APIView):
+    permission_classes = [IsAdmin]
+
+    @transaction.atomic
+    def post(self, request, workshop_id):
+        workshop = get_object_or_404(
+            Workshop.objects.select_for_update(of=("self",)).select_related(
+                "owner", "suspended_by"
+            ),
+            pk=workshop_id,
+        )
+
+        serializer = WorkshopSuspendSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        reason = serializer.validated_data["reason"]
+        indefinite = serializer.validated_data["indefinite"]
+        duration = serializer.validated_data.get("duration")
+        unit = serializer.validated_data.get("unit", "")
+
+        now = timezone.now()
+        if indefinite:
+            suspension_until = None
+            duration_label = "indefinitely"
+        else:
+            unit_deltas = {
+                "minutes": timedelta(minutes=duration),
+                "hours": timedelta(hours=duration),
+                "days": timedelta(days=duration),
+            }
+            suspension_until = now + unit_deltas[unit]
+            duration_label = f"for {duration} {unit}"
+
+        workshop.is_suspended = True
+        workshop.suspension_reason = reason
+        workshop.suspension_is_indefinite = indefinite
+        workshop.suspension_until = suspension_until
+        workshop.suspended_at = now
+        workshop.suspended_by = request.user
+        workshop.save(
+            update_fields=[
+                "is_suspended",
+                "suspension_reason",
+                "suspension_is_indefinite",
+                "suspension_until",
+                "suspended_at",
+                "suspended_by",
+                "updated_at",
+            ]
+        )
+
+        WorkshopModerationLog.objects.create(
+            workshop=workshop,
+            action=WorkshopModerationLog.Action.SUSPEND,
+            reason=reason,
+            indefinite=indefinite,
+            duration=duration,
+            unit=unit,
+            suspension_until=suspension_until,
+            performed_by=request.user,
+        )
+
+        create_notification(
+            recipient=workshop.owner,
+            notification_type=Notification.NotificationType.WORKSHOP,
+            title="Workshop suspended",
+            message=(
+                f"Your workshop '{workshop.name}' has been suspended "
+                f"{duration_label}. Reason: {reason}"
+            ),
+            related_url="/workshop-dashboard/",
+        )
+
+        return Response(
+            {
+                "message": "Workshop suspended successfully.",
+                "workshop": WorkshopModerationSerializer(workshop).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminWorkshopReactivateView(APIView):
+    permission_classes = [IsAdmin]
+
+    @transaction.atomic
+    def post(self, request, workshop_id):
+        workshop = get_object_or_404(
+            Workshop.objects.select_for_update(of=("self",)).select_related(
+                "owner", "suspended_by"
+            ),
+            pk=workshop_id,
+        )
+
+        serializer = WorkshopReactivateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        reason = (
+            serializer.validated_data.get("reason")
+            or "Suspension lifted by admin"
+        ).strip()
+
+        workshop.is_suspended = False
+        workshop.suspension_reason = ""
+        workshop.suspension_is_indefinite = False
+        workshop.suspension_until = None
+        workshop.suspended_at = None
+        workshop.suspended_by = None
+        workshop.save(
+            update_fields=[
+                "is_suspended",
+                "suspension_reason",
+                "suspension_is_indefinite",
+                "suspension_until",
+                "suspended_at",
+                "suspended_by",
+                "updated_at",
+            ]
+        )
+
+        WorkshopModerationLog.objects.create(
+            workshop=workshop,
+            action=WorkshopModerationLog.Action.REACTIVATE,
+            reason=reason,
+            performed_by=request.user,
+        )
+
+        create_notification(
+            recipient=workshop.owner,
+            notification_type=Notification.NotificationType.WORKSHOP,
+            title="Workshop reactivated",
+            message=(
+                f"The suspension on your workshop '{workshop.name}' has been "
+                f"lifted. Note: {reason}"
+            ),
+            related_url="/workshop-dashboard/",
+        )
+
+        return Response(
+            {
+                "message": "Workshop reactivated successfully.",
+                "workshop": WorkshopModerationSerializer(workshop).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminWorkshopModerationHistoryView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request, workshop_id):
+        workshop = get_object_or_404(Workshop, pk=workshop_id)
+        workshop.refresh_suspension_status(save=True)
+        logs = workshop.moderation_logs.select_related("performed_by").order_by(
+            "-created_at"
+        )
+        return Response(WorkshopModerationLogSerializer(logs, many=True).data)
+
+
+class OwnerWorkshopSuspensionStatusView(APIView):
+    permission_classes = [IsWorkshopOwner]
+
+    def get(self, request):
+        workshops = list(
+            Workshop.objects.filter(owner=request.user)
+            .select_related("owner", "suspended_by")
+            .order_by("name")
+        )
+        _refresh_expired_suspensions(workshops)
+        return Response(
+            WorkshopModerationSerializer(workshops, many=True).data
         )

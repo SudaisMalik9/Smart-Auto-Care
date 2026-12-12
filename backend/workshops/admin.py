@@ -3,6 +3,7 @@ from django.contrib import admin
 
 from .models import (
     Workshop,
+    WorkshopModerationLog,
     WorkshopBranch,
     BranchOperatingHours,
     WorkshopDepartment,
@@ -34,9 +35,10 @@ class WorkshopAdmin(admin.ModelAdmin):
         "email",
         "phone",
         "is_active",
+        "is_suspended",
         "created_at",
     )
-    list_filter = ("is_active", "created_at")
+    list_filter = ("is_active", "is_suspended", "created_at")
     search_fields = (
         "name",
         "owner__username",
@@ -184,3 +186,18 @@ class WorkshopOwnerApplicationAdmin(admin.ModelAdmin):
     def has_add_permission(self, request):
         # Applications must be submitted by customers, not created by admins.
         return False
+
+
+@admin.register(WorkshopModerationLog)
+class WorkshopModerationLogAdmin(admin.ModelAdmin):
+    list_display = (
+        "workshop",
+        "action",
+        "indefinite",
+        "suspension_until",
+        "performed_by",
+        "created_at",
+    )
+    list_filter = ("action", "indefinite", "created_at")
+    search_fields = ("workshop__name", "reason", "performed_by__username")
+    readonly_fields = ("created_at",)

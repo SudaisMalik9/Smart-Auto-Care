@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 
 def validate_business_document(file):
@@ -44,6 +45,18 @@ class Workshop(models.Model):
     email = models.EmailField(blank=True)
     phone = models.CharField(max_length=30, blank=True)
     is_active = models.BooleanField(default=True)
+    is_suspended = models.BooleanField(default=False)
+    suspension_reason = models.TextField(blank=True)
+    suspension_is_indefinite = models.BooleanField(default=False)
+    suspension_until = models.DateTimeField(null=True, blank=True)
+    suspended_at = models.DateTimeField(null=True, blank=True)
+    suspended_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="suspended_workshops",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -52,6 +65,82 @@ class Workshop(models.Model):
 
     def __str__(self):
         return self.name
+
+    def refresh_suspension_status(self, save=True):
+        """Auto-lift timed suspensions once suspension_until has passed."""
+        if (
+            self.is_suspended
+            and not self.suspension_is_indefinite
+            and self.suspension_until is not None
+            and self.suspension_until <= timezone.now()
+        ):
+            self.is_suspended = False
+            self.suspension_reason = ""
+            self.suspension_is_indefinite = False
+            self.suspension_until = None
+            self.suspended_at = None
+            self.suspended_by = None
+            if save:
+                self.save(
+                    update_fields=[
+                        "is_suspended",
+                        "suspension_reason",
+                        "suspension_is_indefinite",
+                        "suspension_until",
+                        "suspended_at",
+                        "suspended_by",
+                        "updated_at",
+                    ]
+                )
+                WorkshopModerationLog.objects.create(
+                    workshop=self,
+                    action=WorkshopModerationLog.Action.AUTO_EXPIRED,
+                    reason="Timed suspension expired automatically.",
+                )
+            return True
+        return False
+
+
+class WorkshopModerationLog(models.Model):
+    class Action(models.TextChoices):
+        SUSPEND = "SUSPEND", "Suspended"
+        REACTIVATE = "REACTIVATE", "Reactivated"
+        AUTO_EXPIRED = "AUTO_EXPIRED", "Auto-Expired"
+
+    workshop = models.ForeignKey(
+        Workshop,
+        on_delete=models.CASCADE,
+        related_name="moderation_logs",
+    )
+    action = models.CharField(
+        max_length=20,
+        choices=Action.choices,
+    )
+    reason = models.TextField(blank=True)
+    indefinite = models.BooleanField(default=False)
+    duration = models.PositiveIntegerField(null=True, blank=True)
+    unit = models.CharField(max_length=15, blank=True)
+    suspension_until = models.DateTimeField(null=True, blank=True)
+    performed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="workshop_moderation_actions",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["workshop", "created_at"],
+                name="workshop_mod_log_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.workshop.name} - {self.action}"
 
 
 class WorkshopBranch(models.Model):

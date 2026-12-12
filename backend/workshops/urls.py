@@ -21,6 +21,11 @@ from .views import (
     PublicBranchListView,
     PublicBranchServiceListView,
     PublicBranchAvailableSlotsView,
+    AdminWorkshopModerationListView,
+    AdminWorkshopSuspendView,
+    AdminWorkshopReactivateView,
+    AdminWorkshopModerationHistoryView,
+    OwnerWorkshopSuspensionStatusView,
 )
 
 urlpatterns = [
@@ -44,6 +49,33 @@ urlpatterns = [
         "admin/applications/<int:pk>/document/",
         AdminWorkshopApplicationDocumentView.as_view(),
         name="admin-workshop-application-document",
+    ),
+
+    # Admin workshop moderation & owner suspension status
+    path(
+        "admin/moderation/workshops/",
+        AdminWorkshopModerationListView.as_view(),
+        name="admin-workshop-moderation-list",
+    ),
+    path(
+        "admin/moderation/workshops/<int:workshop_id>/suspend/",
+        AdminWorkshopSuspendView.as_view(),
+        name="admin-workshop-suspend",
+    ),
+    path(
+        "admin/moderation/workshops/<int:workshop_id>/reactivate/",
+        AdminWorkshopReactivateView.as_view(),
+        name="admin-workshop-reactivate",
+    ),
+    path(
+        "admin/moderation/workshops/<int:workshop_id>/history/",
+        AdminWorkshopModerationHistoryView.as_view(),
+        name="admin-workshop-moderation-history",
+    ),
+    path(
+        "owner/suspension-status/",
+        OwnerWorkshopSuspensionStatusView.as_view(),
+        name="owner-workshop-suspension-status",
     ),
 
     # Public / customer workshop discovery

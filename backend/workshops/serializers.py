@@ -3,6 +3,7 @@ from rest_framework import serializers
 
 from .models import (
     Workshop,
+    WorkshopModerationLog,
     WorkshopOwnerApplication,
     WorkshopBranch,
     BranchOperatingHours,
@@ -420,3 +421,129 @@ class PublicWorkshopDetailSerializer(serializers.ModelSerializer):
             else obj.branches.filter(is_active=True).order_by("-is_primary", "name")
         )
         return PublicWorkshopBranchDetailSerializer(branches, many=True).data
+
+
+class WorkshopModerationSerializer(serializers.ModelSerializer):
+    workshop_id = serializers.IntegerField(source="id", read_only=True)
+    owner_username = serializers.CharField(source="owner.username", read_only=True)
+    owner = serializers.CharField(source="owner.username", read_only=True)
+    reason = serializers.CharField(source="suspension_reason", read_only=True)
+    indefinite = serializers.BooleanField(
+        source="suspension_is_indefinite",
+        read_only=True,
+    )
+    suspended_by_username = serializers.CharField(
+        source="suspended_by.username",
+        read_only=True,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = Workshop
+        fields = [
+            "id",
+            "workshop_id",
+            "name",
+            "owner",
+            "owner_username",
+            "is_active",
+            "is_suspended",
+            "reason",
+            "suspension_reason",
+            "indefinite",
+            "suspension_is_indefinite",
+            "suspension_until",
+            "suspended_at",
+            "suspended_by_username",
+        ]
+        read_only_fields = fields
+
+
+class WorkshopSuspendSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=1000, trim_whitespace=True)
+    indefinite = serializers.BooleanField(default=False)
+    duration = serializers.IntegerField(required=False, allow_null=True)
+    unit = serializers.ChoiceField(
+        choices=["minutes", "hours", "days"],
+        required=False,
+        allow_null=True,
+        allow_blank=True,
+    )
+
+    def validate_reason(self, value):
+        if not value.strip():
+            raise serializers.ValidationError("A suspension reason is required.")
+        return value.strip()
+
+    def validate(self, attrs):
+        indefinite = attrs.get("indefinite", False)
+        duration = attrs.get("duration")
+        unit = (attrs.get("unit") or "").strip().lower()
+
+        has_duration = duration is not None
+        has_unit = bool(unit)
+
+        if indefinite and (has_duration or has_unit):
+            raise serializers.ValidationError(
+                "Choose either a timed suspension duration OR indefinite "
+                "suspension — both cannot be selected at the same time."
+            )
+
+        if not indefinite:
+            if not has_duration or duration < 1 or duration > 525600:
+                raise serializers.ValidationError(
+                    {
+                        "duration": (
+                            "Enter a positive whole number between 1 and "
+                            "525600 for temporary suspension."
+                        )
+                    }
+                )
+            if unit not in ("minutes", "hours", "days"):
+                raise serializers.ValidationError(
+                    {"unit": "Select a valid unit: minutes, hours, or days."}
+                )
+            attrs["unit"] = unit
+        else:
+            attrs["duration"] = None
+            attrs["unit"] = ""
+
+        return attrs
+
+
+class WorkshopReactivateSerializer(serializers.Serializer):
+    reason = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=1000,
+        default="Suspension lifted by admin",
+    )
+
+
+class WorkshopModerationLogSerializer(serializers.ModelSerializer):
+    performed_by_username = serializers.CharField(
+        source="performed_by.username",
+        read_only=True,
+        allow_null=True,
+    )
+    action_display = serializers.CharField(
+        source="get_action_display",
+        read_only=True,
+    )
+
+    class Meta:
+        model = WorkshopModerationLog
+        fields = [
+            "id",
+            "workshop",
+            "action",
+            "action_display",
+            "reason",
+            "indefinite",
+            "duration",
+            "unit",
+            "suspension_until",
+            "performed_by_username",
+            "created_at",
+        ]
+        read_only_fields = fields

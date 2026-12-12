@@ -1052,3 +1052,183 @@ class PublicWorkshopDiscoveryTests(APITestCase):
             f"/api/workshops/public/branches/{self.branch_a.id}/available-slots/"
         )
         self.assertEqual(missing_date.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class WorkshopModerationAndSuspensionTests(APITestCase):
+
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from customers.models import CustomerProfile, CustomerVehicle
+        from notifications.models import Notification
+
+        self.timedelta = timedelta
+        self.timezone = timezone
+        self.Notification = Notification
+
+        self.admin = User.objects.create_user(
+            username="mod_admin",
+            email="mod_admin@example.com",
+            password="StrongPassword!123",
+            role="ADMIN",
+        )
+        self.owner = User.objects.create_user(
+            username="mod_owner",
+            email="mod_owner@example.com",
+            password="StrongPassword!123",
+            role="WORKSHOP_OWNER",
+        )
+        self.customer = User.objects.create_user(
+            username="mod_customer",
+            email="mod_customer@example.com",
+            password="StrongPassword!123",
+            role="CUSTOMER",
+        )
+        self.customer_profile = CustomerProfile.objects.create(
+            user=self.customer,
+            city="Islamabad",
+        )
+        self.vehicle = CustomerVehicle.objects.create(
+            customer=self.customer_profile,
+            make="Honda",
+            model="City",
+            year=2022,
+            registration_number="MOD-123",
+        )
+        self.workshop = Workshop.objects.create(
+            owner=self.owner,
+            name="Moderation Test Auto",
+            email="mod@example.com",
+        )
+        self.branch = WorkshopBranch.objects.create(
+            workshop=self.workshop,
+            name="Main Branch",
+            address="Road 1",
+            city="Islamabad",
+            is_primary=True,
+        )
+        self.service = WorkshopService.objects.create(
+            branch=self.branch,
+            name="Oil Change",
+            price="2500.00",
+            estimated_duration_minutes=60,
+        )
+
+    def test_admin_can_suspend_indefinitely_view_history_and_reactivate(self):
+        self.client.force_authenticate(user=self.admin)
+
+        # Reject mutually exclusive timed + indefinite.
+        bad_res = self.client.post(
+            f"/api/workshops/admin/moderation/workshops/{self.workshop.id}/suspend/",
+            {"reason": "Violation", "indefinite": True, "duration": 2, "unit": "hours"},
+            format="json",
+        )
+        self.assertEqual(bad_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Suspend indefinitely.
+        suspend_res = self.client.post(
+            f"/api/workshops/admin/moderation/workshops/{self.workshop.id}/suspend/",
+            {"reason": "Safety audit pending", "indefinite": True},
+            format="json",
+        )
+        self.assertEqual(suspend_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(suspend_res.data["workshop"]["is_suspended"])
+        self.assertTrue(suspend_res.data["workshop"]["indefinite"])
+
+        # Admin moderation list reflects suspended state.
+        list_res = self.client.get("/api/workshops/admin/moderation/workshops/")
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_res.data), 1)
+        self.assertTrue(list_res.data[0]["is_suspended"])
+        self.assertEqual(list_res.data[0]["suspension_reason"], "Safety audit pending")
+
+        # Owner sees suspension status.
+        self.client.force_authenticate(user=self.owner)
+        owner_status = self.client.get("/api/workshops/owner/suspension-status/")
+        self.assertEqual(owner_status.status_code, status.HTTP_200_OK)
+        self.assertTrue(owner_status.data[0]["is_suspended"])
+        self.assertEqual(owner_status.data[0]["reason"], "Safety audit pending")
+
+        # Suspended workshop hidden from public discovery and blocked from bookings.
+        self.client.force_authenticate(user=self.customer)
+        public_res = self.client.get("/api/workshops/public/")
+        self.assertEqual(public_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(public_res.data), 0)
+
+        booking_res = self.client.post(
+            "/api/appointments/",
+            {
+                "branch": self.branch.id,
+                "vehicle": self.vehicle.id,
+                "service": self.service.id,
+                "preferred_datetime": (
+                    self.timezone.now() + self.timedelta(days=1)
+                ).isoformat(),
+            },
+            format="json",
+        )
+        self.assertEqual(booking_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Admin reactivates workshop.
+        self.client.force_authenticate(user=self.admin)
+        reactivate_res = self.client.post(
+            f"/api/workshops/admin/moderation/workshops/{self.workshop.id}/reactivate/",
+            {"reason": "Audit cleared"},
+            format="json",
+        )
+        self.assertEqual(reactivate_res.status_code, status.HTTP_200_OK)
+        self.assertFalse(reactivate_res.data["workshop"]["is_suspended"])
+
+        # History contains both SUSPEND and REACTIVATE entries.
+        history_res = self.client.get(
+            f"/api/workshops/admin/moderation/workshops/{self.workshop.id}/history/"
+        )
+        self.assertEqual(history_res.status_code, status.HTTP_200_OK)
+        actions = [entry["action"] for entry in history_res.data]
+        self.assertEqual(actions, ["REACTIVATE", "SUSPEND"])
+
+        # Owner received notifications for both suspend and reactivate.
+        self.assertEqual(
+            self.Notification.objects.filter(recipient=self.owner).count(),
+            2,
+        )
+
+    def test_timed_suspension_auto_expires_and_restores_access(self):
+        self.client.force_authenticate(user=self.admin)
+        res = self.client.post(
+            f"/api/workshops/admin/moderation/workshops/{self.workshop.id}/suspend/",
+            {"reason": "Temporary hold", "indefinite": False, "duration": 30, "unit": "minutes"},
+            format="json",
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+
+        # Simulate suspension_until passing in the past.
+        self.workshop.refresh_from_db()
+        self.workshop.suspension_until = self.timezone.now() - self.timedelta(minutes=1)
+        self.workshop.save(update_fields=["suspension_until"])
+
+        self.client.force_authenticate(user=self.owner)
+        owner_status = self.client.get("/api/workshops/owner/suspension-status/")
+        self.assertEqual(owner_status.status_code, status.HTTP_200_OK)
+        self.assertFalse(owner_status.data[0]["is_suspended"])
+
+        # Workshop reappears in public discovery.
+        self.client.force_authenticate(user=self.customer)
+        public_res = self.client.get("/api/workshops/public/")
+        self.assertEqual(public_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(public_res.data), 1)
+
+    def test_non_admin_cannot_access_moderation_endpoints(self):
+        self.client.force_authenticate(user=self.owner)
+        self.assertEqual(
+            self.client.get("/api/workshops/admin/moderation/workshops/").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.post(
+                f"/api/workshops/admin/moderation/workshops/{self.workshop.id}/suspend/",
+                {"reason": "Hack", "indefinite": True},
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
