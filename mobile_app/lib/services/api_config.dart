@@ -11,4 +11,16 @@ class ApiConfig {
   static const String customerVehicles = '${baseUrl}customers/vehicles/';
   // Chat
   static const String chatConversations = '${baseUrl}chat/conversations/';
+
+  // Public workshop discovery
+  static const String publicWorkshops = '${baseUrl}workshops/public/';
+  static const String customerWorkshopBranches =
+      '${baseUrl}workshops/public/branches/';
+
+  // Appointments, repairs, billing, assistance, notifications
+  static const String appointments = '${baseUrl}appointments/';
+  static const String repairs = '${baseUrl}repairs/';
+  static const String billingInvoices = '${baseUrl}billing/invoices/';
+  static const String assistance = '${baseUrl}assistance/';
+  static const String notifications = '${baseUrl}notifications/';
 }

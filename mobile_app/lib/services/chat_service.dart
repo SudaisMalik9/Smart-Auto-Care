@@ -13,6 +13,23 @@ class ChatService {
     return response.map((item) => Map<String, dynamic>.from(item)).toList();
   }
 
+  // Get active workshop branches available to customers.
+  static Future<List<Map<String, dynamic>>> getAvailableBranches() async {
+    dynamic response = await ApiService.get(ApiConfig.customerWorkshopBranches);
+
+    if (response is Map && response['results'] is List) {
+      response = response['results'];
+    }
+
+    if (response is! List) {
+      throw Exception('Unable to load available workshops.');
+    }
+
+    return response
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
+  }
+
   // Start a conversation with a workshop branch.
   static Future<Map<String, dynamic>> startConversation({
     required int branchId,
