@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/repair_service.dart';
+import 'invoices_screen.dart';
+import 'notifications_screen.dart';
 import 'operating_hours_screen.dart';
 import 'staff_management_screen.dart';
 import 'workshop_chat_screen.dart';
@@ -926,6 +928,35 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
           ],
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.receipt_long_outlined, color: workshopBlue),
+            tooltip: 'Branch Invoices',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => InvoicesScreen(
+                    branchId: selectedBranch != null ? branchId : null,
+                  ),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(
+              Icons.notifications_none_rounded,
+              color: workshopNavy,
+            ),
+            tooltip: 'Notifications',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const NotificationsScreen(),
+                ),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.qr_code_scanner, color: workshopBlue),
             tooltip: 'Website QR Login',
