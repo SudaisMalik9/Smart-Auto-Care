@@ -376,6 +376,36 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
     );
   }
 
+  Future<void> _toggleTaskComplete(Map<String, dynamic> task) async {
+    final repairId = widget.repairId;
+    final taskId = int.tryParse(task['id']?.toString() ?? '');
+    if (repairId == null || taskId == null) return;
+
+    final currentStatus = (task['status']?.toString() ?? 'PENDING')
+        .toUpperCase();
+    final nextStatus = currentStatus == 'COMPLETED'
+        ? 'IN_PROGRESS'
+        : 'COMPLETED';
+
+    try {
+      await RepairService.updateTask(
+        repairId: repairId,
+        taskId: taskId,
+        data: {'status': nextStatus},
+      );
+      if (!mounted) return;
+      setState(() => task['status'] = nextStatus);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Task updated to $nextStatus.')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Unable to update task: $error')));
+    }
+  }
+
   Widget _buildTasksSection() {
     if (_tasks.isEmpty) return const SizedBox.shrink();
 
@@ -384,22 +414,24 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
       icon: Icons.checklist_rounded,
       children: _tasks.map((task) {
         final title = task['title']?.toString() ?? 'Task';
-        final status = task['status']?.toString() ?? 'PENDING';
+        final status = (task['status']?.toString() ?? 'PENDING').toUpperCase();
+        final done = status == 'COMPLETED';
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
-                child: Text(title, style: const TextStyle(color: _navyColor)),
-              ),
-              Text(
-                status,
-                style: const TextStyle(
-                  color: _primaryBlue,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12,
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    color: _navyColor,
+                    decoration: done ? TextDecoration.lineThrough : null,
+                  ),
                 ),
+              ),
+              TextButton(
+                onPressed: () => _toggleTaskComplete(task),
+                child: Text(done ? 'Completed' : 'Mark Done'),
               ),
             ],
           ),
