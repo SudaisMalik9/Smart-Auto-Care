@@ -9,9 +9,14 @@ const Color _assistNavy = Color(0xFF102A43);
 const Color _assistBg = Color(0xFFF5F7FB);
 
 class RoadsideAssistanceScreen extends StatefulWidget {
-  const RoadsideAssistanceScreen({super.key, this.initialRequests});
+  const RoadsideAssistanceScreen({
+    super.key,
+    this.initialRequests,
+    this.isMechanicMode = false,
+  });
 
   final List<Map<String, dynamic>>? initialRequests;
+  final bool isMechanicMode;
 
   @override
   State<RoadsideAssistanceScreen> createState() =>
@@ -233,6 +238,56 @@ class _RoadsideAssistanceScreenState extends State<RoadsideAssistanceScreen> {
     }
   }
 
+  Future<void> _acceptRequest(int requestId) async {
+    if (widget.initialRequests != null) {
+      setState(() {
+        final match = _requests.where(
+          (item) => int.tryParse(item['id']?.toString() ?? '') == requestId,
+        );
+        if (match.isNotEmpty) {
+          match.first['status'] = 'ACCEPTED';
+        }
+      });
+      _showMessage('Assistance request accepted.');
+      return;
+    }
+
+    try {
+      await AssistanceService.acceptRequest(requestId);
+      if (!mounted) return;
+      _showMessage('Assistance request accepted.');
+      await _loadAll();
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage('Unable to accept request: $error');
+    }
+  }
+
+  Future<void> _resolveRequest(int requestId) async {
+    if (widget.initialRequests != null) {
+      setState(() {
+        final match = _requests.where(
+          (item) => int.tryParse(item['id']?.toString() ?? '') == requestId,
+        );
+        if (match.isNotEmpty) {
+          match.first['status'] = 'RESOLVED';
+        }
+      });
+      _showMessage('Assistance request marked resolved.');
+      return;
+    }
+
+    try {
+      await AssistanceService.resolveRequest(requestId);
+      if (!mounted) return;
+      _showMessage('Assistance request marked resolved.');
+      await _loadAll();
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage('Unable to resolve request: $error');
+    }
+  }
+
   Future<void> _dispatchMechanic(int requestId) async {
     if (_branches.isEmpty) {
       _showMessage('No active workshop branches are available.');
@@ -374,7 +429,9 @@ class _RoadsideAssistanceScreenState extends State<RoadsideAssistanceScreen> {
                 ),
               ),
             ],
-            if (status.toUpperCase() == 'PENDING' && id != null) ...[
+            if (!widget.isMechanicMode &&
+                status.toUpperCase() == 'PENDING' &&
+                id != null) ...[
               const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerRight,
@@ -382,6 +439,41 @@ class _RoadsideAssistanceScreenState extends State<RoadsideAssistanceScreen> {
                   onPressed: () => _dispatchMechanic(id),
                   icon: const Icon(Icons.build_rounded, size: 18),
                   label: const Text('Request Mechanic'),
+                ),
+              ),
+            ],
+            if (widget.isMechanicMode &&
+                status.toUpperCase() == 'REQUESTED' &&
+                id != null) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerRight,
+                child: ElevatedButton.icon(
+                  onPressed: () => _acceptRequest(id),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _assistBlue,
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: const Icon(Icons.check_rounded, size: 18),
+                  label: const Text('Accept Request'),
+                ),
+              ),
+            ],
+            if (widget.isMechanicMode &&
+                (status.toUpperCase() == 'ACCEPTED' ||
+                    status.toUpperCase() == 'IN_PROGRESS') &&
+                id != null) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerRight,
+                child: ElevatedButton.icon(
+                  onPressed: () => _resolveRequest(id),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green,
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: const Icon(Icons.task_alt_rounded, size: 18),
+                  label: const Text('Mark Resolved'),
                 ),
               ),
             ],
@@ -411,13 +503,15 @@ class _RoadsideAssistanceScreenState extends State<RoadsideAssistanceScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openCreateRequestDialog,
-        backgroundColor: _assistBlue,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.sos_rounded),
-        label: const Text('New Help Request'),
-      ),
+      floatingActionButton: widget.isMechanicMode
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: _openCreateRequestDialog,
+              backgroundColor: _assistBlue,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.sos_rounded),
+              label: const Text('New Help Request'),
+            ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
