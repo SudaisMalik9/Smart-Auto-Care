@@ -62,6 +62,39 @@ class CustomerService {
     return Map<String, dynamic>.from(response);
   }
 
+  // Update an existing vehicle belonging to the logged-in customer.
+  static Future<Map<String, dynamic>> updateVehicle(
+    int vehicleId, {
+    String? make,
+    String? model,
+    int? year,
+    String? registrationNumber,
+    String? color,
+    String? fuelType,
+    String? transmission,
+    String? nickname,
+    String? notes,
+  }) async {
+    final data = <String, dynamic>{
+      'make': ?make,
+      'model': ?model,
+      'year': ?year,
+      'registration_number': ?registrationNumber,
+      'color': ?color,
+      if (fuelType != null) 'fuel_type': fuelType.toUpperCase(),
+      if (transmission != null) 'transmission': transmission.toUpperCase(),
+      'nickname': ?nickname,
+      'notes': ?notes,
+    };
+
+    final response = await ApiService.patch(
+      '${ApiConfig.customerVehicles}$vehicleId/',
+      data,
+    );
+
+    return Map<String, dynamic>.from(response);
+  }
+
   // Remove a vehicle from the logged-in customer's account.
   static Future<void> deleteVehicle(int vehicleId) async {
     await ApiService.delete('${ApiConfig.customerVehicles}$vehicleId/delete/');
