@@ -26,18 +26,23 @@ class RepairService {
     return Map<String, dynamic>.from(response);
   }
 
-  // GET /api/repairs/?branch=ID
+  // GET /api/repairs/?branch=ID (branchId optional for customers/mechanics)
   static Future<List<Map<String, dynamic>>> getRepairJobs({
-    required int branchId,
+    int? branchId,
     String? status,
   }) async {
-    final query = <String, String>{'branch': branchId.toString()};
+    final query = <String, String>{};
+
+    if (branchId != null) {
+      query['branch'] = branchId.toString();
+    }
 
     if (status != null && status.isNotEmpty) {
       query['status'] = status;
     }
 
-    final uri = Uri.parse(_base).replace(queryParameters: query);
+    final uri = Uri.parse(_base)
+        .replace(queryParameters: query.isEmpty ? null : query);
 
     final response = await ApiService.get(uri.toString());
 
@@ -151,11 +156,11 @@ class RepairService {
     required int repairId,
     required int approvalId,
     required String decision,
-    String note = '',
+    String customerNote = '',
   }) async {
     final response = await ApiService.post(
       '$_base$repairId/approvals/$approvalId/respond/',
-      {'decision': decision, 'note': note},
+      {'decision': decision.toUpperCase(), 'customer_note': customerNote},
     );
     return _asMap(response);
   }

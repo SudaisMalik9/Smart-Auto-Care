@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'api_config.dart';
 import 'api_service.dart';
 
@@ -67,6 +69,11 @@ class BillingService {
       'notes': notes,
     });
     return _asMap(response);
+  }
+
+  // GET /api/billing/invoices/{invoiceId}/bill-image/
+  static Future<Uint8List> getInvoiceBillImageBytes(int invoiceId) async {
+    return ApiService.getBytes('$_base$invoiceId/bill-image/');
   }
 
   // GET /api/billing/invoices/{invoiceId}/payments/

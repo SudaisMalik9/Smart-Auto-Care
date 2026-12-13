@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/billing_service.dart';
@@ -105,6 +107,49 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     }
   }
 
+  void _showBillImageDialog(int invoiceId, String invoiceNumber) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text('Receipt — $invoiceNumber'),
+          content: SizedBox(
+            width: 340,
+            child: FutureBuilder<Uint8List>(
+              future: BillingService.getInvoiceBillImageBytes(invoiceId),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const SizedBox(
+                    height: 160,
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                if (snapshot.hasError || !snapshot.hasData) {
+                  return Text(
+                    'Unable to load receipt image: ${snapshot.error ?? 'Not found'}',
+                    style: const TextStyle(color: Colors.red),
+                  );
+                }
+                return SingleChildScrollView(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.memory(snapshot.data!, fit: BoxFit.contain),
+                  ),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   void _showInvoiceDetails(Map<String, dynamic> invoice) {
     final invoiceId = int.tryParse(invoice['id']?.toString() ?? '');
     final items = invoice['items'] is List
@@ -206,6 +251,22 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                     bold: true,
                     color: _invoiceBlue,
                   ),
+                  if (invoiceId != null &&
+                      (invoice['bill_image']?.toString().isNotEmpty ??
+                          false)) ...[
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => _showBillImageDialog(
+                          invoiceId,
+                          invoice['invoice_number']?.toString() ?? 'Invoice',
+                        ),
+                        icon: const Icon(Icons.image_outlined),
+                        label: const Text('View Bill Image'),
+                      ),
+                    ),
+                  ],
                   if (invoiceId != null && widget.initialInvoices == null) ...[
                     const SizedBox(height: 14),
                     FutureBuilder<List<Map<String, dynamic>>>(
