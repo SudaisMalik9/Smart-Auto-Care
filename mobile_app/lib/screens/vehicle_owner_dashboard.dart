@@ -4,8 +4,15 @@ import 'customer_chat_screen.dart';
 import 'add_vehicle_screen.dart';
 import 'find_workshop_screen.dart';
 import 'book_service_screen.dart';
+import 'invoices_screen.dart';
+import 'notifications_screen.dart';
+import 'roadside_assistance_screen.dart';
+import 'service_history_screen.dart';
+import 'service_tracking_screen.dart';
+import '../services/appointment_service.dart';
 import '../services/customer_service.dart';
 import '../services/auth_service.dart';
+import '../services/notification_service.dart';
 
 const Color dashboardBlue = Color(0xFF1565C0);
 const Color dashboardNavy = Color(0xFF102A43);
@@ -29,7 +36,9 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
 
   bool _isLoadingProfile = true;
   bool _isLoadingVehicles = true;
+  bool _isLoadingBookings = true;
   bool _isLoggingOut = false;
+  int _unreadNotificationCount = 0;
 
   bool _bookingNotifications = true;
   bool _serviceReminders = true;
@@ -37,10 +46,9 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
 
   List<Map<String, dynamic>> _vehicles = [];
 
-  // Booking and service-history backend integration is not implemented yet.
-  // Do not display fabricated records.
-  final List<Map<String, String>> _bookings = [];
-  final List<Map<String, String>> _activities = [];
+  List<Map<String, String>> _bookings = [];
+  List<Map<String, String>> _activities = [];
+  Map<int, List<Map<String, dynamic>>> _appointmentAlternatives = {};
 
   final Set<int> _deletingVehicleIds = {};
 
@@ -51,7 +59,93 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
   }
 
   Future<void> _loadCustomerData() async {
-    await Future.wait([_loadCustomerProfile(), _loadCustomerVehicles()]);
+    await Future.wait([
+      _loadCustomerProfile(),
+      _loadCustomerVehicles(),
+      _loadCustomerAppointments(),
+      _loadUnreadNotifications(),
+    ]);
+  }
+
+  Future<void> _loadUnreadNotifications() async {
+    try {
+      final count = await NotificationService.getUnreadCount();
+      if (!mounted) return;
+      setState(() => _unreadNotificationCount = count);
+    } catch (_) {
+      // Non-fatal; keep existing unread badge count.
+    }
+  }
+
+  Future<void> _loadCustomerAppointments() async {
+    try {
+      final appointments = await AppointmentService.getAppointments();
+      if (!mounted) return;
+
+      final mappedBookings = <Map<String, String>>[];
+      final completedActivities = <Map<String, String>>[];
+      final alternativesByAppointment = <int, List<Map<String, dynamic>>>{};
+
+      for (final appt in appointments) {
+        final apptId = int.tryParse(appt['id']?.toString() ?? '');
+        if (apptId != null && appt['alternatives'] is List) {
+          alternativesByAppointment[apptId] = (appt['alternatives'] as List)
+              .map((item) => Map<String, dynamic>.from(item as Map))
+              .toList();
+        }
+        final iso =
+            appt['scheduled_datetime']?.toString() ??
+            appt['preferred_datetime']?.toString() ??
+            '';
+        final dt = DateTime.tryParse(iso)?.toLocal();
+        final dateText = dt != null
+            ? '${dt.day}/${dt.month}/${dt.year}'
+            : 'Scheduled';
+        final timeText = dt != null
+            ? '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}'
+            : '';
+
+        final workshop = appt['workshop_name']?.toString() ?? 'Workshop';
+        final branch = appt['branch_name']?.toString() ?? '';
+        final workshopLabel = branch.isNotEmpty
+            ? '$workshop - $branch'
+            : workshop;
+
+        final statusDisplay =
+            appt['status_display']?.toString() ??
+            appt['status']?.toString() ??
+            'Pending';
+
+        final record = <String, String>{
+          'id': appt['id']?.toString() ?? '',
+          'service': appt['service_name']?.toString() ?? 'Service',
+          'workshop': workshopLabel,
+          'date': dateText,
+          'time': timeText,
+          'status': statusDisplay,
+        };
+
+        mappedBookings.add(record);
+
+        if ((appt['status']?.toString().toUpperCase() ?? '') == 'COMPLETED') {
+          completedActivities.add({
+            'title': record['service'] ?? 'Service',
+            'subtitle': workshopLabel,
+            'date': dateText,
+          });
+        }
+      }
+
+      setState(() {
+        _bookings = mappedBookings;
+        _activities = completedActivities;
+        _appointmentAlternatives = alternativesByAppointment;
+        _isLoadingBookings = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoadingBookings = false);
+    }
   }
 
   Future<void> _loadCustomerProfile() async {
@@ -136,16 +230,9 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
 
     if (!mounted || result == null) return;
 
-    // This is currently a local/session-only booking result.
-    final booking = <String, String>{};
-    result.forEach((key, value) {
-      booking[key] = value?.toString() ?? '';
-    });
-
-    setState(() => _bookings.insert(0, booking));
-    _showMessage(
-      'Booking details received. Permanent booking storage is not connected yet.',
-    );
+    await _loadCustomerAppointments();
+    if (!mounted) return;
+    _showMessage('Booking submitted and synced.');
   }
 
   Future<void> _openBookService() async {
@@ -154,18 +241,35 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
       MaterialPageRoute(builder: (context) => const BookServiceScreen()),
     );
 
-    if (!mounted || result == null || result is! Map) return;
+    if (!mounted || result == null) return;
 
-    // This is currently a local/session-only booking result.
-    final booking = <String, String>{};
-    result.forEach((key, value) {
-      booking[key.toString()] = value?.toString() ?? '';
-    });
+    await _loadCustomerAppointments();
+    if (!mounted) return;
+    _showMessage('Booking submitted and synced.');
+  }
 
-    setState(() => _bookings.insert(0, booking));
-    _showMessage(
-      'Booking details received. Permanent booking storage is not connected yet.',
+  Future<void> _openInvoices() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (context) => const InvoicesScreen()),
     );
+  }
+
+  Future<void> _openRoadsideAssistance() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (context) => const RoadsideAssistanceScreen()),
+    );
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (context) => const NotificationsScreen()),
+    );
+    if (mounted) {
+      _loadUnreadNotifications();
+    }
   }
 
   void _openVehicles() {
@@ -186,15 +290,50 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
   void _openServiceHistory() {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => _ServiceHistoryPage(
-          activities: List<Map<String, String>>.from(_activities),
-        ),
-      ),
-    );
+      MaterialPageRoute(builder: (context) => const ServiceHistoryScreen()),
+    ).then((_) {
+      if (mounted) {
+        _loadCustomerAppointments();
+      }
+    });
+  }
+
+  Future<void> _respondToAlternative({
+    required int appointmentId,
+    required int alternativeId,
+    required String decision,
+  }) async {
+    try {
+      await AppointmentService.respondToAlternative(
+        appointmentId,
+        alternativeId,
+        decision: decision,
+      );
+      await _loadCustomerAppointments();
+      if (!mounted) return;
+      _showMessage(
+        decision == 'ACCEPT'
+            ? 'Alternative appointment time accepted.'
+            : 'Alternative appointment time declined.',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage('Unable to respond to alternative time: $error');
+    }
   }
 
   void _showBookingDetails(Map<String, String> booking) {
+    final appointmentId = int.tryParse(booking['id'] ?? '');
+    final pendingAlternatives = appointmentId == null
+        ? const <Map<String, dynamic>>[]
+        : (_appointmentAlternatives[appointmentId] ?? const [])
+              .where(
+                (alt) =>
+                    (alt['response_status']?.toString().toUpperCase() ?? '') ==
+                    'PENDING',
+              )
+              .toList();
+
     showDialog<void>(
       context: context,
       builder: (dialogContext) {
@@ -203,33 +342,133 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
 
         return AlertDialog(
           title: const Text('Booking Details'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _detailRow('Service', booking['service']),
-              _detailRow('Workshop', booking['workshop']),
-              _detailRow('Date', booking['date']),
-              _detailRow('Time', booking['time']),
-              _detailRow('Status', status),
-              const SizedBox(height: 8),
-              const Text(
-                'This booking is not yet stored permanently on the server.',
-                style: TextStyle(color: Colors.blueGrey, fontSize: 12),
-              ),
-            ],
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _detailRow('Service', booking['service']),
+                _detailRow('Workshop', booking['workshop']),
+                _detailRow('Date', booking['date']),
+                _detailRow('Time', booking['time']),
+                _detailRow('Status', status),
+                if (pendingAlternatives.isNotEmpty &&
+                    appointmentId != null) ...[
+                  const Divider(height: 20),
+                  const Text(
+                    'Proposed Alternative Time',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: dashboardNavy,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ...pendingAlternatives.map((alt) {
+                    final altId = int.tryParse(alt['id']?.toString() ?? '');
+                    final rawDt = alt['proposed_datetime']?.toString() ?? '';
+                    final dt = DateTime.tryParse(rawDt)?.toLocal();
+                    final formatted = dt != null
+                        ? '${dt.day}/${dt.month}/${dt.year} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}'
+                        : rawDt;
+
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            formatted,
+                            style: const TextStyle(color: Colors.blueGrey),
+                          ),
+                          if (altId != null) ...[
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                OutlinedButton(
+                                  onPressed: () {
+                                    Navigator.pop(dialogContext);
+                                    _respondToAlternative(
+                                      appointmentId: appointmentId,
+                                      alternativeId: altId,
+                                      decision: 'ACCEPT',
+                                    );
+                                  },
+                                  child: const Text('Accept'),
+                                ),
+                                const SizedBox(width: 8),
+                                OutlinedButton(
+                                  onPressed: () {
+                                    Navigator.pop(dialogContext);
+                                    _respondToAlternative(
+                                      appointmentId: appointmentId,
+                                      alternativeId: altId,
+                                      decision: 'DECLINE',
+                                    );
+                                  },
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: Colors.red,
+                                  ),
+                                  child: const Text('Decline'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+              ],
+            ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Close'),
             ),
-            if (canCancel)
+            if (appointmentId != null)
               TextButton(
                 onPressed: () {
-                  setState(() => booking['status'] = 'Cancelled');
                   Navigator.pop(dialogContext);
-                  _showMessage('Booking cancelled in this app session.');
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => ServiceTrackingScreen(
+                        appointmentId: appointmentId,
+                        bookingId: '#$appointmentId',
+                        workshop: booking['workshop'],
+                        service: booking['service'],
+                        currentStatus: status,
+                      ),
+                    ),
+                  ).then((_) {
+                    if (mounted) _loadCustomerAppointments();
+                  });
+                },
+                child: const Text('Track Status'),
+              ),
+            if (canCancel)
+              TextButton(
+                onPressed: () async {
+                  Navigator.pop(dialogContext);
+                  if (appointmentId != null) {
+                    try {
+                      await AppointmentService.cancelAppointment(
+                        appointmentId,
+                        reason: 'Cancelled by customer from mobile app.',
+                      );
+                      await _loadCustomerAppointments();
+                      if (mounted) {
+                        _showMessage('Booking cancelled successfully.');
+                      }
+                    } catch (error) {
+                      if (mounted) {
+                        _showMessage('Unable to cancel booking: $error');
+                      }
+                    }
+                  } else {
+                    setState(() => booking['status'] = 'Cancelled');
+                  }
                 },
                 child: const Text(
                   'Cancel Booking',
@@ -304,11 +543,15 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
         actions: [
           IconButton(
             tooltip: 'Notifications',
-            icon: const Icon(
-              Icons.notifications_none_rounded,
-              color: dashboardNavy,
+            icon: Badge(
+              isLabelVisible: _unreadNotificationCount > 0,
+              label: Text('$_unreadNotificationCount'),
+              child: const Icon(
+                Icons.notifications_none_rounded,
+                color: dashboardNavy,
+              ),
             ),
-            onPressed: () => _showMessage('No new notifications.'),
+            onPressed: _openNotifications,
           ),
           const SizedBox(width: 8),
         ],
@@ -410,8 +653,10 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
                       _StatCard(
                         icon: Icons.calendar_month_rounded,
                         label: 'Upcoming',
-                        value: '$_activeBookingCount',
-                        subtitle: 'Session bookings',
+                        value: _isLoadingBookings
+                            ? '...'
+                            : '$_activeBookingCount',
+                        subtitle: 'Active appointments',
                         color: Colors.teal,
                         onTap: _openBookings,
                       ),
@@ -462,6 +707,16 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
                         icon: Icons.history_rounded,
                         title: 'Service History',
                         onTap: _openServiceHistory,
+                      ),
+                      _QuickAction(
+                        icon: Icons.receipt_long_outlined,
+                        title: 'Invoices',
+                        onTap: _openInvoices,
+                      ),
+                      _QuickAction(
+                        icon: Icons.sos_rounded,
+                        title: 'Roadside Help',
+                        onTap: _openRoadsideAssistance,
                       ),
                     ],
                   ),
@@ -791,12 +1046,6 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
                 onTap: () => _showBookingDetails(booking),
               ),
             ),
-          const SizedBox(height: 12),
-          const Text(
-            'Note: Booking records are currently held only in this app session. '
-            'Permanent booking storage will be connected when the booking API is ready.',
-            style: TextStyle(color: Colors.blueGrey, fontSize: 12),
-          ),
         ],
       ),
     );
@@ -1232,54 +1481,7 @@ class _QuickAction extends StatelessWidget {
   }
 }
 
-// SERVICE HISTORY PAGE
-
-class _ServiceHistoryPage extends StatelessWidget {
-  final List<Map<String, String>> activities;
-
-  const _ServiceHistoryPage({required this.activities});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: dashboardBackground,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: dashboardNavy,
-        elevation: 0,
-        title: const Text('Service History'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Text(
-            'Completed Services',
-            style: TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.bold,
-              color: dashboardNavy,
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Review the maintenance and services recorded for your vehicles.',
-            style: TextStyle(color: Colors.blueGrey),
-          ),
-          const SizedBox(height: 20),
-          if (activities.isEmpty)
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(22),
-                child: Text('No completed services have been recorded yet.'),
-              ),
-            )
-          else
-            ...activities.map((activity) => _ActivityTile(activity: activity)),
-        ],
-      ),
-    );
-  }
-}
+// END OF QUICK ACTION
 
 // UPCOMING BOOKING TILE
 

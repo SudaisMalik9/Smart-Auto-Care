@@ -2,10 +2,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     hide GlobalCupertinoLocalizations, GlobalMaterialLocalizations;
 
+import 'screens/admin_dashboard.dart';
+import 'screens/driver_dashboard.dart';
 import 'screens/login_screen.dart';
 import 'screens/add_vehicle_screen.dart';
+import 'screens/mechanic_dashboard.dart';
 import 'screens/my_vehicles_screen.dart';
 import 'screens/find_workshop_screen.dart';
+import 'screens/vehicle_owner_dashboard.dart';
+import 'screens/workshop_dashboard.dart';
+import 'services/auth_service.dart';
 
 void main() {
   runApp(const SmartAutoCareApp());
@@ -47,12 +53,59 @@ class SmartAutoCareApp extends StatelessWidget {
 // WELCOME SCREEN
 // ============================================================
 
-class WelcomeScreen extends StatelessWidget {
+class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
 
+  @override
+  State<WelcomeScreen> createState() => _WelcomeScreenState();
+}
+
+class _WelcomeScreenState extends State<WelcomeScreen> {
   static const Color navy = Color(0xFF102A43);
   static const Color blue = Color(0xFF1565C0);
   static const Color lightBlue = Color(0xFFEAF3FF);
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreExistingSession();
+  }
+
+  Future<void> _restoreExistingSession() async {
+    try {
+      final user = await AuthService.restoreSession();
+      if (!mounted || user == null) return;
+
+      final role = user['role']?.toString().toUpperCase();
+      Widget? destination;
+      switch (role) {
+        case 'CUSTOMER':
+          destination = const VehicleOwnerDashboard();
+          break;
+        case 'WORKSHOP_OWNER':
+          destination = const WorkshopDashboard();
+          break;
+        case 'MECHANIC':
+          destination = const MechanicDashboard();
+          break;
+        case 'DRIVER':
+          destination = const DriverDashboard();
+          break;
+        case 'ADMIN':
+          destination = const AdminDashboard();
+          break;
+      }
+
+      if (destination != null && mounted) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => destination!),
+        );
+      }
+    } catch (_) {
+      // Remain on WelcomeScreen if no valid session or storage is unavailable.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

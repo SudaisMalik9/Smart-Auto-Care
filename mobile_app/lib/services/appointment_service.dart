@@ -58,6 +58,40 @@ class AppointmentService {
     return _asMap(response);
   }
 
+  // CREATE BOOKING (CUSTOMER)
+  static Future<Map<String, dynamic>> createAppointment({
+    required int branchId,
+    required int vehicleId,
+    required int serviceId,
+    required String preferredDatetime,
+    String customerNotes = '',
+  }) async {
+    final response = await ApiService.post(_base, {
+      'branch': branchId,
+      'vehicle': vehicleId,
+      'service': serviceId,
+      'preferred_datetime': preferredDatetime,
+      'customer_notes': customerNotes,
+    });
+
+    return _asMap(response);
+  }
+
+  // RESPOND TO ALTERNATIVE DATE (CUSTOMER)
+  static Future<Map<String, dynamic>> respondToAlternative(
+    int appointmentId,
+    int alternativeId, {
+    required String decision,
+    String note = '',
+  }) async {
+    final response = await ApiService.post(
+      '$_base$appointmentId/alternatives/$alternativeId/respond/',
+      {'decision': decision, 'note': note},
+    );
+
+    return _asMap(response);
+  }
+
   // CONFIRM BOOKING
   static Future<Map<String, dynamic>> confirmAppointment(
     int appointmentId, {

@@ -5,6 +5,7 @@ import 'vehicle_owner_dashboard.dart';
 import 'driver_dashboard.dart';
 import 'workshop_dashboard.dart';
 import 'admin_dashboard.dart';
+import 'mechanic_dashboard.dart';
 import 'registration_screen.dart';
 import 'forgot_password_screen.dart';
 
@@ -85,13 +86,9 @@ class _LoginScreenState extends State<LoginScreen> {
           break;
 
         case 'MECHANIC':
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Login successful. Mechanic dashboard integration '
-                'is not part of the current mobile integration stage.',
-              ),
-            ),
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => const MechanicDashboard()),
           );
           break;
 

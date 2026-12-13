@@ -26,18 +26,23 @@ class RepairService {
     return Map<String, dynamic>.from(response);
   }
 
-  // GET /api/repairs/?branch=ID
+  // GET /api/repairs/?branch=ID (branchId optional for customers/mechanics)
   static Future<List<Map<String, dynamic>>> getRepairJobs({
-    required int branchId,
+    int? branchId,
     String? status,
   }) async {
-    final query = <String, String>{'branch': branchId.toString()};
+    final query = <String, String>{};
+
+    if (branchId != null) {
+      query['branch'] = branchId.toString();
+    }
 
     if (status != null && status.isNotEmpty) {
       query['status'] = status;
     }
 
-    final uri = Uri.parse(_base).replace(queryParameters: query);
+    final uri = Uri.parse(_base)
+        .replace(queryParameters: query.isEmpty ? null : query);
 
     final response = await ApiService.get(uri.toString());
 
@@ -81,6 +86,82 @@ class RepairService {
       'note': note,
     });
 
+    return _asMap(response);
+  }
+
+  // GET /api/repairs/{repairId}/inspections/
+  static Future<List<Map<String, dynamic>>> getInspections(int repairId) async {
+    final response = await ApiService.get('$_base$repairId/inspections/');
+    return _asList(response);
+  }
+
+  // POST /api/repairs/{repairId}/inspections/
+  static Future<Map<String, dynamic>> createInspection({
+    required int repairId,
+    required String findings,
+    String recommendedWork = '',
+    num? estimatedCost,
+  }) async {
+    final data = <String, dynamic>{
+      'findings': findings,
+      'recommended_work': recommendedWork,
+      'estimated_cost': ?estimatedCost,
+    };
+    final response = await ApiService.post(
+      '$_base$repairId/inspections/',
+      data,
+    );
+    return _asMap(response);
+  }
+
+  // GET /api/repairs/{repairId}/tasks/
+  static Future<List<Map<String, dynamic>>> getTasks(int repairId) async {
+    final response = await ApiService.get('$_base$repairId/tasks/');
+    return _asList(response);
+  }
+
+  // POST /api/repairs/{repairId}/tasks/
+  static Future<Map<String, dynamic>> createTask({
+    required int repairId,
+    required String title,
+    String description = '',
+    int? assignedMechanicId,
+    int? estimatedMinutes,
+  }) async {
+    final data = <String, dynamic>{
+      'title': title,
+      'description': description,
+      'assigned_mechanic': ?assignedMechanicId,
+      'estimated_minutes': ?estimatedMinutes,
+    };
+    final response = await ApiService.post('$_base$repairId/tasks/', data);
+    return _asMap(response);
+  }
+
+  // PATCH /api/repairs/{repairId}/tasks/{taskId}/
+  static Future<Map<String, dynamic>> updateTask({
+    required int repairId,
+    required int taskId,
+    required Map<String, dynamic> data,
+  }) async {
+    final response = await ApiService.patch(
+      '$_base$repairId/tasks/$taskId/',
+      data,
+    );
+    return _asMap(response);
+  }
+
+  // POST /api/repairs/{repairId}/approvals/{approvalId}/respond/
+  static Future<Map<String, dynamic>> respondToApproval({
+    required int repairId,
+    required int approvalId,
+    required String decision,
+    String customerNote = '',
+  }) async {
+    final response = await ApiService.post(
+      '$_base$repairId/approvals/$approvalId/respond/',
+      {'decision': decision.toUpperCase(), 'customer_note': customerNote},
+    );
     return _asMap(response);
   }
 }

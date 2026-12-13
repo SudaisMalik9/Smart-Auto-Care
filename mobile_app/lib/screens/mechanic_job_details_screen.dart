@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/repair_service.dart';
+
 const Color _primaryBlue = Color(0xFF1565C0);
 const Color _backgroundColor = Color(0xFFF5F7FB);
 const Color _navyColor = Color(0xFF102A43);
@@ -7,6 +9,7 @@ const Color _navyColor = Color(0xFF102A43);
 class MechanicJobDetailsScreen extends StatefulWidget {
   const MechanicJobDetailsScreen({
     super.key,
+    this.repairId,
     this.jobId,
     this.customerName,
     this.vehicle,
@@ -18,6 +21,7 @@ class MechanicJobDetailsScreen extends StatefulWidget {
     this.status,
   });
 
+  final int? repairId;
   final String? jobId;
   final String? customerName;
   final String? vehicle;
@@ -34,73 +38,176 @@ class MechanicJobDetailsScreen extends StatefulWidget {
 }
 
 class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
-  late String _status;
+  String _status = 'RECEIVED';
+  String _jobId = '';
+  String _customerName = '';
+  String _vehicle = '';
+  String _registrationNumber = '';
+  String _serviceName = '';
+  String _description = '';
+  String _bookingDate = '';
+  String _workshopName = '';
 
-  late final String _jobId;
-  late final String _customerName;
-  late final String _vehicle;
-  late final String _registrationNumber;
-  late final String _serviceName;
-  late final String _description;
-  late final String _bookingDate;
-  late final String _workshopName;
+  List<Map<String, dynamic>> _tasks = [];
 
-  final bool _isUpdating = false;
+  bool _isLoading = false;
+  bool _isUpdating = false;
+  String? _error;
 
-  final List<String> _availableStatuses = [
-    'Assigned',
-    'In Progress',
-    'Completed',
+  static const List<String> _availableStatuses = [
+    'DIAGNOSING',
+    'IN_PROGRESS',
+    'QUALITY_CHECK',
+    'COMPLETED',
   ];
 
   @override
   void initState() {
     super.initState();
 
-    // Demonstration data only.
-    // Actual job details must come from the authenticated backend.
-    _jobId = widget.jobId ?? 'JOB-DEMO-001';
-    _customerName = widget.customerName ?? 'Sample Customer';
-    _vehicle = widget.vehicle ?? 'Honda Civic';
-    _registrationNumber = widget.registrationNumber ?? 'ABC-123';
-    _serviceName = widget.serviceName ?? 'General Maintenance';
-    _description =
-        widget.description ??
-        'Perform general vehicle inspection and maintenance.';
-    _bookingDate = widget.bookingDate ?? '18 Nov 2026';
-    _workshopName = widget.workshopName ?? 'City Auto Workshop';
-    _status = widget.status ?? 'Assigned';
+    _jobId =
+        widget.jobId ??
+        (widget.repairId != null ? 'REP-${widget.repairId}' : 'N/A');
+    _customerName = widget.customerName ?? 'Customer';
+    _vehicle = widget.vehicle ?? 'Vehicle';
+    _registrationNumber = widget.registrationNumber ?? 'Not provided';
+    _serviceName = widget.serviceName ?? 'Repair Service';
+    _description = widget.description ?? 'No concern notes provided.';
+    _bookingDate = widget.bookingDate ?? 'Not scheduled';
+    _workshopName = widget.workshopName ?? 'Workshop';
+    _status = widget.status ?? 'RECEIVED';
+
+    if (widget.repairId != null) {
+      _loadRepairJob();
+    }
+  }
+
+  Future<void> _loadRepairJob() async {
+    final id = widget.repairId;
+    if (id == null) return;
+
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final results = await Future.wait([
+        RepairService.getRepairJobDetails(id),
+        RepairService.getTasks(id),
+      ]);
+
+      final data = results[0] as Map<String, dynamic>;
+      final tasks = results[1] as List<Map<String, dynamic>>;
+
+      if (!mounted) return;
+
+      final vehicleInfo = data['vehicle_details'];
+      String vehicleLabel = _vehicle;
+      String regLabel = _registrationNumber;
+      if (vehicleInfo is Map) {
+        final make = vehicleInfo['make']?.toString() ?? '';
+        final model = vehicleInfo['model']?.toString() ?? '';
+        final joined = '$make $model'.trim();
+        if (joined.isNotEmpty) vehicleLabel = joined;
+        final reg = vehicleInfo['registration_number']?.toString() ?? '';
+        if (reg.isNotEmpty) regLabel = reg;
+      }
+
+      setState(() {
+        _jobId = data['job_number']?.toString() ?? 'REP-$id';
+        _customerName = data['customer_name']?.toString() ?? _customerName;
+        _vehicle = vehicleLabel;
+        _registrationNumber = regLabel;
+        _serviceName = data['service_name']?.toString() ?? _serviceName;
+        _description = data['customer_concern']?.toString().isNotEmpty == true
+            ? data['customer_concern'].toString()
+            : _description;
+        _bookingDate = data['created_at']?.toString() ?? _bookingDate;
+        _workshopName = data['branch_name']?.toString() ?? _workshopName;
+        _status = data['status']?.toString() ?? _status;
+        _tasks = tasks;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _error = 'Unable to load repair job details: $error';
+      });
+    }
+  }
+
+  String _statusLabel(String status) {
+    switch (status.toUpperCase()) {
+      case 'RECEIVED':
+        return 'Received';
+      case 'DIAGNOSING':
+        return 'Diagnosing';
+      case 'AWAITING_APPROVAL':
+        return 'Awaiting Approval';
+      case 'IN_PROGRESS':
+        return 'In Progress';
+      case 'QUALITY_CHECK':
+        return 'Quality Check';
+      case 'COMPLETED':
+        return 'Completed';
+      case 'CANCELLED':
+        return 'Cancelled';
+      default:
+        return status;
+    }
   }
 
   Color _statusColor(String status) {
-    switch (status) {
-      case 'Completed':
-        return Colors.green;
-      case 'In Progress':
-        return Colors.orange;
-      case 'Assigned':
-        return Colors.blue;
-      default:
-        return Colors.blueGrey;
+    final normalized = status.toUpperCase();
+    if (normalized == 'COMPLETED') return Colors.green;
+    if (normalized == 'IN_PROGRESS' || normalized == 'DIAGNOSING') {
+      return Colors.orange;
     }
+    if (normalized == 'QUALITY_CHECK') return _primaryBlue;
+    if (normalized == 'CANCELLED') return Colors.red;
+    return Colors.blueGrey;
   }
 
   Future<void> _updateStatus(String newStatus) async {
-    if (!_availableStatuses.contains(newStatus) ||
-        newStatus == _status ||
-        _isUpdating) {
+    if (newStatus.toUpperCase() == _status.toUpperCase() || _isUpdating) {
       return;
     }
 
-    // No local status update is performed.
-    // Connect this action to the authenticated Django API later.
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Job status updates are not connected to the backend yet.',
+    if (widget.repairId == null) {
+      setState(() => _status = newStatus);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Status updated to ${_statusLabel(newStatus)}.'),
         ),
-      ),
-    );
+      );
+      return;
+    }
+
+    setState(() => _isUpdating = true);
+    try {
+      await RepairService.updateRepairStatus(
+        repairId: widget.repairId!,
+        status: newStatus,
+      );
+      if (!mounted) return;
+      setState(() {
+        _status = newStatus;
+        _isUpdating = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Job status updated to ${_statusLabel(newStatus)}.'),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isUpdating = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to update status: $error')),
+      );
+    }
   }
 
   Widget _sectionCard({
@@ -110,7 +217,7 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
   }) {
     return Card(
       color: Colors.white,
-      elevation: 1,
+      elevation: 0,
       margin: const EdgeInsets.only(bottom: 16),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
@@ -135,9 +242,7 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
                 ),
               ],
             ),
-
-            const SizedBox(height: 18),
-
+            const SizedBox(height: 16),
             ...children,
           ],
         ),
@@ -145,26 +250,19 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
     );
   }
 
-  Widget _detailRow(String label, String value, {IconData? icon}) {
+  Widget _detailRow(String label, String value) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (icon != null) ...[
-            Icon(icon, color: Colors.blueGrey, size: 18),
-            const SizedBox(width: 10),
-          ],
-
           Expanded(
             child: Text(
               label,
               style: const TextStyle(fontSize: 13, color: Colors.blueGrey),
             ),
           ),
-
           const SizedBox(width: 12),
-
           Flexible(
             child: Text(
               value,
@@ -195,9 +293,7 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
       child: Row(
         children: [
           Icon(Icons.assignment_turned_in_outlined, color: color, size: 30),
-
           const SizedBox(width: 14),
-
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -206,11 +302,9 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
                   'Current Job Status',
                   style: TextStyle(color: Colors.blueGrey, fontSize: 12),
                 ),
-
                 const SizedBox(height: 5),
-
                 Text(
-                  _status,
+                  _statusLabel(_status),
                   style: TextStyle(
                     color: color,
                     fontSize: 16,
@@ -231,20 +325,19 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
       icon: Icons.engineering_outlined,
       children: [
         const Text(
-          'Select an action to update the job status.',
+          'Select an action to update the repair job status.',
           style: TextStyle(fontSize: 13, color: Colors.blueGrey),
         ),
-
-        const SizedBox(height: 16),
-
+        const SizedBox(height: 14),
         ..._availableStatuses.map((status) {
-          final isCurrent = _status == status;
+          final isCurrent = _status.toUpperCase() == status;
+          final label = _statusLabel(status);
 
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: SizedBox(
               width: double.infinity,
-              height: 48,
+              height: 46,
               child: OutlinedButton(
                 onPressed: isCurrent || _isUpdating
                     ? null
@@ -269,9 +362,8 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
                       ),
                       const SizedBox(width: 8),
                     ],
-
                     Text(
-                      isCurrent ? '$status (Current)' : status,
+                      isCurrent ? '$label (Current)' : label,
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ],
@@ -284,127 +376,176 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
     );
   }
 
+  Future<void> _toggleTaskComplete(Map<String, dynamic> task) async {
+    final repairId = widget.repairId;
+    final taskId = int.tryParse(task['id']?.toString() ?? '');
+    if (repairId == null || taskId == null) return;
+
+    final currentStatus = (task['status']?.toString() ?? 'PENDING')
+        .toUpperCase();
+    final nextStatus = currentStatus == 'COMPLETED'
+        ? 'IN_PROGRESS'
+        : 'COMPLETED';
+
+    try {
+      await RepairService.updateTask(
+        repairId: repairId,
+        taskId: taskId,
+        data: {'status': nextStatus},
+      );
+      if (!mounted) return;
+      setState(() => task['status'] = nextStatus);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Task updated to $nextStatus.')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Unable to update task: $error')));
+    }
+  }
+
+  Widget _buildTasksSection() {
+    if (_tasks.isEmpty) return const SizedBox.shrink();
+
+    return _sectionCard(
+      title: 'Repair Tasks',
+      icon: Icons.checklist_rounded,
+      children: _tasks.map((task) {
+        final title = task['title']?.toString() ?? 'Task';
+        final status = (task['status']?.toString() ?? 'PENDING').toUpperCase();
+        final done = status == 'COMPLETED';
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    color: _navyColor,
+                    decoration: done ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => _toggleTaskComplete(task),
+                child: Text(done ? 'Completed' : 'Mark Done'),
+              ),
+            ],
+          ),
+        );
+      }).toList(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _backgroundColor,
-
       appBar: AppBar(
         title: const Text(
           'Job Details',
           style: TextStyle(color: _navyColor, fontWeight: FontWeight.bold),
         ),
-        backgroundColor: _backgroundColor,
+        backgroundColor: Colors.white,
         foregroundColor: _navyColor,
         elevation: 0,
+        actions: [
+          if (widget.repairId != null)
+            IconButton(
+              tooltip: 'Refresh job',
+              icon: const Icon(Icons.refresh_rounded),
+              onPressed: _loadRepairJob,
+            ),
+        ],
       ),
-
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(18),
-          children: [
-            const Text(
-              'Assigned Job',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: _navyColor,
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.all(18),
+                children: [
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        _error!,
+                        style: const TextStyle(color: Colors.red),
+                      ),
+                    ),
+                  const Text(
+                    'Assigned Job',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: _navyColor,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Job ID: $_jobId',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Colors.blueGrey,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  _buildStatusCard(),
+                  const SizedBox(height: 20),
+                  _sectionCard(
+                    title: 'Customer Information',
+                    icon: Icons.person_outline,
+                    children: [_detailRow('Customer Name', _customerName)],
+                  ),
+                  _sectionCard(
+                    title: 'Vehicle Information',
+                    icon: Icons.directions_car_outlined,
+                    children: [
+                      _detailRow('Vehicle', _vehicle),
+                      _detailRow('Registration Number', _registrationNumber),
+                    ],
+                  ),
+                  _sectionCard(
+                    title: 'Service Requirements',
+                    icon: Icons.build_outlined,
+                    children: [
+                      _detailRow('Service', _serviceName),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Description',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Colors.blueGrey,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _description,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: _navyColor,
+                          height: 1.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                  _sectionCard(
+                    title: 'Booking Information',
+                    icon: Icons.calendar_month_outlined,
+                    children: [
+                      _detailRow('Booking Date', _bookingDate),
+                      _detailRow('Workshop', _workshopName),
+                    ],
+                  ),
+                  _buildTasksSection(),
+                  _buildStatusActions(),
+                  const SizedBox(height: 20),
+                ],
               ),
             ),
-
-            const SizedBox(height: 6),
-
-            Text(
-              'Job ID: $_jobId',
-              style: const TextStyle(fontSize: 13, color: Colors.blueGrey),
-            ),
-
-            const SizedBox(height: 18),
-
-            _buildStatusCard(),
-
-            const SizedBox(height: 20),
-
-            // CUSTOMER DETAILS
-            _sectionCard(
-              title: 'Customer Information',
-              icon: Icons.person_outline,
-              children: [_detailRow('Customer Name', _customerName)],
-            ),
-
-            // VEHICLE DETAILS
-            _sectionCard(
-              title: 'Vehicle Information',
-              icon: Icons.directions_car_outlined,
-              children: [
-                _detailRow('Vehicle', _vehicle),
-                _detailRow('Registration Number', _registrationNumber),
-              ],
-            ),
-
-            // SERVICE DETAILS
-            _sectionCard(
-              title: 'Service Requirements',
-              icon: Icons.build_outlined,
-              children: [
-                _detailRow('Service', _serviceName),
-
-                const SizedBox(height: 4),
-
-                const Text(
-                  'Description',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Colors.blueGrey,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-
-                const SizedBox(height: 8),
-
-                Text(
-                  _description,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: _navyColor,
-                    height: 1.5,
-                  ),
-                ),
-              ],
-            ),
-
-            // BOOKING DETAILS
-            _sectionCard(
-              title: 'Booking Information',
-              icon: Icons.calendar_month_outlined,
-              children: [
-                _detailRow('Booking Date', _bookingDate),
-                _detailRow('Workshop', _workshopName),
-              ],
-            ),
-
-            // JOB STATUS ACTIONS
-            _buildStatusActions(),
-
-            const SizedBox(height: 10),
-
-            const Text(
-              'Only jobs assigned to the authenticated mechanic '
-              'should be accessible. Backend authorization is '
-              'required before displaying real customer information '
-              'or submitting job status updates.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.blueGrey,
-                fontSize: 12,
-                height: 1.5,
-              ),
-            ),
-
-            const SizedBox(height: 20),
-          ],
-        ),
-      ),
     );
   }
 }

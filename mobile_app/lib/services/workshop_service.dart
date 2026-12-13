@@ -253,4 +253,118 @@ class WorkshopService {
   static Future<void> deleteService(int serviceId) async {
     await ApiService.delete('${_base}services/$serviceId/');
   }
+
+  // ------------------------------------------------------------
+  // PUBLIC / CUSTOMER DISCOVERY
+  // ------------------------------------------------------------
+
+  static Future<List<Map<String, dynamic>>> getPublicWorkshops({
+    String? city,
+    String? service,
+    String? search,
+  }) async {
+    final query = <String, String>{};
+    if (city != null && city.trim().isNotEmpty) {
+      query['city'] = city.trim();
+    }
+    if (service != null && service.trim().isNotEmpty) {
+      query['service'] = service.trim();
+    }
+    if (search != null && search.trim().isNotEmpty) {
+      query['search'] = search.trim();
+    }
+
+    final uri = Uri.parse(ApiConfig.publicWorkshops)
+        .replace(queryParameters: query.isEmpty ? null : query);
+    final response = await ApiService.get(uri.toString());
+    return _asList(response);
+  }
+
+  static Future<List<Map<String, dynamic>>> getPublicBranches({
+    int? workshopId,
+    String? city,
+    String? service,
+    String? search,
+  }) async {
+    final query = <String, String>{};
+    if (workshopId != null) {
+      query['workshop'] = workshopId.toString();
+    }
+    if (city != null && city.trim().isNotEmpty) {
+      query['city'] = city.trim();
+    }
+    if (service != null && service.trim().isNotEmpty) {
+      query['service'] = service.trim();
+    }
+    if (search != null && search.trim().isNotEmpty) {
+      query['search'] = search.trim();
+    }
+
+    final uri = Uri.parse(ApiConfig.customerWorkshopBranches)
+        .replace(queryParameters: query.isEmpty ? null : query);
+    final response = await ApiService.get(uri.toString());
+    return _asList(response);
+  }
+
+  static Future<List<Map<String, dynamic>>> getPublicBranchServices(
+    int branchId, {
+    int? departmentId,
+    String? search,
+  }) async {
+    final query = <String, String>{};
+    if (departmentId != null) {
+      query['department'] = departmentId.toString();
+    }
+    if (search != null && search.trim().isNotEmpty) {
+      query['search'] = search.trim();
+    }
+
+    final uri = Uri.parse(
+      '${ApiConfig.customerWorkshopBranches}$branchId/services/',
+    ).replace(queryParameters: query.isEmpty ? null : query);
+    final response = await ApiService.get(uri.toString());
+    return _asList(response);
+  }
+
+  static Future<Map<String, dynamic>> getAvailableSlots(
+    int branchId, {
+    required String date,
+    int? serviceId,
+  }) async {
+    final query = <String, String>{'date': date};
+    if (serviceId != null) {
+      query['service'] = serviceId.toString();
+    }
+
+    final uri = Uri.parse(
+      '${ApiConfig.customerWorkshopBranches}$branchId/available-slots/',
+    ).replace(queryParameters: query);
+    final response = await ApiService.get(uri.toString());
+    return _asMap(response);
+  }
+
+  // ------------------------------------------------------------
+  // OWNER SUSPENSION & RE-APPROVAL
+  // ------------------------------------------------------------
+
+  static Future<Map<String, dynamic>> getOwnerSuspensionStatus() async {
+    final response = await ApiService.get('${_base}owner/suspension-status/');
+    return _asMap(response);
+  }
+
+  static Future<List<Map<String, dynamic>>> getReapprovalRequests() async {
+    final response = await ApiService.get('${_base}owner/reapproval-requests/');
+    return _asList(response);
+  }
+
+  static Future<Map<String, dynamic>> submitReapprovalRequest({
+    required int workshopId,
+    required String message,
+  }) async {
+    final response = await ApiService.post(
+      '${_base}owner/reapproval-requests/',
+      {'workshop': workshopId, 'message': message},
+    );
+    return _asMap(response);
+  }
 }
