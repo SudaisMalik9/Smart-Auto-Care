@@ -342,4 +342,29 @@ class WorkshopService {
     final response = await ApiService.get(uri.toString());
     return _asMap(response);
   }
+
+  // ------------------------------------------------------------
+  // OWNER SUSPENSION & RE-APPROVAL
+  // ------------------------------------------------------------
+
+  static Future<Map<String, dynamic>> getOwnerSuspensionStatus() async {
+    final response = await ApiService.get('${_base}owner/suspension-status/');
+    return _asMap(response);
+  }
+
+  static Future<List<Map<String, dynamic>>> getReapprovalRequests() async {
+    final response = await ApiService.get('${_base}owner/reapproval-requests/');
+    return _asList(response);
+  }
+
+  static Future<Map<String, dynamic>> submitReapprovalRequest({
+    required int workshopId,
+    required String message,
+  }) async {
+    final response = await ApiService.post(
+      '${_base}owner/reapproval-requests/',
+      {'workshop': workshopId, 'message': message},
+    );
+    return _asMap(response);
+  }
 }
