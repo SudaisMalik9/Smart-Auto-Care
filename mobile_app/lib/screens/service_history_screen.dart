@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/appointment_service.dart';
+import '../services/repair_service.dart';
 import 'service_tracking_screen.dart';
 
 const Color _primaryBlue = Color(0xFF1565C0);
@@ -16,10 +17,12 @@ class ServiceHistoryScreen extends StatefulWidget {
 
 class _ServiceHistoryScreenState extends State<ServiceHistoryScreen> {
   String _selectedFilter = 'All';
+  bool _showRepairs = false;
   bool _isLoading = true;
   String? _error;
 
   List<Map<String, dynamic>> _appointments = [];
+  List<Map<String, dynamic>> _repairs = [];
 
   static const List<String> _filters = [
     'All',
@@ -43,11 +46,15 @@ class _ServiceHistoryScreenState extends State<ServiceHistoryScreen> {
     });
 
     try {
-      final appointments = await AppointmentService.getAppointments();
+      final results = await Future.wait([
+        AppointmentService.getAppointments(),
+        RepairService.getRepairJobs(),
+      ]);
       if (!mounted) return;
 
       setState(() {
-        _appointments = appointments;
+        _appointments = results[0];
+        _repairs = results[1];
         _isLoading = false;
       });
     } catch (error) {
@@ -306,6 +313,102 @@ class _ServiceHistoryScreenState extends State<ServiceHistoryScreen> {
     );
   }
 
+  Widget _buildRepairCard(Map<String, dynamic> repair) {
+    final repairId = int.tryParse(repair['id']?.toString() ?? '');
+    final status = repair['status']?.toString() ?? 'RECEIVED';
+    final color = _statusColor(status);
+    final jobNumber = repair['job_number']?.toString() ?? 'Repair';
+    final vehicle = repair['vehicle_name']?.toString() ?? 'Vehicle';
+    final workshop = repair['workshop_name']?.toString() ?? 'Workshop';
+    final branch = repair['branch_name']?.toString() ?? '';
+    final fullWorkshop = branch.isNotEmpty ? '$workshop - $branch' : workshop;
+
+    return Card(
+      color: Colors.white,
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 14),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFE5EAF1)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          Navigator.push<void>(
+            context,
+            MaterialPageRoute(
+              builder: (context) => ServiceTrackingScreen(
+                repairId: repairId,
+                bookingId: jobNumber,
+                vehicle: vehicle,
+                workshop: fullWorkshop,
+                service: repair['customer_concern']?.toString() ?? 'Repair Job',
+                currentStatus: status,
+              ),
+            ),
+          ).then((_) {
+            if (mounted) _loadHistory();
+          });
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      jobNumber,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: _navyColor,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      status.replaceAll('_', ' '),
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              _infoRow(Icons.directions_car_outlined, vehicle),
+              _infoRow(Icons.store_outlined, fullWorkshop),
+              const Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  'Tap to view repair & approvals →',
+                  style: TextStyle(
+                    color: _primaryBlue,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final records = _filteredRecords;
@@ -335,31 +438,65 @@ class _ServiceHistoryScreenState extends State<ServiceHistoryScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: _filters.map((filter) {
-                    final selected = _selectedFilter == filter;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(filter),
-                        selected: selected,
-                        onSelected: (_) {
-                          setState(() => _selectedFilter = filter);
-                        },
-                        selectedColor: _primaryBlue,
-                        backgroundColor: Colors.white,
-                        labelStyle: TextStyle(
-                          color: selected ? Colors.white : _navyColor,
-                          fontWeight: FontWeight.w600,
-                        ),
+              Row(
+                children: [
+                  Expanded(
+                    child: ChoiceChip(
+                      label: Text('Appointments (${_appointments.length})'),
+                      selected: !_showRepairs,
+                      onSelected: (_) => setState(() => _showRepairs = false),
+                      selectedColor: _primaryBlue,
+                      backgroundColor: Colors.white,
+                      labelStyle: TextStyle(
+                        color: !_showRepairs ? Colors.white : _navyColor,
+                        fontWeight: FontWeight.w600,
                       ),
-                    );
-                  }).toList(),
-                ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ChoiceChip(
+                      label: Text('Repairs (${_repairs.length})'),
+                      selected: _showRepairs,
+                      onSelected: (_) => setState(() => _showRepairs = true),
+                      selectedColor: _primaryBlue,
+                      backgroundColor: Colors.white,
+                      labelStyle: TextStyle(
+                        color: _showRepairs ? Colors.white : _navyColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
+              if (!_showRepairs) ...[
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: _filters.map((filter) {
+                      final selected = _selectedFilter == filter;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(filter),
+                          selected: selected,
+                          onSelected: (_) {
+                            setState(() => _selectedFilter = filter);
+                          },
+                          selectedColor: _primaryBlue,
+                          backgroundColor: Colors.white,
+                          labelStyle: TextStyle(
+                            color: selected ? Colors.white : _navyColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
               Expanded(
                 child: _isLoading
                     ? const Center(child: CircularProgressIndicator())
@@ -381,6 +518,33 @@ class _ServiceHistoryScreenState extends State<ServiceHistoryScreen> {
                           ],
                         ),
                       )
+                    : _showRepairs
+                    ? (_repairs.isEmpty
+                          ? ListView(
+                              children: const [
+                                SizedBox(height: 80),
+                                Icon(
+                                  Icons.build_circle_outlined,
+                                  size: 64,
+                                  color: Colors.blueGrey,
+                                ),
+                                SizedBox(height: 14),
+                                Text(
+                                  'No repair jobs found.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: _navyColor,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : ListView.builder(
+                              itemCount: _repairs.length,
+                              itemBuilder: (context, index) =>
+                                  _buildRepairCard(_repairs[index]),
+                            ))
                     : records.isEmpty
                     ? ListView(
                         children: const [
