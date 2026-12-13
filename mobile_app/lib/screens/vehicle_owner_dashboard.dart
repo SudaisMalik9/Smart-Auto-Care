@@ -48,6 +48,7 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
 
   List<Map<String, String>> _bookings = [];
   List<Map<String, String>> _activities = [];
+  Map<int, List<Map<String, dynamic>>> _appointmentAlternatives = {};
 
   final Set<int> _deletingVehicleIds = {};
 
@@ -83,8 +84,15 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
 
       final mappedBookings = <Map<String, String>>[];
       final completedActivities = <Map<String, String>>[];
+      final alternativesByAppointment = <int, List<Map<String, dynamic>>>{};
 
       for (final appt in appointments) {
+        final apptId = int.tryParse(appt['id']?.toString() ?? '');
+        if (apptId != null && appt['alternatives'] is List) {
+          alternativesByAppointment[apptId] = (appt['alternatives'] as List)
+              .map((item) => Map<String, dynamic>.from(item as Map))
+              .toList();
+        }
         final iso =
             appt['scheduled_datetime']?.toString() ??
             appt['preferred_datetime']?.toString() ??
@@ -131,6 +139,7 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
       setState(() {
         _bookings = mappedBookings;
         _activities = completedActivities;
+        _appointmentAlternatives = alternativesByAppointment;
         _isLoadingBookings = false;
       });
     } catch (_) {
@@ -289,8 +298,42 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
     });
   }
 
+  Future<void> _respondToAlternative({
+    required int appointmentId,
+    required int alternativeId,
+    required String decision,
+  }) async {
+    try {
+      await AppointmentService.respondToAlternative(
+        appointmentId,
+        alternativeId,
+        decision: decision,
+      );
+      await _loadCustomerAppointments();
+      if (!mounted) return;
+      _showMessage(
+        decision == 'ACCEPT'
+            ? 'Alternative appointment time accepted.'
+            : 'Alternative appointment time declined.',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage('Unable to respond to alternative time: $error');
+    }
+  }
+
   void _showBookingDetails(Map<String, String> booking) {
     final appointmentId = int.tryParse(booking['id'] ?? '');
+    final pendingAlternatives = appointmentId == null
+        ? const <Map<String, dynamic>>[]
+        : (_appointmentAlternatives[appointmentId] ?? const [])
+              .where(
+                (alt) =>
+                    (alt['response_status']?.toString().toUpperCase() ?? '') ==
+                    'PENDING',
+              )
+              .toList();
+
     showDialog<void>(
       context: context,
       builder: (dialogContext) {
@@ -299,16 +342,84 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
 
         return AlertDialog(
           title: const Text('Booking Details'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _detailRow('Service', booking['service']),
-              _detailRow('Workshop', booking['workshop']),
-              _detailRow('Date', booking['date']),
-              _detailRow('Time', booking['time']),
-              _detailRow('Status', status),
-            ],
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _detailRow('Service', booking['service']),
+                _detailRow('Workshop', booking['workshop']),
+                _detailRow('Date', booking['date']),
+                _detailRow('Time', booking['time']),
+                _detailRow('Status', status),
+                if (pendingAlternatives.isNotEmpty &&
+                    appointmentId != null) ...[
+                  const Divider(height: 20),
+                  const Text(
+                    'Proposed Alternative Time',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: dashboardNavy,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ...pendingAlternatives.map((alt) {
+                    final altId = int.tryParse(alt['id']?.toString() ?? '');
+                    final rawDt = alt['proposed_datetime']?.toString() ?? '';
+                    final dt = DateTime.tryParse(rawDt)?.toLocal();
+                    final formatted = dt != null
+                        ? '${dt.day}/${dt.month}/${dt.year} ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}'
+                        : rawDt;
+
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            formatted,
+                            style: const TextStyle(color: Colors.blueGrey),
+                          ),
+                          if (altId != null) ...[
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                OutlinedButton(
+                                  onPressed: () {
+                                    Navigator.pop(dialogContext);
+                                    _respondToAlternative(
+                                      appointmentId: appointmentId,
+                                      alternativeId: altId,
+                                      decision: 'ACCEPT',
+                                    );
+                                  },
+                                  child: const Text('Accept'),
+                                ),
+                                const SizedBox(width: 8),
+                                OutlinedButton(
+                                  onPressed: () {
+                                    Navigator.pop(dialogContext);
+                                    _respondToAlternative(
+                                      appointmentId: appointmentId,
+                                      alternativeId: altId,
+                                      decision: 'DECLINE',
+                                    );
+                                  },
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: Colors.red,
+                                  ),
+                                  child: const Text('Decline'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                  }),
+                ],
+              ],
+            ),
           ),
           actions: [
             TextButton(
