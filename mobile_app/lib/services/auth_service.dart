@@ -2,11 +2,14 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api_config.dart';
 import 'api_service.dart';
+import 'notification_service.dart';
 
 class AuthService {
   static const FlutterSecureStorage _storage = FlutterSecureStorage();
 
   static const String _tokenKey = 'auth_token';
+  static const String _pushTokenKey = 'fcm_device_token';
+  static const String _pushPlatformKey = 'fcm_device_platform';
 
   // Login using email or username.
   static Future<Map<String, dynamic>> login({
@@ -83,14 +86,48 @@ class AuthService {
     await ApiService.patch(ApiConfig.customerProfile, {'phone': phone});
   }
 
-  // Logout and clear the locally stored token.
+  // Save and register a push device token for the active authenticated user.
+  static Future<void> registerPushDevice({
+    required String token,
+    required String platform,
+  }) async {
+    final normalizedPlatform = platform.toUpperCase();
+    await _storage.write(key: _pushTokenKey, value: token);
+    await _storage.write(key: _pushPlatformKey, value: normalizedPlatform);
+
+    if (ApiService.authToken != null) {
+      await NotificationService.registerDeviceToken(
+        token: token,
+        platform: normalizedPlatform,
+      );
+    }
+  }
+
+  // Logout, deactivate any registered push token, and clear local auth token.
   static Future<void> logout() async {
     try {
       if (ApiService.authToken != null) {
+        final pushToken = await _storage.read(key: _pushTokenKey);
+        final pushPlatform = await _storage.read(key: _pushPlatformKey);
+        if (pushToken != null &&
+            pushToken.isNotEmpty &&
+            pushPlatform != null &&
+            pushPlatform.isNotEmpty) {
+          try {
+            await NotificationService.deactivateDeviceToken(
+              token: pushToken,
+              platform: pushPlatform,
+            );
+          } catch (_) {
+            // Do not block logout if push deactivation fails.
+          }
+        }
         await ApiService.post(ApiConfig.logout, {});
       }
     } finally {
       await _storage.delete(key: _tokenKey);
+      await _storage.delete(key: _pushTokenKey);
+      await _storage.delete(key: _pushPlatformKey);
       ApiService.authToken = null;
     }
   }

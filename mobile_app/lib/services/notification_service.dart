@@ -58,6 +58,12 @@ class NotificationService {
     await ApiService.delete('$_base$notificationId/');
   }
 
+  // GET /api/notifications/devices/
+  static Future<List<Map<String, dynamic>>> getRegisteredDevices() async {
+    final response = await ApiService.get('${_base}devices/');
+    return _asList(response);
+  }
+
   // POST /api/notifications/devices/
   static Future<Map<String, dynamic>> registerDeviceToken({
     required String token,
@@ -65,8 +71,31 @@ class NotificationService {
   }) async {
     final response = await ApiService.post('${_base}devices/', {
       'token': token,
-      'platform': platform,
+      'platform': platform.toUpperCase(),
     });
     return _asMap(response);
+  }
+
+  // DELETE /api/notifications/devices/
+  static Future<void> deactivateDeviceToken({
+    required String token,
+    required String platform,
+  }) async {
+    await ApiService.delete(
+      '${_base}devices/',
+      data: {'token': token, 'platform': platform.toUpperCase()},
+    );
+  }
+
+  // POST /api/notifications/devices/test-push/
+  static Future<Map<String, dynamic>> sendTestPush() async {
+    final response = await ApiService.post('${_base}devices/test-push/', {});
+    return _asMap(response);
+  }
+
+  // GET /api/notifications/deliveries/
+  static Future<List<Map<String, dynamic>>> getPushDeliveries() async {
+    final response = await ApiService.get('${_base}deliveries/');
+    return _asList(response);
   }
 }
