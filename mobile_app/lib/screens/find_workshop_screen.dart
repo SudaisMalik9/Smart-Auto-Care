@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/chat_service.dart';
 import '../services/workshop_service.dart';
 import 'book_service_screen.dart';
+import 'chat_conversation_screen.dart';
 
 const Color workshopBlue = Color(0xFF1565C0);
 const Color workshopNavy = Color(0xFF102A43);
@@ -127,6 +129,40 @@ class _FindWorkshopScreenState extends State<FindWorkshopScreen> {
     return 'From Rs. $minPrice';
   }
 
+  Future<void> _startChatWithWorkshop(
+    Map<String, dynamic> branch,
+    BuildContext sheetContext,
+  ) async {
+    final branchId = int.tryParse(branch['id']?.toString() ?? '');
+    if (branchId == null) return;
+
+    Navigator.pop(sheetContext);
+
+    try {
+      final conversation = await ChatService.startConversation(
+        branchId: branchId,
+        subject: 'Service enquiry',
+      );
+      final conversationId = int.tryParse(conversation['id']?.toString() ?? '');
+      if (!mounted || conversationId == null) return;
+
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ChatConversationScreen(
+            conversationId: conversationId,
+            title: _branchTitle(branch),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Unable to start chat: $error')));
+    }
+  }
+
   Future<void> _openBookingScreen(
     Map<String, dynamic> branch,
     BuildContext sheetContext,
@@ -236,6 +272,24 @@ class _FindWorkshopScreenState extends State<FindWorkshopScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: workshopBlue,
                       foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    onPressed: () =>
+                        _startChatWithWorkshop(branch, sheetContext),
+                    icon: const Icon(Icons.chat_bubble_outline_rounded),
+                    label: const Text('Chat with Workshop'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: workshopBlue,
+                      side: const BorderSide(color: workshopBlue),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),

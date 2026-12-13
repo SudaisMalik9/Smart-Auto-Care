@@ -1,6 +1,10 @@
 class ApiConfig {
-  // USB debugging: adb reverse tcp:8000 tcp:8000
-  static const String baseUrl = 'http://127.0.0.1:8000/api/';
+  // Configurable via --dart-define=API_BASE_URL=http://<host>:8000/api/
+  // USB debugging default: adb reverse tcp:8000 tcp:8000
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://127.0.0.1:8000/api/',
+  );
 
   static const String register = '${baseUrl}auth/register/';
   static const String login = '${baseUrl}auth/login/';

@@ -295,29 +295,80 @@ class _RoadsideAssistanceScreenState extends State<RoadsideAssistanceScreen> {
     }
 
     int? selectedBranchId = int.tryParse(_branches.first['id'].toString());
+    List<Map<String, dynamic>> availableMechanics = [];
+    bool loadingMechanics = false;
+
+    Future<void> fetchMechanics(
+      int? branchId,
+      void Function(void Function()) setDialogState,
+    ) async {
+      if (branchId == null) return;
+      setDialogState(() => loadingMechanics = true);
+      try {
+        final mechanics = await AssistanceService.getAvailableMechanics(
+          branchId,
+        );
+        setDialogState(() {
+          availableMechanics = mechanics;
+          loadingMechanics = false;
+        });
+      } catch (_) {
+        setDialogState(() {
+          availableMechanics = [];
+          loadingMechanics = false;
+        });
+      }
+    }
+
+    bool initialized = false;
 
     final branchId = await showDialog<int>(
       context: context,
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
+            if (!initialized) {
+              initialized = true;
+              fetchMechanics(selectedBranchId, setDialogState);
+            }
             return AlertDialog(
               title: const Text('Select Workshop Branch'),
-              content: DropdownButtonFormField<int>(
-                initialValue: selectedBranchId,
-                isExpanded: true,
-                items: _branches.map((branch) {
-                  final id = int.tryParse(branch['id'].toString());
-                  final label =
-                      '${branch['workshop_name'] ?? 'Workshop'} - ${branch['name'] ?? ''}'
-                          .trim();
-                  return DropdownMenuItem<int>(
-                    value: id,
-                    child: Text(label, overflow: TextOverflow.ellipsis),
-                  );
-                }).toList(),
-                onChanged: (value) =>
-                    setDialogState(() => selectedBranchId = value),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DropdownButtonFormField<int>(
+                    initialValue: selectedBranchId,
+                    isExpanded: true,
+                    items: _branches.map((branch) {
+                      final id = int.tryParse(branch['id'].toString());
+                      final label =
+                          '${branch['workshop_name'] ?? 'Workshop'} - ${branch['name'] ?? ''}'
+                              .trim();
+                      return DropdownMenuItem<int>(
+                        value: id,
+                        child: Text(label, overflow: TextOverflow.ellipsis),
+                      );
+                    }).toList(),
+                    onChanged: (value) {
+                      setDialogState(() => selectedBranchId = value);
+                      fetchMechanics(value, setDialogState);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  if (loadingMechanics)
+                    const LinearProgressIndicator()
+                  else
+                    Text(
+                      availableMechanics.isEmpty
+                          ? 'No mechanics currently listed available at this branch.'
+                          : '${availableMechanics.length} mechanic(s) currently available.',
+                      style: const TextStyle(
+                        color: Colors.blueGrey,
+                        fontSize: 12,
+                      ),
+                    ),
+                ],
               ),
               actions: [
                 TextButton(
