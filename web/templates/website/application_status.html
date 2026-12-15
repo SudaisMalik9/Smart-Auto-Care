@@ -70,8 +70,8 @@
             <input id="city" name="city" required value="{{ latest_application.city|default:'' }}">
             <label for="description">Workshop Description</label>
             <textarea id="description" name="description" rows="3">{{ latest_application.description|default:'' }}</textarea>
-            <label for="business-document">Business Registration / Verification Document (JPG, PNG, WEBP, or PDF — max 5 MB) *</label>
-            <input id="business-document" type="file" name="business_document" accept=".pdf,.jpg,.jpeg,.png,.webp" required>
+            <label for="business-document">Business Registration / Verification Document (PDF, JPG, JPEG, or PNG — max 5 MB) *</label>
+            <input id="business-document" type="file" name="business_document" accept=".pdf,.jpg,.jpeg,.png" required>
             <div id="resubmit-client-error" class="error" role="alert" style="display:none;margin-top:12px;"></div>
             <button type="submit">Submit Application</button>
         </form>
@@ -89,9 +89,9 @@
             const docInput = document.getElementById("business-document");
             if (docInput && docInput.files && docInput.files.length) {
                 const f = docInput.files[0];
-                if (!/\.(pdf|jpe?g|png|webp)$/i.test(f.name)) {
+                if (!/\.(pdf|jpe?g|png)$/i.test(f.name)) {
                     event.preventDefault();
-                    errBox.textContent = "Business document must be a JPG, JPEG, PNG, WEBP, or PDF file.";
+                    errBox.textContent = "Business document must be a PDF, JPG, JPEG, or PNG file.";
                     errBox.style.display = "block";
                     return;
                 }
@@ -119,7 +119,7 @@
                 headers: { "X-Requested-With": "XMLHttpRequest" }
             });
             if (resp.status === 401) {
-                window.location.href = "{% url 'workshop_owner_login' %}";
+                window.location.href = "{% url 'unified_login' %}";
                 return;
             }
             if (!resp.ok) return;

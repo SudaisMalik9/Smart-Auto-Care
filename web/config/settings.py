@@ -10,22 +10,60 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+def _load_env_file(env_path):
+    if not env_path.is_file():
+        return
+    try:
+        for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            key = key.strip()
+            value = value.strip().strip('"').strip("'")
+            if key and key not in os.environ:
+                os.environ[key] = value
+    except OSError:
+        pass
+
+
+_load_env_file(BASE_DIR / ".env")
+
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-i1p$qfykxs1-7c+-zguzs=59loqj^_!uinh(&sk%7n457+ya!r'
+SECRET_KEY = (
+    os.environ.get("DJANGO_SECRET_KEY")
+    or os.environ.get("SECRET_KEY")
+    or "django-insecure-local-dev-smart-auto-care-web-key"
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = (
+    os.environ.get("DJANGO_DEBUG", os.environ.get("DEBUG", "True"))
+    .strip()
+    .lower()
+    in ("1", "true", "yes", "on")
+)
 
-ALLOWED_HOSTS = []
+_raw_allowed_hosts = os.environ.get(
+    "DJANGO_ALLOWED_HOSTS",
+    os.environ.get("ALLOWED_HOSTS", "127.0.0.1,localhost"),
+)
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in _raw_allowed_hosts.split(",")
+    if host.strip()
+]
 
 
 # Application definition
@@ -134,4 +172,12 @@ SESSION_ENGINE = "django.contrib.sessions.backends.cache"
 SESSION_CACHE_ALIAS = "default"
 
 # Backend API server
-BACKEND_API_URL = "http://127.0.0.1:8000/api/"
+_raw_backend_api_url = os.environ.get(
+    "BACKEND_API_URL",
+    "http://127.0.0.1:8000/api/",
+).strip()
+BACKEND_API_URL = (
+    _raw_backend_api_url.rstrip("/") + "/"
+    if _raw_backend_api_url
+    else "http://127.0.0.1:8000/api/"
+)

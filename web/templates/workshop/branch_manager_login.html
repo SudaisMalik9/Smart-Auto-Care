@@ -1,0 +1,405 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Branch Manager Login | Smart Auto Care</title>
+    <style>
+        :root {
+            --primary: #1565c0;
+            --primary-bright: #2563eb;
+            --primary-dark: #0d47a1;
+            --navy: #102a43;
+            --text: #1e293b;
+            --muted: #64748b;
+            --border: #d9e2ec;
+            --background: #f3f6fb;
+            --amber-bg: #fff8e6;
+            --amber-border: #f5d38c;
+            --amber-text: #854d0e;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+        }
+
+        body {
+            min-height: 100vh;
+            background: var(--background);
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+
+        .login-container {
+            width: 100%;
+            max-width: 980px;
+            background: #ffffff;
+            border-radius: 20px;
+            box-shadow: 0 18px 50px rgba(16, 42, 67, 0.11);
+            overflow: hidden;
+            display: grid;
+            grid-template-columns: minmax(300px, 390px) 1fr;
+        }
+
+        .login-info {
+            background: linear-gradient(155deg, #102a43 0%, #14213d 48%, #1565c0 100%);
+            color: #ffffff;
+            padding: 44px 36px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 28px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 20px;
+            font-weight: 700;
+            margin-bottom: 30px;
+        }
+
+        .brand-badge {
+            width: 40px;
+            height: 40px;
+            border-radius: 11px;
+            background: rgba(255, 255, 255, 0.16);
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            font-weight: 700;
+        }
+
+        .login-info h1 {
+            font-size: 28px;
+            line-height: 1.25;
+            margin-bottom: 12px;
+        }
+
+        .info-lead {
+            color: #dbeafe;
+            font-size: 14px;
+            line-height: 1.65;
+            margin-bottom: 24px;
+        }
+
+        .steps {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .steps li {
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+            font-size: 13px;
+            line-height: 1.55;
+            color: #f1f5f9;
+        }
+
+        .step-number {
+            min-width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.18);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .info-footer {
+            padding-top: 18px;
+            border-top: 1px solid rgba(255, 255, 255, 0.16);
+            font-size: 12px;
+            color: #bfdbfe;
+        }
+
+        .login-panel {
+            padding: 40px 42px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .badge-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 18px;
+        }
+
+        .pending-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 5px 11px;
+            border-radius: 999px;
+            background: var(--amber-bg);
+            color: var(--amber-text);
+            border: 1px solid var(--amber-border);
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .owner-link {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--primary);
+            text-decoration: none;
+        }
+
+        .owner-link:hover {
+            text-decoration: underline;
+        }
+
+        .panel-header h2 {
+            font-size: 25px;
+            color: var(--navy);
+            margin-bottom: 6px;
+        }
+
+        .panel-header p {
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.5;
+            margin-bottom: 18px;
+        }
+
+        .notice {
+            padding: 12px 14px;
+            border-radius: 10px;
+            font-size: 13px;
+            line-height: 1.55;
+            margin-bottom: 16px;
+        }
+
+        .notice-pending {
+            background: var(--amber-bg);
+            border: 1px solid var(--amber-border);
+            color: var(--amber-text);
+        }
+
+        .notice-error {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #991b1b;
+        }
+
+        .notice-info {
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            color: #1e40af;
+        }
+
+        .field-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #334155;
+        }
+
+        input {
+            width: 100%;
+            padding: 11px 14px;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            font-size: 14px;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: var(--primary-bright);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+        }
+
+        .btn-submit {
+            width: 100%;
+            padding: 12px 18px;
+            border: 0;
+            border-radius: 9px;
+            background: linear-gradient(135deg, var(--primary-bright), var(--primary));
+            color: #ffffff;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 6px;
+        }
+
+        .btn-submit:hover {
+            background: linear-gradient(135deg, #1d4ed8, var(--primary-dark));
+        }
+
+        .preview-box {
+            margin-top: 22px;
+            padding: 16px;
+            border-radius: 12px;
+            background: #f8fafc;
+            border: 1px dashed #cbd5e1;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .preview-box p {
+            font-size: 12px;
+            color: var(--muted);
+            line-height: 1.5;
+            max-width: 300px;
+        }
+
+        .preview-btn {
+            display: inline-flex;
+            align-items: center;
+            padding: 9px 14px;
+            border-radius: 8px;
+            background: #eef5ff;
+            border: 1px solid #c5deff;
+            color: var(--primary-dark);
+            font-size: 12px;
+            font-weight: 700;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+
+        .preview-btn:hover {
+            background: #dbeafe;
+        }
+
+        @media (max-width: 820px) {
+            .login-container {
+                grid-template-columns: 1fr;
+            }
+            .login-panel {
+                padding: 30px 24px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main class="login-container">
+        <section class="login-info">
+            <div>
+                <div class="brand">
+                    <span class="brand-badge" aria-hidden="true">SA</span>
+                    <span>Smart Auto Care</span>
+                </div>
+
+                <h1>Branch Manager Login</h1>
+                <p class="info-lead">
+                    Sign in to manage mechanics and staff strictly for your assigned workshop branch.
+                </p>
+
+                <ol class="steps">
+                    <li>
+                        <span class="step-number">1</span>
+                        <span>Wait for the approval email confirming that Admin approved your branch registration.</span>
+                    </li>
+                    <li>
+                        <span class="step-number">2</span>
+                        <span>Sign in with the Branch Manager account assigned by your Workshop Owner.</span>
+                    </li>
+                    <li>
+                        <span class="step-number">3</span>
+                        <span>Add, edit, schedule, and manage mechanics &amp; staff for your assigned branch only.</span>
+                    </li>
+                    <li>
+                        <span class="step-number">4</span>
+                        <span>Your branch staff records stay visible to your Workshop Owner across the workshop.</span>
+                    </li>
+                </ol>
+            </div>
+
+            <div class="info-footer">
+                Smart Auto Care &middot; Branch-Scoped Management Portal
+            </div>
+        </section>
+
+        <section class="login-panel">
+            <div class="badge-row">
+                <a href="{% url 'qr_pairing' %}" class="owner-link">&larr; Workshop Owner Login</a>
+                <span class="pending-badge">Backend Role Pending</span>
+            </div>
+
+            <div class="panel-header">
+                <h2>Branch Manager Sign In</h2>
+                <p>Access is restricted strictly to the branch assigned to your manager account.</p>
+            </div>
+
+            <!-- BACKEND REQUIRED: Add User.Role.BRANCH_MANAGER and allow BRANCH_MANAGER login via POST /api/auth/login/ -->
+            <div class="notice notice-pending" role="note">
+                <strong>Backend Implementation Pending:</strong>
+                Branch Manager authentication requires the backend to add the <code>BRANCH_MANAGER</code> user role and return the manager's assigned branch on <code>POST /api/auth/login/</code>.
+            </div>
+
+            {% if error_message %}
+                <div class="notice notice-error" role="alert">{{ error_message }}</div>
+            {% endif %}
+
+            {% if pending_notice %}
+                <div class="notice notice-info" role="status">{{ pending_notice }}</div>
+            {% endif %}
+
+            <form method="POST" action="{% url 'branch_manager_login' %}">
+                {% csrf_token %}
+                <div class="field-group">
+                    <label for="bm-username">Email or Username</label>
+                    <input
+                        id="bm-username"
+                        type="text"
+                        name="username"
+                        value="{{ entered_username|default:'' }}"
+                        placeholder="Enter Branch Manager email or username"
+                        required
+                    >
+                </div>
+
+                <div class="field-group">
+                    <label for="bm-password">Password</label>
+                    <input
+                        id="bm-password"
+                        type="password"
+                        name="password"
+                        placeholder="Enter your password"
+                        required
+                    >
+                </div>
+
+                <button type="submit" class="btn-submit">Login as Branch Manager</button>
+            </form>
+
+            <div class="preview-box">
+                <p>
+                    Want to inspect the Branch Manager frontend layout while backend APIs are being built?
+                </p>
+                <a href="{% url 'branch_manager_dashboard' %}" class="preview-btn">
+                    Preview Branch Manager Dashboard UI &rarr;
+                </a>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

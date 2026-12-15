@@ -1,0 +1,898 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register a New Branch | Smart Auto Care</title>
+    <style>
+        :root {
+            --primary: #1565c0;
+            --primary-bright: #2563eb;
+            --primary-dark: #0d47a1;
+            --navy: #102a43;
+            --navy-deep: #14213d;
+            --text: #1e293b;
+            --muted: #64748b;
+            --border: #d9e2ec;
+            --surface: #f8fafc;
+            --background: #f3f6fb;
+            --amber-bg: #fff8e6;
+            --amber-border: #f5d38c;
+            --amber-text: #854d0e;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+        }
+
+        body {
+            min-height: 100vh;
+            background: var(--background);
+            color: var(--text);
+            padding: 28px 20px;
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+        }
+
+        .registration-shell {
+            width: 100%;
+            max-width: 1120px;
+            background: #ffffff;
+            border-radius: 20px;
+            box-shadow: 0 18px 50px rgba(16, 42, 67, 0.11);
+            overflow: hidden;
+            display: grid;
+            grid-template-columns: minmax(300px, 380px) 1fr;
+        }
+
+        .info-panel {
+            background: linear-gradient(155deg, #102a43 0%, #14213d 48%, #1565c0 100%);
+            color: #ffffff;
+            padding: 40px 34px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 28px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 20px;
+            font-weight: 700;
+            margin-bottom: 28px;
+        }
+
+        .brand-badge {
+            width: 40px;
+            height: 40px;
+            border-radius: 11px;
+            background: rgba(255, 255, 255, 0.16);
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            font-weight: 700;
+        }
+
+        .info-panel h1 {
+            font-size: 28px;
+            line-height: 1.25;
+            margin-bottom: 12px;
+        }
+
+        .info-lead {
+            color: #dbeafe;
+            font-size: 14px;
+            line-height: 1.65;
+            margin-bottom: 24px;
+        }
+
+        .parent-account-box {
+            background: rgba(255, 255, 255, 0.11);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 14px;
+            padding: 16px 18px;
+            margin-bottom: 26px;
+        }
+
+        .parent-account-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: #bfdbfe;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .parent-account-box p {
+            font-size: 13px;
+            line-height: 1.6;
+            color: #f8fafc;
+        }
+
+        .steps {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .steps li {
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+            font-size: 13px;
+            line-height: 1.55;
+            color: #f1f5f9;
+        }
+
+        .step-number {
+            min-width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.18);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 700;
+            flex-shrink: 0;
+        }
+
+        .info-footer {
+            padding-top: 18px;
+            border-top: 1px solid rgba(255, 255, 255, 0.16);
+            font-size: 12px;
+            color: #bfdbfe;
+        }
+
+        .form-panel {
+            padding: 36px 40px;
+        }
+
+        .form-topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 22px;
+        }
+
+        .back-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            color: var(--primary);
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 700;
+            padding: 8px 13px;
+            border-radius: 8px;
+            background: #eef5ff;
+            border: 1px solid #d4e6ff;
+        }
+
+        .back-link:hover {
+            background: #e0edff;
+        }
+
+        .backend-pending-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 11px;
+            border-radius: 999px;
+            background: var(--amber-bg);
+            color: var(--amber-text);
+            border: 1px solid var(--amber-border);
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .panel-header h2 {
+            font-size: 24px;
+            color: var(--navy);
+            margin-bottom: 6px;
+        }
+
+        .panel-header p {
+            color: var(--muted);
+            font-size: 14px;
+            line-height: 1.55;
+            margin-bottom: 18px;
+        }
+
+        .notice-box {
+            padding: 13px 15px;
+            border-radius: 10px;
+            font-size: 13px;
+            line-height: 1.55;
+            margin-bottom: 18px;
+        }
+
+        .notice-pending {
+            background: var(--amber-bg);
+            border: 1px solid var(--amber-border);
+            color: var(--amber-text);
+        }
+
+        .notice-error {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #991b1b;
+        }
+
+        .notice-info {
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            color: #1e40af;
+        }
+
+        .form-section-title {
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--primary);
+            margin: 18px 0 12px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px 16px;
+        }
+
+        .field-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .field-group.full-width {
+            grid-column: 1 / -1;
+        }
+
+        .field-group label {
+            font-size: 13px;
+            font-weight: 600;
+            color: #334155;
+        }
+
+        .field-group input[type="text"],
+        .field-group input[type="email"],
+        .field-group input[type="tel"],
+        .field-group input[type="password"],
+        .field-group input[type="file"],
+        .field-group select,
+        .field-group textarea {
+            width: 100%;
+            padding: 11px 13px;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            background: #ffffff;
+            color: var(--navy-deep);
+            font-size: 14px;
+            font-family: inherit;
+        }
+
+        .field-group input:focus,
+        .field-group select:focus,
+        .field-group textarea:focus {
+            outline: none;
+            border-color: var(--primary-bright);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+        }
+
+        .field-hint {
+            font-size: 12px;
+            color: var(--muted);
+            line-height: 1.45;
+        }
+
+        .checkbox-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 11px 13px;
+            border: 1px solid var(--border);
+            border-radius: 9px;
+            background: var(--surface);
+        }
+
+        .checkbox-row input {
+            width: 16px;
+            height: 16px;
+            accent-color: var(--primary);
+        }
+
+        .mode-selector {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .mode-card {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 13px 14px;
+            border: 1.5px solid var(--border);
+            border-radius: 11px;
+            background: #ffffff;
+            cursor: pointer;
+            transition: border-color 0.15s ease, background 0.15s ease;
+        }
+
+        .mode-card.active {
+            border-color: var(--primary);
+            background: #eff6ff;
+        }
+
+        .mode-card input {
+            margin-top: 3px;
+            accent-color: var(--primary);
+        }
+
+        .mode-card strong {
+            display: block;
+            font-size: 13px;
+            color: var(--navy);
+            margin-bottom: 3px;
+        }
+
+        .mode-card span {
+            display: block;
+            font-size: 12px;
+            color: var(--muted);
+            line-height: 1.45;
+        }
+
+        .manager-panel {
+            display: none;
+        }
+
+        .manager-panel.active {
+            display: block;
+        }
+
+        .submit-bar {
+            margin-top: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding-top: 18px;
+            border-top: 1px solid #e2e8f0;
+        }
+
+        .btn-primary {
+            padding: 12px 22px;
+            border: 0;
+            border-radius: 10px;
+            background: linear-gradient(135deg, var(--primary-bright), var(--primary));
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(21, 101, 192, 0.22);
+        }
+
+        .btn-primary:hover {
+            background: linear-gradient(135deg, #1d4ed8, var(--primary-dark));
+        }
+
+        .btn-secondary {
+            display: inline-flex;
+            align-items: center;
+            padding: 11px 16px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: #ffffff;
+            color: var(--navy);
+            font-size: 13px;
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        @media (max-width: 900px) {
+            .registration-shell {
+                grid-template-columns: 1fr;
+            }
+            .form-panel {
+                padding: 28px 22px;
+            }
+        }
+
+        @media (max-width: 600px) {
+            .form-grid,
+            .mode-selector {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <main class="registration-shell">
+        <section class="info-panel">
+            <div>
+                <div class="brand">
+                    <span class="brand-badge" aria-hidden="true">SA</span>
+                    <span>Smart Auto Care</span>
+                </div>
+
+                <h1>Register a New Branch</h1>
+                <p class="info-lead">
+                    Expand your workshop by registering an additional branch under your Workshop Owner account, assigning a Branch Manager, and submitting it for Admin approval.
+                </p>
+
+                <div class="parent-account-box">
+                    <div class="parent-account-label">Linked Parent Workshop Account</div>
+                    <p>
+                        <strong>Workshop:</strong> {{ parent_workshop.name|default:"Workshop" }} (ID #{{ parent_workshop.id }})<br>
+                        <strong>Owner:</strong>
+                        {% if website_user.first_name or website_user.last_name %}
+                            {{ website_user.first_name }} {{ website_user.last_name }}
+                        {% else %}
+                            {{ website_user.username|default:"Workshop Owner" }}
+                        {% endif %}
+                        {% if website_user.username %}(@{{ website_user.username }}){% endif %}<br>
+                        <strong>Existing Branches:</strong> {{ existing_branches|length }}
+                    </p>
+                </div>
+
+                <ol class="steps">
+                    <li>
+                        <span class="step-number">1</span>
+                        <span>Enter your new branch details and upload branch registration proof.</span>
+                    </li>
+                    <li>
+                        <span class="step-number">2</span>
+                        <span>Select or assign the Branch Manager responsible for managing this branch's mechanics &amp; staff.</span>
+                    </li>
+                    <li>
+                        <span class="step-number">3</span>
+                        <span>Submit the branch registration application linked to your parent Workshop Owner account.</span>
+                    </li>
+                    <li>
+                        <span class="step-number">4</span>
+                        <span>Admin reviews the branch details and approves the registration.</span>
+                    </li>
+                    <li>
+                        <span class="step-number">5</span>
+                        <span>An automated approval email is sent to the assigned Branch Manager and the branch goes live.</span>
+                    </li>
+                </ol>
+            </div>
+
+            <div class="info-footer">
+                Smart Auto Care &middot; Branch Registration &amp; Management
+            </div>
+        </section>
+
+        <section class="form-panel">
+            <div class="form-topbar">
+                <a href="{% url 'workshop_dashboard' %}#workshop-management" class="back-link">
+                    &larr; Back to Workshop Dashboard
+                </a>
+                <span class="backend-pending-badge">Backend API Implementation Pending</span>
+            </div>
+
+            <div class="panel-header">
+                <h2>Branch Registration Form</h2>
+                <p>
+                    Complete the branch details and assign a Branch Manager. This registration will be linked to
+                    <strong>{{ parent_workshop.name }}</strong> and submitted for Admin approval.
+                </p>
+            </div>
+
+            <!-- BACKEND REQUIRED: POST /api/workshops/<workshop_id>/branch-applications/
+                 Handles branch registration application creation (multipart/form-data),
+                 parent workshop link, assigned Branch Manager details, Admin review queue,
+                 and automated email notification to the Branch Manager upon Admin approval. -->
+            <div class="notice-box notice-pending" role="note">
+                <strong>Backend Implementation Pending:</strong>
+                This registration form collects all required branch, document, and Branch Manager information.
+                Submitting to Admin review (<code>POST /api/workshops/{{ parent_workshop.id }}/branch-applications/</code>)
+                and sending the approval email to the assigned Branch Manager will activate once backend endpoints are added.
+            </div>
+
+            {% if error_message %}
+                <div class="notice-box notice-error" role="alert">{{ error_message }}</div>
+            {% endif %}
+
+            {% if backend_pending_notice %}
+                <div class="notice-box notice-info" role="status">
+                    <strong>Form Validated (Awaiting Backend API):</strong> {{ backend_pending_notice }}
+                </div>
+            {% endif %}
+
+            <form method="POST" enctype="multipart/form-data" id="branchRegisterForm" novalidate>
+                {% csrf_token %}
+                <input type="hidden" name="parent_workshop_id" value="{{ parent_workshop.id }}">
+
+                <div class="form-section-title">
+                    <span>1. Branch Information</span>
+                    <span class="field-hint" style="text-transform:none;letter-spacing:0;">Linked to {{ parent_workshop.name }}</span>
+                </div>
+
+                <div class="form-grid">
+                    <div class="field-group full-width">
+                        <label for="branch-name">Branch Name *</label>
+                        <input
+                            type="text"
+                            id="branch-name"
+                            name="name"
+                            maxlength="150"
+                            value="{{ form_data.name|default:'' }}"
+                            placeholder="e.g. Gulberg Service Center"
+                            required
+                        >
+                    </div>
+
+                    <div class="field-group">
+                        <label for="branch-email">Branch Email *</label>
+                        <input
+                            type="email"
+                            id="branch-email"
+                            name="email"
+                            value="{{ form_data.email|default:'' }}"
+                            placeholder="branch@workshop.com"
+                            required
+                        >
+                    </div>
+
+                    <div class="field-group">
+                        <label for="branch-phone">Branch Phone *</label>
+                        <input
+                            type="tel"
+                            id="branch-phone"
+                            name="phone"
+                            maxlength="30"
+                            value="{{ form_data.phone|default:'' }}"
+                            placeholder="e.g. +92 300 1234567"
+                            required
+                        >
+                    </div>
+
+                    <div class="field-group">
+                        <label for="branch-address">Branch Address *</label>
+                        <input
+                            type="text"
+                            id="branch-address"
+                            name="address"
+                            value="{{ form_data.address|default:'' }}"
+                            placeholder="Street, sector, landmark"
+                            required
+                        >
+                    </div>
+
+                    <div class="field-group">
+                        <label for="branch-city">City *</label>
+                        <input
+                            type="text"
+                            id="branch-city"
+                            name="city"
+                            maxlength="100"
+                            value="{{ form_data.city|default:'' }}"
+                            placeholder="e.g. Lahore"
+                            required
+                        >
+                    </div>
+
+                    <div class="field-group full-width">
+                        <label for="branch-description">Branch Description (Optional)</label>
+                        <textarea
+                            id="branch-description"
+                            name="description"
+                            rows="3"
+                            placeholder="Describe services, bays, or specialties offered at this branch..."
+                        >{{ form_data.description|default:'' }}</textarea>
+                    </div>
+
+                    <div class="field-group full-width">
+                        <label for="branch-document">Branch Registration / Verification Document (PDF, JPG, JPEG, or PNG — max 5 MB)</label>
+                        <input
+                            type="file"
+                            id="branch-document"
+                            name="branch_document"
+                            accept=".pdf,.jpg,.jpeg,.png"
+                        >
+                        <span class="field-hint">
+                            Admin will review this document alongside your branch details before approval.
+                            <em>(Requires backend FileField support on Branch Application model.)</em>
+                        </span>
+                    </div>
+
+                    <div class="field-group full-width">
+                        <label class="checkbox-row" for="branch-primary">
+                            <input
+                                type="checkbox"
+                                id="branch-primary"
+                                name="is_primary"
+                                {% if form_data.is_primary %}checked{% endif %}
+                            >
+                            <span>Set as Primary Branch for {{ parent_workshop.name }}</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- BACKEND REQUIRED: Branch Manager Assignment & Email Notification on Approval -->
+                <div class="form-section-title" style="margin-top: 26px;">
+                    <span>2. Branch Manager Selection &amp; Assignment</span>
+                    <span class="backend-pending-badge" style="text-transform:none;letter-spacing:0;">Backend Role &amp; Email Pending</span>
+                </div>
+
+                <p class="field-hint" style="margin-bottom: 12px;">
+                    Assign a Branch Manager to this branch. Once Admin approves the branch registration, an email notification will be sent to the Branch Manager so they can add and manage mechanics &amp; staff for this branch only.
+                </p>
+
+                <div class="mode-selector" role="radiogroup" aria-label="Branch Manager selection method">
+                    <label class="mode-card {% if form_data.manager_mode != 'existing' %}active{% endif %}" id="modeCardNew">
+                        <input
+                            type="radio"
+                            name="manager_mode"
+                            value="new"
+                            {% if form_data.manager_mode != 'existing' %}checked{% endif %}
+                        >
+                        <div>
+                            <strong>Assign New Branch Manager</strong>
+                            <span>Create and assign a dedicated Branch Manager account for this branch.</span>
+                        </div>
+                    </label>
+
+                    <label class="mode-card {% if form_data.manager_mode == 'existing' %}active{% endif %}" id="modeCardExisting">
+                        <input
+                            type="radio"
+                            name="manager_mode"
+                            value="existing"
+                            {% if form_data.manager_mode == 'existing' %}checked{% endif %}
+                        >
+                        <div>
+                            <strong>Select Existing Staff / Manager</strong>
+                            <span>Pick an existing team member from your workshop to manage this branch.</span>
+                        </div>
+                    </label>
+                </div>
+
+                <div id="newManagerFields" class="manager-panel {% if form_data.manager_mode != 'existing' %}active{% endif %}">
+                    <div class="form-grid">
+                        <div class="field-group">
+                            <label for="manager-first-name">Manager First Name *</label>
+                            <input
+                                type="text"
+                                id="manager-first-name"
+                                name="manager_first_name"
+                                value="{{ form_data.manager_first_name|default:'' }}"
+                                placeholder="e.g. Ali"
+                            >
+                        </div>
+
+                        <div class="field-group">
+                            <label for="manager-last-name">Manager Last Name *</label>
+                            <input
+                                type="text"
+                                id="manager-last-name"
+                                name="manager_last_name"
+                                value="{{ form_data.manager_last_name|default:'' }}"
+                                placeholder="e.g. Raza"
+                            >
+                        </div>
+
+                        <div class="field-group">
+                            <label for="manager-username">Manager Username *</label>
+                            <input
+                                type="text"
+                                id="manager-username"
+                                name="manager_username"
+                                value="{{ form_data.manager_username|default:'' }}"
+                                placeholder="e.g. ali_gulberg_mgr"
+                            >
+                        </div>
+
+                        <div class="field-group">
+                            <label for="manager-email">Manager Email (Approval Email Recipient) *</label>
+                            <input
+                                type="email"
+                                id="manager-email"
+                                name="manager_email"
+                                value="{{ form_data.manager_email|default:'' }}"
+                                placeholder="manager@workshop.com"
+                            >
+                        </div>
+
+                        <div class="field-group">
+                            <label for="manager-phone">Manager Phone (Optional)</label>
+                            <input
+                                type="tel"
+                                id="manager-phone"
+                                name="manager_phone"
+                                maxlength="30"
+                                value="{{ form_data.manager_phone|default:'' }}"
+                                placeholder="e.g. +92 301 9876543"
+                            >
+                        </div>
+
+                        <div class="field-group"></div>
+
+                        <div class="field-group">
+                            <label for="manager-password">Manager Password *</label>
+                            <input
+                                type="password"
+                                id="manager-password"
+                                name="manager_password"
+                                minlength="8"
+                                placeholder="Minimum 8 characters"
+                                autocomplete="new-password"
+                            >
+                        </div>
+
+                        <div class="field-group">
+                            <label for="manager-password-confirm">Confirm Manager Password *</label>
+                            <input
+                                type="password"
+                                id="manager-password-confirm"
+                                name="manager_password_confirm"
+                                minlength="8"
+                                placeholder="Re-enter password"
+                                autocomplete="new-password"
+                            >
+                        </div>
+                    </div>
+                </div>
+
+                <div id="existingManagerFields" class="manager-panel {% if form_data.manager_mode == 'existing' %}active{% endif %}">
+                    <div class="form-grid">
+                        <div class="field-group full-width">
+                            <label for="existing-manager-select">Select Branch Manager *</label>
+                            <select id="existing-manager-select" name="existing_manager_id">
+                                <option value="">-- Choose an existing workshop staff / manager --</option>
+                                {% for st in existing_staff %}
+                                    <option
+                                        value="{{ st.user_id|default:st.id }}"
+                                        {% if form_data.existing_manager_id == st.user_id|stringformat:"s" or form_data.existing_manager_id == st.id|stringformat:"s" %}selected{% endif %}
+                                    >
+                                        {{ st.display_name }} ({{ st.email|default:st.username }}) — {{ st.branch_name }} [{{ st.position }}]
+                                    </option>
+                                {% endfor %}
+                            </select>
+                            <span class="field-hint">
+                                {% if not existing_staff %}
+                                    No existing staff members found across your branches yet. Switch to "Assign New Branch Manager" above or add eligible manager accounts once the backend Branch Manager directory API is ready.
+                                {% else %}
+                                    Backend endpoint needed to list all eligible unassigned <code>BRANCH_MANAGER</code> accounts.
+                                {% endif %}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="branchRegisterClientError" class="notice-box notice-error" role="alert" style="display:none;margin-top:16px;margin-bottom:0;"></div>
+
+                <div class="submit-bar">
+                    <a href="{% url 'workshop_dashboard' %}#workshop-management" class="btn-secondary">Cancel</a>
+                    <button type="submit" class="btn-primary">
+                        Submit Branch Registration for Admin Approval
+                    </button>
+                </div>
+            </form>
+        </section>
+    </main>
+
+    <script>
+        (function () {
+            const form = document.getElementById("branchRegisterForm");
+            const modeRadios = document.querySelectorAll('input[name="manager_mode"]');
+            const newPanel = document.getElementById("newManagerFields");
+            const existingPanel = document.getElementById("existingManagerFields");
+            const cardNew = document.getElementById("modeCardNew");
+            const cardExisting = document.getElementById("modeCardExisting");
+            const clientErr = document.getElementById("branchRegisterClientError");
+
+            function syncManagerMode() {
+                const selected = document.querySelector('input[name="manager_mode"]:checked');
+                const isExisting = selected && selected.value === "existing";
+                newPanel.classList.toggle("active", !isExisting);
+                existingPanel.classList.toggle("active", isExisting);
+                cardNew.classList.toggle("active", !isExisting);
+                cardExisting.classList.toggle("active", isExisting);
+            }
+
+            modeRadios.forEach(function (radio) {
+                radio.addEventListener("change", syncManagerMode);
+            });
+            syncManagerMode();
+
+            function showClientError(msg) {
+                clientErr.textContent = msg;
+                clientErr.style.display = "block";
+                clientErr.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
+
+            form.addEventListener("submit", function (event) {
+                clientErr.style.display = "none";
+                clientErr.textContent = "";
+
+                const name = (document.getElementById("branch-name").value || "").trim();
+                const email = (document.getElementById("branch-email").value || "").trim();
+                const phone = (document.getElementById("branch-phone").value || "").trim();
+                const address = (document.getElementById("branch-address").value || "").trim();
+                const city = (document.getElementById("branch-city").value || "").trim();
+                const docInput = document.getElementById("branch-document");
+
+                if (!name || !email || !phone || !address || !city) {
+                    event.preventDefault();
+                    showClientError("Please fill in all required branch fields (Name, Email, Phone, Address, and City).");
+                    return;
+                }
+
+                if (docInput && docInput.files && docInput.files.length) {
+                    const f = docInput.files[0];
+                    if (!/\.(pdf|jpe?g|png)$/i.test(f.name)) {
+                        event.preventDefault();
+                        showClientError("Branch verification document must be a PDF, JPG, JPEG, or PNG file.");
+                        return;
+                    }
+                    if (f.size <= 0 || f.size > 5 * 1024 * 1024) {
+                        event.preventDefault();
+                        showClientError("Branch verification document must be under 5 MB.");
+                        return;
+                    }
+                }
+
+                const mode = (document.querySelector('input[name="manager_mode"]:checked') || {}).value || "new";
+                if (mode === "existing") {
+                    const existingVal = (document.getElementById("existing-manager-select").value || "").trim();
+                    if (!existingVal) {
+                        event.preventDefault();
+                        showClientError("Please select an existing Branch Manager or switch to Assign New Branch Manager.");
+                        return;
+                    }
+                } else {
+                    const fn = (document.getElementById("manager-first-name").value || "").trim();
+                    const ln = (document.getElementById("manager-last-name").value || "").trim();
+                    const un = (document.getElementById("manager-username").value || "").trim();
+                    const em = (document.getElementById("manager-email").value || "").trim();
+                    const pw = document.getElementById("manager-password").value || "";
+                    const pw2 = document.getElementById("manager-password-confirm").value || "";
+
+                    if (!fn || !ln || !un || !em) {
+                        event.preventDefault();
+                        showClientError("Please fill in Branch Manager First Name, Last Name, Username, and Email.");
+                        return;
+                    }
+                    if (pw.length < 8) {
+                        event.preventDefault();
+                        showClientError("Branch Manager password must be at least 8 characters long.");
+                        return;
+                    }
+                    if (pw !== pw2) {
+                        event.preventDefault();
+                        showClientError("Branch Manager passwords do not match.");
+                        return;
+                    }
+                }
+            });
+        })();
+    </script>
+</body>
+</html>
