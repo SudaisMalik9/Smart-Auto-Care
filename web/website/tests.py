@@ -12,31 +12,34 @@ class WebsitePageTests(TestCase):
 
     def test_admin_login_page_loads(self):
         response = self.client.get(reverse("admin_login"))
+        self.assertRedirects(response, reverse("unified_login"))
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Admin Login")
-        self.assertContains(response, "Email or Username")
-        self.assertContains(response, "Password")
-        self.assertContains(response, "Login")
+        unified = self.client.get(reverse("unified_login"))
+        self.assertEqual(unified.status_code, 200)
+        self.assertContains(unified, "Sign In")
+        self.assertContains(unified, "Email or Username")
+        self.assertContains(unified, "Password")
+        self.assertContains(unified, "Login")
 
     def test_admin_dashboard_redirects_without_login(self):
         response = self.client.get(reverse("admin_dashboard"))
 
-        self.assertRedirects(response, reverse("admin_login"))
+        self.assertRedirects(response, reverse("unified_login"))
 
     def test_workshop_dashboard_redirects_without_login(self):
         response = self.client.get(reverse("workshop_dashboard"))
 
-        self.assertRedirects(response, reverse("qr_pairing"))
+        self.assertRedirects(response, reverse("unified_login"))
 
     def test_qr_pairing_page_loads(self):
         response = self.client.get(reverse("qr_pairing"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "Workshop Owner Login")
+        self.assertContains(response, "Login | Smart Auto Care")
         self.assertContains(response, "QR Login")
         self.assertContains(response, "retry-button")
         self.assertContains(response, "qr-pairing.js")
+        self.assertNotContains(response, "Branch Manager Login")
 
 
 class AdminAuthenticationTests(TestCase):
@@ -153,16 +156,24 @@ class AdminAuthenticationTests(TestCase):
             },
         )
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(
+        self.assertRedirects(
             response,
-            "This account does not have Admin access.",
+            reverse("workshop_application_status"),
+            fetch_redirect_response=False,
         )
 
         session = self.client.session
 
         self.assertNotIn("admin_authenticated", session)
         self.assertNotIn("admin_access_token", session)
+
+        # Direct attempt to open admin_dashboard must still be rejected.
+        dash_response = self.client.get(reverse("admin_dashboard"))
+        self.assertRedirects(
+            dash_response,
+            reverse("unified_login"),
+            fetch_redirect_response=False,
+        )
 
     @patch("website.views.backend_get")
     def test_authenticated_admin_can_open_dashboard(self, mock_backend):
@@ -186,6 +197,10 @@ class AdminAuthenticationTests(TestCase):
                     "role": "ADMIN",
                 },
             ),
+            (200, []),
+            (200, []),
+            (200, []),
+            (200, []),
             (200, []),
             (200, []),
             (200, []),
@@ -214,6 +229,16 @@ class AdminAuthenticationTests(TestCase):
         )
 
         mock_backend.assert_any_call(
+            "workshops/admin/applications/?status=APPROVED",
+            "admin-test-token",
+        )
+
+        mock_backend.assert_any_call(
+            "workshops/admin/applications/?status=REJECTED",
+            "admin-test-token",
+        )
+
+        mock_backend.assert_any_call(
             "auth/admin/users/",
             "admin-test-token",
         )
@@ -223,7 +248,17 @@ class AdminAuthenticationTests(TestCase):
             "admin-test-token",
         )
 
-        self.assertEqual(mock_backend.call_count, 10)
+        mock_backend.assert_any_call(
+            "workshops/admin/moderation/reapproval-requests/?status=ALL",
+            "admin-test-token",
+        )
+
+        mock_backend.assert_any_call(
+            "workshops/admin/manager-invitations/?status=ALL",
+            "admin-test-token",
+        )
+
+        self.assertEqual(mock_backend.call_count, 14)
 
     @patch("website.views.backend_get")
     def test_dashboard_rejects_non_admin_profile(self, mock_backend):
@@ -248,7 +283,7 @@ class AdminAuthenticationTests(TestCase):
 
         response = self.client.get(reverse("admin_dashboard"))
 
-        self.assertRedirects(response, reverse("admin_login"))
+        self.assertRedirects(response, reverse("unified_login"))
         self.assertNotIn(
             "admin_authenticated",
             self.client.session,
@@ -267,7 +302,7 @@ class AdminAuthenticationTests(TestCase):
 
         response = self.client.post(reverse("admin_logout"))
 
-        self.assertRedirects(response, reverse("admin_login"))
+        self.assertRedirects(response, reverse("unified_login"))
         self.assertEqual(dict(self.client.session), {})
 
     def test_admin_logout_rejects_get_request(self):
@@ -438,7 +473,7 @@ class WorkshopLogoutTests(TestCase):
 
         response = self.client.post(reverse("website_logout"))
 
-        self.assertRedirects(response, reverse("qr_pairing"))
+        self.assertRedirects(response, reverse("unified_login"))
         self.assertEqual(dict(self.client.session), {})
         mock_backend.assert_not_called()
 
@@ -607,9 +642,9 @@ class WorkshopServiceTests(TestCase):
         )
 
         self.assertRedirects(
-        response,
-        reverse("qr_pairing"),
-        fetch_redirect_response=False,
+            response,
+            reverse("unified_login"),
+            fetch_redirect_response=False,
         )
         self.assertEqual(dict(self.client.session), {})
         mock_backend.assert_not_called()
@@ -625,7 +660,7 @@ class WorkshopServiceTests(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("qr_pairing"),
+            reverse("unified_login"),
             fetch_redirect_response=False,
         )
         self.assertEqual(dict(self.client.session), {})
@@ -718,7 +753,7 @@ class WorkshopProfileTests(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("qr_pairing"),
+            reverse("unified_login"),
             fetch_redirect_response=False,
         )
         mock_backend.assert_not_called()
@@ -742,7 +777,7 @@ class WorkshopProfileTests(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("qr_pairing"),
+            reverse("unified_login"),
             fetch_redirect_response=False,
         )
         self.assertEqual(dict(self.client.session), {})
@@ -784,7 +819,7 @@ class WorkshopProfileTests(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("qr_pairing"),
+            reverse("unified_login"),
             fetch_redirect_response=False,
         )
         self.assertEqual(dict(self.client.session), {})
@@ -807,7 +842,7 @@ class WorkshopProfileTests(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("qr_pairing"),
+            reverse("unified_login"),
             fetch_redirect_response=False,
         )
         self.assertEqual(dict(self.client.session), {})
@@ -945,7 +980,7 @@ class WorkshopCreateTests(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("qr_pairing"),
+            reverse("unified_login"),
             fetch_redirect_response=False,
         )
         mock_backend.assert_not_called()
@@ -969,7 +1004,7 @@ class WorkshopCreateTests(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("qr_pairing"),
+            reverse("unified_login"),
             fetch_redirect_response=False,
         )
         self.assertEqual(dict(self.client.session), {})
@@ -991,7 +1026,7 @@ class WorkshopCreateTests(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("qr_pairing"),
+            reverse("unified_login"),
             fetch_redirect_response=False,
         )
         self.assertEqual(dict(self.client.session), {})
@@ -1210,7 +1245,7 @@ class WorkshopBookingTests(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("qr_pairing"),
+            reverse("unified_login"),
             fetch_redirect_response=False,
         )
         self.assertEqual(dict(self.client.session), {})
@@ -1228,7 +1263,7 @@ class WorkshopBookingTests(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("qr_pairing"),
+            reverse("unified_login"),
             fetch_redirect_response=False,
         )
         self.assertEqual(dict(self.client.session), {})
@@ -1247,7 +1282,7 @@ class WorkshopBookingTests(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("qr_pairing"),
+            reverse("unified_login"),
             fetch_redirect_response=False,
         )
         self.assertEqual(dict(self.client.session), {})
@@ -1479,7 +1514,7 @@ class WorkshopBranchTests(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("qr_pairing"),
+            reverse("unified_login"),
             fetch_redirect_response=False,
         )
         self.assertEqual(dict(self.client.session), {})
@@ -1498,7 +1533,7 @@ class WorkshopBranchTests(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("qr_pairing"),
+            reverse("unified_login"),
             fetch_redirect_response=False,
         )
         self.assertEqual(dict(self.client.session), {})
@@ -1521,7 +1556,7 @@ class WorkshopBranchTests(TestCase):
 
         self.assertRedirects(
             response,
-            reverse("qr_pairing"),
+            reverse("unified_login"),
             fetch_redirect_response=False,
         )
         self.assertEqual(dict(self.client.session), {})
@@ -2438,9 +2473,12 @@ class AdminExtendedFeaturesTests(TestCase):
 
 class RemovedPortalsTests(TestCase):
 
-    def test_portal_home_and_mechanic_and_customer_routes_return_404(self):
+    def test_root_url_redirects_to_login_and_qr_pairing_page(self):
+        res = self.client.get("/")
+        self.assertRedirects(res, reverse("unified_login"))
+
+    def test_mechanic_and_customer_routes_return_404(self):
         for removed_path in (
-            "/",
             "/mechanic-login/",
             "/mechanic-invite/",
             "/mechanic-dashboard/",
@@ -2614,7 +2652,7 @@ class DocumentViewerUserStatusSuspensionAndLiveSyncTests(TestCase):
             },
         )
         self.assertEqual(res.status_code, 200)
-        self.assertContains(res, "JPG, JPEG, PNG, WEBP, or PDF")
+        self.assertContains(res, "PDF, JPG, JPEG, or PNG")
         mock_post.assert_not_called()
 
     @patch("website.views.backend_get")
@@ -2759,4 +2797,1365 @@ class DocumentViewerUserStatusSuspensionAndLiveSyncTests(TestCase):
         self.assertTrue(owner_json["fingerprint"])
 
 
+class ReapprovalBillImageAndModerationTests(TestCase):
 
+    def _login_admin(self):
+        session = self.client.session
+        session["admin_authenticated"] = True
+        session["admin_access_token"] = "admin-token"
+        session["admin_user"] = {"id": 1, "username": "admin", "role": "ADMIN"}
+        session.save()
+
+    def _login_owner(self):
+        session = self.client.session
+        session["website_authenticated"] = True
+        session["website_access_token"] = "owner-token"
+        session["website_user"] = {"id": 10, "username": "owner1", "role": "WORKSHOP_OWNER"}
+        session.save()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_owner_can_submit_reapproval_request_via_ajax(self, mock_req):
+        self._login_owner()
+        mock_req.return_value = (
+            201,
+            {
+                "id": 9,
+                "workshop": 5,
+                "status": "PENDING",
+                "message": "We fixed all compliance items.",
+            },
+        )
+        res = self.client.post(
+            reverse("workshop_reapproval_request_create"),
+            '{"workshop": 5, "message": "We fixed all compliance items."}',
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(res.status_code, 201)
+        data = res.json()
+        self.assertTrue(data["success"])
+        self.assertEqual(data["reapproval_request"]["status"], "PENDING")
+        mock_req.assert_called_once_with(
+            "workshops/owner/reapproval-requests/",
+            "owner-token",
+            "POST",
+            {"workshop": 5, "message": "We fixed all compliance items."},
+        )
+
+    @patch("website.views.backend_authenticated_request")
+    def test_owner_reapproval_validation_rejects_empty_message_and_bad_workshop(self, mock_req):
+        self._login_owner()
+        res1 = self.client.post(
+            reverse("workshop_reapproval_request_create"),
+            '{"workshop": 5, "message": "   "}',
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(res1.status_code, 400)
+        self.assertFalse(res1.json()["success"])
+
+        res2 = self.client.post(
+            reverse("workshop_reapproval_request_create"),
+            '{"workshop": "bad", "message": "Please review"}',
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(res2.status_code, 400)
+        self.assertFalse(res2.json()["success"])
+        mock_req.assert_not_called()
+
+    @patch("website.views.backend_get")
+    def test_workshop_dashboard_displays_pending_and_rejected_reapproval_status(self, mock_get):
+        self._login_owner()
+
+        def fake_get_pending(endpoint, token):
+            if endpoint == "workshops/":
+                return (200, [{"id": 5, "name": "Apex Auto", "is_active": True}])
+            if endpoint == "workshops/owner/suspension-status/":
+                return (200, [{
+                    "id": 5,
+                    "workshop_id": 5,
+                    "name": "Apex Auto",
+                    "is_suspended": True,
+                    "reason": "Safety audit",
+                    "indefinite": True,
+                    "latest_reapproval_request": {
+                        "id": 11,
+                        "status": "PENDING",
+                        "message": "Audit completed and verified.",
+                        "admin_note": "",
+                    },
+                }])
+            if endpoint == "notifications/unread-count/":
+                return (200, {"unread_count": 0})
+            return (200, [])
+
+        mock_get.side_effect = fake_get_pending
+        res = self.client.get(reverse("workshop_dashboard"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "PENDING ADMIN REVIEW")
+        self.assertContains(res, "Audit completed and verified.")
+        self.assertNotContains(res, "Backend API integration is pending")
+
+        def fake_get_rejected(endpoint, token):
+            if endpoint == "workshops/":
+                return (200, [{"id": 5, "name": "Apex Auto", "is_active": True}])
+            if endpoint == "workshops/owner/suspension-status/":
+                return (200, [{
+                    "id": 5,
+                    "workshop_id": 5,
+                    "name": "Apex Auto",
+                    "is_suspended": True,
+                    "reason": "Safety audit",
+                    "indefinite": True,
+                    "latest_reapproval_request": {
+                        "id": 11,
+                        "status": "REJECTED",
+                        "message": "Please unlock",
+                        "admin_note": "Provide inspection proof first.",
+                    },
+                }])
+            if endpoint == "notifications/unread-count/":
+                return (200, {"unread_count": 0})
+            return (200, [])
+
+        mock_get.side_effect = fake_get_rejected
+        res2 = self.client.get(reverse("workshop_dashboard"))
+        self.assertEqual(res2.status_code, 200)
+        self.assertContains(res2, "PREVIOUS REQUEST REJECTED")
+        self.assertContains(res2, "Provide inspection proof first.")
+        self.assertContains(res2, "Submit Re-Approval Request")
+
+    @patch("website.views.backend_authenticated_request")
+    def test_admin_can_approve_and_reject_reapproval_requests(self, mock_req):
+        self._login_admin()
+
+        # Approve succeeds with optional note
+        mock_req.return_value = (200, {"id": 11, "status": "APPROVED", "admin_note": "Verified"})
+        res_ok = self.client.post(
+            reverse("admin_reapproval_request_review", args=[11]),
+            '{"status": "APPROVED", "admin_note": "Verified"}',
+            content_type="application/json",
+        )
+        self.assertEqual(res_ok.status_code, 200)
+        self.assertTrue(res_ok.json()["success"])
+        mock_req.assert_called_once_with(
+            "workshops/admin/moderation/reapproval-requests/11/review/",
+            "admin-token",
+            "PATCH",
+            {"status": "APPROVED", "admin_note": "Verified"},
+        )
+
+        # Reject without admin_note returns 400 without hitting backend
+        mock_req.reset_mock()
+        res_bad = self.client.post(
+            reverse("admin_reapproval_request_review", args=[11]),
+            '{"status": "REJECTED", "admin_note": ""}',
+            content_type="application/json",
+        )
+        self.assertEqual(res_bad.status_code, 400)
+        self.assertFalse(res_bad.json()["success"])
+        mock_req.assert_not_called()
+
+        # Reject with reason succeeds
+        mock_req.return_value = (200, {"id": 11, "status": "REJECTED", "admin_note": "Incomplete"})
+        res_rej = self.client.post(
+            reverse("admin_reapproval_request_review", args=[11]),
+            '{"status": "REJECTED", "admin_note": "Incomplete"}',
+            content_type="application/json",
+        )
+        self.assertEqual(res_rej.status_code, 200)
+        self.assertTrue(res_rej.json()["success"])
+        mock_req.assert_called_once_with(
+            "workshops/admin/moderation/reapproval-requests/11/review/",
+            "admin-token",
+            "PATCH",
+            {"status": "REJECTED", "admin_note": "Incomplete"},
+        )
+
+    @patch("website.views.backend_get")
+    def test_admin_moderation_history_uses_clean_get_and_handles_401(self, mock_get):
+        self._login_admin()
+        mock_get.return_value = (
+            200,
+            [{"id": 1, "action": "SUSPEND", "reason": "Audit", "performed_by_username": "admin"}],
+        )
+        res = self.client.get(reverse("admin_workshop_moderation_history", args=[5]))
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json()["success"])
+        self.assertEqual(len(res.json()["history"]), 1)
+        mock_get.assert_called_once_with(
+            "workshops/admin/moderation/workshops/5/history/",
+            "admin-token",
+        )
+
+        mock_get.return_value = (401, {"detail": "Invalid token."})
+        res401 = self.client.get(reverse("admin_workshop_moderation_history", args=[5]))
+        self.assertEqual(res401.status_code, 401)
+        self.assertNotIn("admin_authenticated", self.client.session)
+
+    @patch("website.views.backend_get_binary")
+    def test_invoice_bill_image_authenticated_preview_and_download(self, mock_bin):
+        self._login_owner()
+        mock_bin.return_value = (
+            200,
+            b"\x89PNG\r\n\x1a\nbill-data",
+            "image/png",
+            'attachment; filename="receipt_40.png"',
+            "",
+        )
+
+        res_inline = self.client.get(
+            reverse("workshop_invoice_bill_image_view", args=[40]) + "?mode=inline"
+        )
+        self.assertEqual(res_inline.status_code, 200)
+        self.assertEqual(res_inline["Content-Type"], "image/png")
+        self.assertIn("inline", res_inline["Content-Disposition"])
+        self.assertIn("receipt_40.png", res_inline["Content-Disposition"])
+        self.assertEqual(res_inline["X-Frame-Options"], "SAMEORIGIN")
+        self.assertEqual(res_inline.content, b"\x89PNG\r\n\x1a\nbill-data")
+
+        res_dl = self.client.get(
+            reverse("workshop_invoice_bill_image_view", args=[40]) + "?mode=download"
+        )
+        self.assertEqual(res_dl.status_code, 200)
+        self.assertIn("attachment", res_dl["Content-Disposition"])
+        mock_bin.assert_called_with("billing/invoices/40/bill-image/", "owner-token")
+
+        mock_bin.return_value = (404, b"", "", "", "No bill image was uploaded.")
+        res_404 = self.client.get(
+            reverse("workshop_invoice_bill_image_view", args=[40])
+        )
+        self.assertEqual(res_404.status_code, 404)
+
+    @patch("website.views.backend_get")
+    def test_admin_applications_merges_pending_approved_and_rejected_buckets(self, mock_get):
+        self._login_admin()
+
+        def fake_get(endpoint, token):
+            if endpoint == "auth/profile/":
+                return (200, {"id": 1, "username": "admin", "role": "ADMIN"})
+            if endpoint == "workshops/admin/applications/":
+                return (200, [{"id": 1, "business_name": "Pending Auto", "applicant_username": "p1", "status": "PENDING", "created_at": "2026-12-12T10:00:00Z"}])
+            if endpoint == "workshops/admin/applications/?status=APPROVED":
+                return (200, [
+                    {"id": 2, "business_name": "Approved Auto 1", "applicant_username": "a1", "status": "APPROVED", "created_at": "2026-12-11T10:00:00Z"},
+                    {"id": 3, "business_name": "Approved Auto 2", "applicant_username": "a2", "status": "APPROVED", "created_at": "2026-12-10T10:00:00Z"},
+                ])
+            if endpoint == "workshops/admin/applications/?status=REJECTED":
+                return (200, [{"id": 4, "business_name": "Rejected Auto", "applicant_username": "r1", "status": "REJECTED", "admin_note": "Unclear", "created_at": "2026-12-09T10:00:00Z"}])
+            if endpoint == "notifications/unread-count/":
+                return (200, {"unread_count": 0})
+            return (200, [])
+
+        mock_get.side_effect = fake_get
+        res = self.client.get(reverse("admin_live_status"))
+        self.assertEqual(res.status_code, 200)
+        apps = res.json()["applications"]
+        self.assertEqual(len(apps), 4)
+        statuses = sorted(a["status"] for a in apps)
+        self.assertEqual(statuses, ["APPROVED", "APPROVED", "PENDING", "REJECTED"])
+
+
+class BranchRegistrationAndManagerFrontendTests(TestCase):
+
+    def _login_owner(self):
+        session = self.client.session
+        session["website_authenticated"] = True
+        session["website_access_token"] = "owner-token"
+        session["website_user"] = {
+            "id": 10,
+            "username": "owner1",
+            "first_name": "Ch",
+            "last_name": "Mustafa",
+            "role": "WORKSHOP_OWNER",
+        }
+        session.save()
+
+    def _login_admin(self):
+        session = self.client.session
+        session["admin_authenticated"] = True
+        session["admin_access_token"] = "admin-token"
+        session["admin_user"] = {"id": 1, "username": "admin", "role": "ADMIN"}
+        session.save()
+
+    def test_branch_register_requires_owner_login(self):
+        res = self.client.get(reverse("workshop_branch_register", args=[5]))
+        self.assertRedirects(res, reverse("unified_login"))
+
+    @patch("website.views.backend_get")
+    def test_workshop_dashboard_shows_register_branch_and_all_branches_staff_table(self, mock_get):
+        self._login_owner()
+
+        def fake_get(endpoint, token):
+            if endpoint == "workshops/":
+                return (200, [{"id": 5, "name": "Apex Auto", "is_active": True}])
+            if endpoint == "workshops/5/branches/":
+                return (200, [
+                    {"id": 11, "name": "Gulberg Branch", "city": "Lahore", "is_primary": True, "is_active": True},
+                    {"id": 12, "name": "DHA Branch", "city": "Lahore", "is_primary": False, "is_active": True},
+                ])
+            if endpoint == "staff/?branch=11":
+                return (200, [{"id": 101, "username": "mech_gulberg", "email": "g@e.com", "position": "MECHANIC", "is_active": True}])
+            if endpoint == "staff/?branch=12":
+                return (200, [{"id": 102, "username": "mech_dha", "email": "d@e.com", "position": "MECHANIC", "is_active": True}])
+            if endpoint == "notifications/unread-count/":
+                return (200, {"unread_count": 0})
+            return (200, [])
+
+        mock_get.side_effect = fake_get
+        res = self.client.get(reverse("workshop_dashboard"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Register a New Branch")
+        self.assertContains(res, reverse("workshop_branch_register", args=[5]))
+        self.assertNotContains(res, "<summary>Add New Branch</summary>")
+        self.assertContains(res, "All Mechanics &amp; Staff Across All Branches")
+        self.assertContains(res, "Branch: Gulberg Branch")
+        self.assertContains(res, "Branch: DHA Branch")
+        self.assertContains(res, "Invite Branch Manager for Gulberg Branch")
+        self.assertContains(res, "Send Branch Manager Invitation")
+        self.assertContains(res, "open-edit-workshop-btn")
+        self.assertContains(res, 'id="editWorkshopProfileModal"')
+        self.assertContains(res, 'id="closeEditWorkshopModalBtn"')
+        self.assertNotContains(res, "<summary>Edit Workshop Profile</summary>")
+
+    @patch("website.views.backend_get")
+    def test_branch_register_page_loads_and_validates_form_pending_backend(self, mock_get):
+        self._login_owner()
+
+        def fake_get(endpoint, token):
+            if endpoint == "workshops/":
+                return (200, [{"id": 5, "name": "Apex Auto", "is_active": True}])
+            if endpoint == "workshops/5/branches/":
+                return (200, [{"id": 11, "name": "Main Branch", "is_primary": True, "is_active": True}])
+            if endpoint == "staff/?branch=11":
+                return (200, [])
+            return (200, [])
+
+        mock_get.side_effect = fake_get
+
+        get_res = self.client.get(reverse("workshop_branch_register", args=[5]))
+        self.assertEqual(get_res.status_code, 200)
+        self.assertContains(get_res, "Register a New Branch")
+        self.assertContains(get_res, "Apex Auto")
+        self.assertContains(get_res, "Branch Manager Selection")
+        self.assertContains(get_res, "Backend Implementation Pending")
+
+        # Invalid password mismatch rejected
+        bad_res = self.client.post(
+            reverse("workshop_branch_register", args=[5]),
+            {
+                "name": "Model Town Branch",
+                "email": "mt@apex.com",
+                "phone": "03001234567",
+                "address": "123 Model Town",
+                "city": "Lahore",
+                "manager_mode": "new",
+                "manager_first_name": "Ali",
+                "manager_last_name": "Raza",
+                "manager_username": "ali_mgr",
+                "manager_email": "ali@apex.com",
+                "manager_password": "Password123",
+                "manager_password_confirm": "Different123",
+            },
+        )
+        self.assertEqual(bad_res.status_code, 200)
+        self.assertContains(bad_res, "passwords do not match")
+
+        # Valid submission shows honest pending-backend notice without faking creation
+        ok_doc = SimpleUploadedFile("branch_proof.png", b"\x89PNG\r\n\x1a\nok", content_type="image/png")
+        ok_res = self.client.post(
+            reverse("workshop_branch_register", args=[5]),
+            {
+                "name": "Model Town Branch",
+                "email": "mt@apex.com",
+                "phone": "03001234567",
+                "address": "123 Model Town",
+                "city": "Lahore",
+                "manager_mode": "new",
+                "manager_first_name": "Ali",
+                "manager_last_name": "Raza",
+                "manager_username": "ali_mgr",
+                "manager_email": "ali@apex.com",
+                "manager_password": "Password123",
+                "manager_password_confirm": "Password123",
+                "branch_document": ok_doc,
+            },
+        )
+        self.assertEqual(ok_res.status_code, 200)
+        self.assertContains(ok_res, "Backend API integration is currently pending")
+
+    @patch("website.views.backend_authenticated_request")
+    def test_branch_assign_manager_endpoint_validates_and_marks_backend_pending(self, mock_req):
+        self._login_owner()
+        mock_req.return_value = (
+            404,
+            {"detail": "Backend API endpoint not found (HTTP 404). This endpoint is not available on the running backend."},
+        )
+        res = self.client.post(
+            reverse("workshop_branch_assign_manager", args=[11]),
+            {"manager_email": "ali@apex.com", "next_section": "mechanics"},
+        )
+        self.assertRedirects(
+            res,
+            reverse("workshop_dashboard") + "#mechanics",
+            fetch_redirect_response=False,
+        )
+        mock_req.assert_called_once_with(
+            "workshops/branches/11/manager-invitations/",
+            "owner-token",
+            "POST",
+            {"email": "ali@apex.com"},
+        )
+
+    @patch("website.views.backend_get")
+    def test_admin_dashboard_includes_branch_registrations_review_queue(self, mock_get):
+        self._login_admin()
+
+        def fake_get(endpoint, token):
+            if endpoint == "auth/profile/":
+                return (200, {"id": 1, "username": "admin", "role": "ADMIN"})
+            if endpoint == "notifications/unread-count/":
+                return (200, {"unread_count": 0})
+            return (200, [])
+
+        mock_get.side_effect = fake_get
+        res = self.client.get(reverse("admin_dashboard"))
+        self.assertEqual(res.status_code, 200)
+        self.assertNotContains(res, 'id="page-branch-requests"')
+        self.assertNotContains(res, 'id="navBranchRequestsBtn"')
+        self.assertContains(res, "Workshop Owner Requests")
+        self.assertContains(res, "Branch Requests")
+        self.assertContains(res, "Workshop Owner Request")
+        self.assertContains(res, "Branch Request")
+        self.assertContains(res, "Approve &amp; Email Branch Manager")
+
+    @patch("website.views.backend_get")
+    def test_branch_manager_login_and_dashboard_preview_pages_load(self, mock_get):
+        # Legacy branch_manager_login URL redirects to the single unified login page.
+        login_res = self.client.get(reverse("branch_manager_login"))
+        self.assertRedirects(login_res, reverse("unified_login"))
+
+        # Unauthenticated branch_manager_dashboard redirects to unified login.
+        unauth_dash = self.client.get(reverse("branch_manager_dashboard"))
+        self.assertRedirects(unauth_dash, reverse("unified_login"))
+
+        # Authenticated BRANCH_MANAGER loads the reused workshop dashboard with reduced features.
+        session = self.client.session
+        session["branch_manager_authenticated"] = True
+        session["branch_manager_access_token"] = "bm-token"
+        session["branch_manager_user"] = {
+            "id": 22,
+            "username": "ali_mgr",
+            "first_name": "Ali",
+            "role": "BRANCH_MANAGER",
+            "assigned_branch": 11,
+        }
+        session["branch_manager_assigned_branch"] = 11
+        session.save()
+
+        def fake_get(endpoint, token):
+            if endpoint == "workshops/manager/branch/":
+                return (
+                    200,
+                    {
+                        "id": 11,
+                        "name": "Gulberg Branch",
+                        "city": "Lahore",
+                        "workshop_id": 5,
+                        "workshop_name": "Apex Auto",
+                        "is_primary": False,
+                        "is_active": True,
+                    },
+                )
+            if endpoint == "notifications/unread-count/":
+                return (200, {"unread_count": 0})
+            return (200, [])
+
+        mock_get.side_effect = fake_get
+        dash_res = self.client.get(reverse("branch_manager_dashboard"))
+        self.assertEqual(dash_res.status_code, 200)
+        self.assertContains(dash_res, "Branch Manager Dashboard")
+        self.assertContains(dash_res, "Gulberg Branch")
+        self.assertNotContains(dash_res, "Register a New Branch")
+        self.assertNotContains(dash_res, "Deactivate Branch")
+
+
+class Issue47LiveContractAlignmentTests(TestCase):
+
+    def _login_admin(self):
+        session = self.client.session
+        session["admin_authenticated"] = True
+        session["admin_access_token"] = "admin-token"
+        session["admin_user"] = {"id": 1, "username": "admin", "role": "ADMIN"}
+        session.save()
+
+    def _login_owner(self):
+        session = self.client.session
+        session["website_authenticated"] = True
+        session["website_access_token"] = "owner-token"
+        session["website_user"] = {"id": 10, "username": "owner1", "role": "WORKSHOP_OWNER"}
+        session.save()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_drf_list_validation_error_preserved_on_reapproval_review(self, mock_req):
+        self._login_admin()
+        mock_req.return_value = (
+            400,
+            ["This re-approval request has already been reviewed."],
+        )
+        res = self.client.post(
+            reverse("admin_reapproval_request_review", args=[11]),
+            '{"status": "APPROVED", "admin_note": "OK"}',
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(
+            res.json()["message"],
+            "This re-approval request has already been reviewed.",
+        )
+
+    @patch("website.views.backend_post")
+    def test_workshop_registration_rejects_webp_to_match_backend_validator(self, mock_post):
+        webp_file = SimpleUploadedFile("proof.webp", b"RIFF....WEBP", content_type="image/webp")
+        res = self.client.post(
+            reverse("workshop_owner_register"),
+            {
+                "username": "webpowner",
+                "email": "webp@example.com",
+                "first_name": "Webp",
+                "last_name": "Owner",
+                "password": "StrongPassword123",
+                "password_confirm": "StrongPassword123",
+                "business_name": "Webp Auto",
+                "business_email": "webp@auto.com",
+                "business_phone": "03001234567",
+                "business_address": "Main St",
+                "city": "Lahore",
+                "description": "",
+                "business_document": webp_file,
+            },
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "PDF, JPG, JPEG, or PNG")
+        mock_post.assert_not_called()
+
+    @patch("website.views.backend_get")
+    def test_admin_login_displays_session_error_after_backend_503_redirect(self, mock_get):
+        self._login_admin()
+        mock_get.return_value = (503, {"detail": "Cannot connect to the backend server."})
+
+        dash_res = self.client.get(reverse("admin_dashboard"))
+        self.assertRedirects(dash_res, reverse("unified_login"), fetch_redirect_response=False)
+
+        login_res = self.client.get(reverse("unified_login"))
+        self.assertEqual(login_res.status_code, 200)
+        self.assertContains(login_res, "Cannot connect to the backend. Please try again.")
+
+    @patch("website.views.backend_authenticated_request")
+    def test_admin_application_review_clears_session_on_401(self, mock_req):
+        self._login_admin()
+        mock_req.return_value = (401, {"detail": "Invalid token."})
+
+        res = self.client.post(
+            reverse("admin_workshop_application_review", args=[5]),
+            '{"status": "APPROVED", "admin_note": ""}',
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 401)
+        self.assertNotIn("admin_authenticated", self.client.session)
+
+    @patch("website.views.backend_get")
+    def test_admin_live_status_forwards_user_filter_query_params(self, mock_get):
+        self._login_admin()
+
+        def fake_get(endpoint, token):
+            if endpoint == "auth/profile/":
+                return (200, {"id": 1, "username": "admin", "role": "ADMIN"})
+            if endpoint == "notifications/unread-count/":
+                return (200, {"unread_count": 0})
+            return (200, [])
+
+        mock_get.side_effect = fake_get
+        res = self.client.get(
+            reverse("admin_live_status") + "?role=WORKSHOP_OWNER&is_active=true&search=apex"
+        )
+        self.assertEqual(res.status_code, 200)
+        mock_get.assert_any_call(
+            "auth/admin/users/?role=WORKSHOP_OWNER&is_active=true&search=apex",
+            "admin-token",
+        )
+
+    @patch("website.views.backend_get")
+    def test_owner_suspension_falls_back_to_reapproval_list_when_key_missing(self, mock_get):
+        self._login_owner()
+
+        def fake_get(endpoint, token):
+            if endpoint == "workshops/":
+                return (200, [{"id": 5, "name": "Apex Auto", "is_active": True}])
+            if endpoint == "workshops/owner/suspension-status/":
+                return (200, [{
+                    "id": 5,
+                    "workshop_id": 5,
+                    "name": "Apex Auto",
+                    "is_suspended": True,
+                    "reason": "Audit",
+                    "indefinite": True,
+                }])
+            if endpoint == "workshops/owner/reapproval-requests/":
+                return (200, [{
+                    "id": 12,
+                    "workshop": 5,
+                    "status": "PENDING",
+                    "message": "Fallback loaded appeal.",
+                    "admin_note": "",
+                }])
+            if endpoint == "notifications/unread-count/":
+                return (200, {"unread_count": 0})
+            return (200, [])
+
+        mock_get.side_effect = fake_get
+        res = self.client.get(reverse("workshop_dashboard"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "PENDING ADMIN REVIEW")
+        self.assertContains(res, "Fallback loaded appeal.")
+
+    @patch("website.views.backend_post")
+    def test_pairing_exchange_preserves_code_on_429_and_503_but_clears_on_403(self, mock_post):
+        session = self.client.session
+        session["website_pairing_code"] = "active-qr-code"
+        session.save()
+
+        mock_post.return_value = (429, {"detail": "Request was throttled."})
+        res_429 = self.client.post(reverse("pairing_exchange"))
+        self.assertEqual(res_429.status_code, 429)
+        self.assertTrue(res_429.json().get("transient"))
+        self.assertEqual(self.client.session.get("website_pairing_code"), "active-qr-code")
+
+        mock_post.return_value = (503, {"detail": "Cannot connect to the backend server."})
+        res_503 = self.client.post(reverse("pairing_exchange"))
+        self.assertEqual(res_503.status_code, 503)
+        self.assertTrue(res_503.json().get("transient"))
+        self.assertEqual(self.client.session.get("website_pairing_code"), "active-qr-code")
+
+        mock_post.return_value = (403, {"detail": "The Workshop Owner rejected this login."})
+        res_403 = self.client.post(reverse("pairing_exchange"))
+        self.assertEqual(res_403.status_code, 403)
+        self.assertNotIn("website_pairing_code", self.client.session)
+
+    @patch("website.views.backend_authenticated_request")
+    def test_owner_reapproval_standard_form_post_redirects_with_message(self, mock_req):
+        self._login_owner()
+        mock_req.return_value = (
+            201,
+            {"id": 15, "workshop": 5, "status": "PENDING", "message": "All fixed."},
+        )
+        res = self.client.post(
+            reverse("workshop_reapproval_request_create"),
+            {"workshop": "5", "message": "All fixed."},
+        )
+        self.assertRedirects(res, reverse("workshop_dashboard"), fetch_redirect_response=False)
+        mock_req.assert_called_once_with(
+            "workshops/owner/reapproval-requests/",
+            "owner-token",
+            "POST",
+            {"workshop": 5, "message": "All fixed."},
+        )
+
+
+class UnifiedLoginAndBranchManagerTests(TestCase):
+
+    def _login_branch_manager(self):
+        session = self.client.session
+        session["branch_manager_authenticated"] = True
+        session["branch_manager_access_token"] = "bm-token"
+        session["branch_manager_user"] = {
+            "id": 25,
+            "username": "mgr_gulberg",
+            "email": "mgr@apex.com",
+            "first_name": "Bilal",
+            "last_name": "Khan",
+            "role": "BRANCH_MANAGER",
+            "assigned_branch": 11,
+        }
+        session["branch_manager_assigned_branch"] = 11
+        session.save()
+
+    def test_single_login_page_has_no_separate_role_login_links_and_only_workshop_owner_signup(self):
+        res = self.client.get(reverse("unified_login"))
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "Sign In")
+        self.assertContains(res, "Unified Web Portal")
+        self.assertContains(res, "Don't have a workshop account?")
+        self.assertContains(res, "Register Your Workshop")
+        self.assertNotContains(res, "Branch Manager Login")
+        self.assertNotContains(res, "Admin Login")
+        self.assertNotContains(res, "Workshop Owner Login")
+
+    @patch("website.views.backend_post")
+    def test_unified_login_routes_admin_owner_branch_manager_and_applicant_by_role(self, mock_post):
+        # 1. Admin -> admin_dashboard
+        mock_post.return_value = (
+            200,
+            {"token": "tok-admin", "user": {"id": 1, "username": "sysadmin", "role": "ADMIN"}},
+        )
+        res_admin = self.client.post(
+            reverse("unified_login"),
+            {"username": "sysadmin", "password": "StrongPassword123"},
+        )
+        self.assertRedirects(res_admin, reverse("admin_dashboard"), fetch_redirect_response=False)
+        self.assertTrue(self.client.session.get("admin_authenticated"))
+
+        # 2. Workshop Owner -> workshop_dashboard
+        self.client.session.flush()
+        mock_post.return_value = (
+            200,
+            {"token": "tok-owner", "user": {"id": 10, "username": "owner1", "role": "WORKSHOP_OWNER"}},
+        )
+        res_owner = self.client.post(
+            reverse("unified_login"),
+            {"username": "owner1@apex.com", "password": "StrongPassword123"},
+        )
+        self.assertRedirects(res_owner, reverse("workshop_dashboard"), fetch_redirect_response=False)
+        self.assertTrue(self.client.session.get("website_authenticated"))
+
+        # 3. Branch Manager -> branch_manager_dashboard
+        self.client.session.flush()
+        mock_post.return_value = (
+            200,
+            {
+                "token": "tok-bm",
+                "user": {
+                    "id": 25,
+                    "username": "mgr_gulberg",
+                    "role": "BRANCH_MANAGER",
+                    "assigned_branch": 11,
+                },
+            },
+        )
+        res_bm = self.client.post(
+            reverse("unified_login"),
+            {"username": "mgr_gulberg", "password": "StrongPassword123"},
+        )
+        self.assertRedirects(res_bm, reverse("branch_manager_dashboard"), fetch_redirect_response=False)
+        self.assertTrue(self.client.session.get("branch_manager_authenticated"))
+        self.assertEqual(self.client.session.get("branch_manager_assigned_branch"), 11)
+
+        # 4. Customer applicant -> workshop_application_status
+        self.client.session.flush()
+        mock_post.return_value = (
+            200,
+            {"token": "tok-cust", "user": {"id": 30, "username": "applicant", "role": "CUSTOMER"}},
+        )
+        res_cust = self.client.post(
+            reverse("unified_login"),
+            {"username": "applicant", "password": "StrongPassword123"},
+        )
+        self.assertRedirects(res_cust, reverse("workshop_application_status"), fetch_redirect_response=False)
+
+        # 5. Unsupported role (MECHANIC) -> stays on unified login with clear error
+        self.client.session.flush()
+        mock_post.return_value = (
+            200,
+            {"token": "tok-mech", "user": {"id": 40, "username": "mech1", "role": "MECHANIC"}},
+        )
+        res_mech = self.client.post(
+            reverse("unified_login"),
+            {"username": "mech1", "password": "StrongPassword123"},
+        )
+        self.assertEqual(res_mech.status_code, 200)
+        self.assertContains(res_mech, "does not have access to the Smart Auto Care web portal")
+        self.assertNotIn("admin_authenticated", self.client.session)
+        self.assertNotIn("website_authenticated", self.client.session)
+        self.assertNotIn("branch_manager_authenticated", self.client.session)
+
+    @patch("website.views.backend_get")
+    def test_branch_manager_dashboard_reuses_workshop_template_without_branch_creation_ui(self, mock_get):
+        self._login_branch_manager()
+
+        def fake_get(endpoint, token):
+            if endpoint == "workshops/manager/branch/":
+                return (
+                    200,
+                    {
+                        "id": 11,
+                        "name": "Gulberg Branch",
+                        "address": "MM Alam Road",
+                        "city": "Lahore",
+                        "phone": "03001112233",
+                        "email": "gulberg@apex.com",
+                        "workshop_id": 5,
+                        "workshop_name": "Apex Auto",
+                        "is_primary": False,
+                        "is_active": True,
+                    },
+                )
+            if endpoint == "workshops/branches/11/services/":
+                return (200, [{"id": 1, "name": "Oil Change", "price": "2500.00", "estimated_duration_minutes": 45, "is_active": True}])
+            if endpoint == "notifications/unread-count/":
+                return (200, {"unread_count": 2})
+            return (200, [])
+
+        mock_get.side_effect = fake_get
+        res = self.client.get(reverse("branch_manager_dashboard"))
+        self.assertEqual(res.status_code, 200)
+        self.assertTemplateUsed(res, "workshop/dashboard.html")
+        # Present branch operations
+        self.assertContains(res, "Branch Manager Dashboard")
+        self.assertContains(res, "Gulberg Branch")
+        self.assertContains(res, "Oil Change")
+        self.assertContains(res, "Edit Branch Details")
+        self.assertContains(res, "Add Department")
+        self.assertContains(res, "Add New Service")
+        self.assertContains(res, "Invite Mechanic to Gulberg Branch")
+        self.assertContains(res, reverse("branch_manager_logout"))
+        # Hidden owner-only features
+        self.assertNotContains(res, "Register a New Branch")
+        self.assertNotContains(res, "Edit Workshop Profile")
+        self.assertNotContains(res, "Deactivate Branch")
+        self.assertNotContains(res, "Assign / Change Branch Manager")
+        self.assertNotContains(res, "Total Workshops")
+        self.assertNotContains(res, "All Mechanics &amp; Staff Across All Branches")
+        self.assertNotContains(res, "Branch Manager Portal UI")
+
+    @patch("website.views.backend_authenticated_request")
+    @patch("website.views.backend_get")
+    def test_branch_manager_is_blocked_from_owner_only_branch_and_workshop_endpoints(
+        self, mock_get, mock_req
+    ):
+        self._login_branch_manager()
+
+        owner_only_posts = [
+            (reverse("workshop_branch_add", args=[5]), {"name": "New Branch", "city": "Lahore"}),
+            (reverse("workshop_branch_deactivate", args=[11]), {}),
+            (reverse("workshop_branch_assign_manager", args=[11]), {"manager_name": "Ali", "manager_email": "a@b.com"}),
+            (reverse("workshop_profile_edit", args=[5]), {"name": "Changed Workshop"}),
+            (reverse("workshop_create"), {"name": "Another Workshop"}),
+        ]
+        for url, payload in owner_only_posts:
+            res = self.client.post(url, payload)
+            self.assertRedirects(res, reverse("branch_manager_dashboard"), fetch_redirect_response=False)
+
+        reg_res = self.client.get(reverse("workshop_branch_register", args=[5]))
+        self.assertRedirects(reg_res, reverse("branch_manager_dashboard"), fetch_redirect_response=False)
+
+        reapp_res = self.client.post(
+            reverse("workshop_reapproval_request_create"),
+            '{"workshop": 5, "message": "Appeal"}',
+            content_type="application/json",
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(reapp_res.status_code, 403)
+        self.assertFalse(reapp_res.json()["success"])
+
+        mock_get.assert_not_called()
+        mock_req.assert_not_called()
+
+    @patch("website.views.backend_authenticated_request")
+    @patch("website.views.backend_get")
+    def test_branch_manager_can_perform_daily_branch_operations_and_live_sync(
+        self, mock_get, mock_req
+    ):
+        self._login_branch_manager()
+        mock_req.return_value = (201, {"id": 100, "message": "OK"})
+
+        svc_res = self.client.post(
+            reverse("workshop_service_add", args=[11]),
+            {
+                "portal_role": "BRANCH_MANAGER",
+                "name": "Brake Service",
+                "price": "3000.00",
+                "estimated_duration_minutes": "60",
+            },
+        )
+        self.assertRedirects(
+            svc_res,
+            reverse("branch_manager_dashboard") + "#services",
+            fetch_redirect_response=False,
+        )
+        mock_req.assert_called_with(
+            "workshops/branches/11/services/",
+            "bm-token",
+            "POST",
+            {
+                "name": "Brake Service",
+                "description": "",
+                "price": "3000.00",
+                "estimated_duration_minutes": 60,
+                "department": None,
+            },
+        )
+
+        book_res = self.client.post(
+            reverse("workshop_booking_confirm", args=[25]),
+            {"portal_role": "BRANCH_MANAGER", "scheduled_datetime": "2026-12-20T10:00"},
+        )
+        self.assertRedirects(
+            book_res,
+            reverse("branch_manager_dashboard") + "#bookings",
+            fetch_redirect_response=False,
+        )
+
+        dept_res = self.client.post(
+            reverse("workshop_department_add", args=[11]),
+            {"portal_role": "BRANCH_MANAGER", "name": "Electrical"},
+        )
+        self.assertRedirects(
+            dept_res,
+            reverse("branch_manager_dashboard") + "#workshop-management",
+            fetch_redirect_response=False,
+        )
+
+        inv_res = self.client.post(
+            reverse("workshop_staff_invite", args=[11]),
+            {"portal_role": "BRANCH_MANAGER", "email": "mech@apex.com"},
+        )
+        self.assertRedirects(
+            inv_res,
+            reverse("branch_manager_dashboard") + "#mechanics",
+            fetch_redirect_response=False,
+        )
+
+        rep_res = self.client.post(
+            reverse("workshop_repair_status_update", args=[9]),
+            {"portal_role": "BRANCH_MANAGER", "status": "IN_PROGRESS", "note": "Started"},
+        )
+        self.assertRedirects(
+            rep_res,
+            reverse("branch_manager_dashboard") + "#jobs",
+            fetch_redirect_response=False,
+        )
+
+        def fake_get(endpoint, token):
+            if endpoint == "workshops/manager/branch/":
+                return (200, {"id": 11, "name": "Gulberg Branch", "workshop_id": 5, "workshop_name": "Apex Auto"})
+            if endpoint == "notifications/unread-count/":
+                return (200, {"unread_count": 4})
+            return (200, [])
+
+        mock_get.side_effect = fake_get
+        live_res = self.client.get(reverse("workshop_live_status") + "?portal_role=BRANCH_MANAGER")
+        self.assertEqual(live_res.status_code, 200)
+        live_json = live_res.json()
+        self.assertTrue(live_json["success"])
+        self.assertIsNone(live_json["suspension_status"])
+        self.assertEqual(live_json["unread_notification_count"], 4)
+
+    def test_branch_manager_logout_clears_only_branch_manager_session(self):
+        session = self.client.session
+        session["website_authenticated"] = True
+        session["website_access_token"] = "owner-tok"
+        session["website_user"] = {"id": 10, "username": "owner1", "role": "WORKSHOP_OWNER"}
+        session["branch_manager_authenticated"] = True
+        session["branch_manager_access_token"] = "bm-tok"
+        session["branch_manager_user"] = {"id": 25, "username": "mgr_gulberg", "role": "BRANCH_MANAGER"}
+        session.save()
+
+        res = self.client.post(reverse("branch_manager_logout"))
+        self.assertRedirects(res, reverse("unified_login"))
+        self.assertNotIn("branch_manager_authenticated", self.client.session)
+        self.assertTrue(self.client.session.get("website_authenticated"))
+
+
+class BranchManagerInvitationFlowTests(TestCase):
+
+    def _login_owner(self):
+        session = self.client.session
+        session["website_authenticated"] = True
+        session["website_access_token"] = "owner-token"
+        session["website_user"] = {
+            "id": 10,
+            "username": "owner1",
+            "first_name": "Mustafa",
+            "role": "WORKSHOP_OWNER",
+        }
+        session.save()
+
+    def _login_admin(self):
+        session = self.client.session
+        session["admin_authenticated"] = True
+        session["admin_access_token"] = "admin-token"
+        session["admin_user"] = {"id": 1, "username": "admin", "role": "ADMIN"}
+        session.save()
+
+    def _login_branch_manager(self):
+        session = self.client.session
+        session["branch_manager_authenticated"] = True
+        session["branch_manager_access_token"] = "bm-token"
+        session["branch_manager_user"] = {
+            "id": 25,
+            "username": "mgr_gulberg",
+            "role": "BRANCH_MANAGER",
+            "assigned_branch": 11,
+        }
+        session["branch_manager_assigned_branch"] = 11
+        session.save()
+
+    @patch("website.views.backend_authenticated_request")
+    def test_owner_invites_branch_manager_by_email_and_revokes_while_bm_is_blocked(self, mock_req):
+        self._login_owner()
+
+        # Invalid email blocked without hitting backend
+        bad = self.client.post(
+            reverse("workshop_branch_manager_invite", args=[11]),
+            {"email": "not-an-email", "next_section": "workshop-management"},
+        )
+        self.assertRedirects(bad, reverse("workshop_dashboard") + "#workshop-management", fetch_redirect_response=False)
+        mock_req.assert_not_called()
+
+        # Valid email sends invitation via backend API
+        mock_req.return_value = (
+            201,
+            {
+                "id": 55,
+                "email": "bilal.mgr@apex.com",
+                "token": "inv-tok-abc123",
+                "status": "PENDING",
+            },
+        )
+        ok = self.client.post(
+            reverse("workshop_branch_manager_invite", args=[11]),
+            {"email": "Bilal.Mgr@Apex.com", "next_section": "workshop-management"},
+        )
+        self.assertRedirects(ok, reverse("workshop_dashboard") + "#workshop-management", fetch_redirect_response=False)
+        mock_req.assert_called_once_with(
+            "workshops/branches/11/manager-invitations/",
+            "owner-token",
+            "POST",
+            {"email": "bilal.mgr@apex.com"},
+        )
+        msgs = [str(m) for m in ok.wsgi_request._messages]
+        self.assertTrue(any("bilal.mgr@apex.com" in m and "inv-tok-abc123" in m for m in msgs))
+
+        # Owner revokes pending invitation
+        mock_req.reset_mock()
+        mock_req.return_value = (200, {"message": "Revoked"})
+        rev = self.client.post(
+            reverse("workshop_branch_manager_invitation_revoke", args=[55]),
+            {"next_section": "workshop-management"},
+        )
+        self.assertRedirects(rev, reverse("workshop_dashboard") + "#workshop-management", fetch_redirect_response=False)
+        mock_req.assert_called_once_with(
+            "workshops/manager-invitations/55/revoke/",
+            "owner-token",
+            "POST",
+            {},
+        )
+
+        # Branch Manager cannot send or revoke Branch Manager invitations
+        session = self.client.session
+        session.clear()
+        session.save()
+        self._login_branch_manager()
+        mock_req.reset_mock()
+        bm_inv = self.client.post(
+            reverse("workshop_branch_manager_invite", args=[11]),
+            {"email": "other@apex.com"},
+        )
+        self.assertRedirects(bm_inv, reverse("branch_manager_dashboard"), fetch_redirect_response=False)
+        bm_rev = self.client.post(
+            reverse("workshop_branch_manager_invitation_revoke", args=[55]),
+        )
+        self.assertRedirects(bm_rev, reverse("branch_manager_dashboard"), fetch_redirect_response=False)
+        mock_req.assert_not_called()
+
+    @patch("website.views.backend_get")
+    def test_invite_link_verifies_token_prefills_email_and_detects_mobile_app(self, mock_get):
+        mock_get.return_value = (
+            200,
+            {
+                "email": "bilal.mgr@apex.com",
+                "workshop_name": "Apex Auto",
+                "branch_name": "Gulberg Branch",
+                "branch_city": "Lahore",
+                "invited_by_name": "Mustafa",
+                "expires_at": "2026-12-20T12:00:00Z",
+                "status": "PENDING",
+                "account_exists": False,
+            },
+        )
+        res = self.client.get(
+            reverse("branch_manager_invite_accept", args=["tok-xyz"]),
+            HTTP_USER_AGENT="Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "bilal.mgr@apex.com")
+        self.assertContains(res, "Gulberg Branch")
+        self.assertContains(res, "Apex Auto")
+        self.assertContains(res, "Open in Smart Auto Care App")
+        self.assertContains(res, "smartautocare://branch-manager-invite?token=tok-xyz")
+        self.assertContains(res, "Create a New Account")
+        self.assertContains(res, "Sign In with Existing Account")
+        self.assertContains(res, "readonly")
+
+        # Expired / invalid token shows error cleanly
+        mock_get.return_value = (400, {"detail": "This invitation has expired."})
+        exp_res = self.client.get(reverse("branch_manager_invite_accept", args=["expired-tok"]))
+        self.assertEqual(exp_res.status_code, 200)
+        self.assertContains(exp_res, "This invitation has expired.")
+        self.assertNotContains(exp_res, "Create Account &amp; Submit for Admin Approval")
+
+    @patch("website.views.backend_authenticated_request")
+    @patch("website.views.backend_post")
+    @patch("website.views.backend_get")
+    def test_invited_user_with_existing_account_logs_in_and_submits_for_admin_approval(
+        self, mock_get, mock_post, mock_req
+    ):
+        mock_get.return_value = (
+            200,
+            {
+                "email": "bilal.mgr@apex.com",
+                "workshop_name": "Apex Auto",
+                "branch_name": "Gulberg Branch",
+                "status": "PENDING",
+                "account_exists": True,
+            },
+        )
+
+        # Wrong account email rejected before calling accept endpoint
+        mock_post.return_value = (
+            200,
+            {"token": "user-tok", "user": {"id": 99, "username": "other", "email": "wrong@apex.com", "role": "CUSTOMER"}},
+        )
+        mismatch = self.client.post(
+            reverse("branch_manager_invite_accept", args=["tok-exist"]),
+            {"mode": "existing", "email": "bilal.mgr@apex.com", "password": "Password123"},
+        )
+        self.assertEqual(mismatch.status_code, 200)
+        self.assertContains(mismatch, "matching the invited email address")
+        mock_req.assert_not_called()
+
+        # Matching existing account logs in and submits for Admin approval
+        mock_post.return_value = (
+            200,
+            {"token": "user-tok", "user": {"id": 50, "username": "bilal_m", "email": "bilal.mgr@apex.com", "role": "CUSTOMER"}},
+        )
+        mock_req.return_value = (
+            200,
+            {"status": "PENDING_ADMIN_APPROVAL", "message": "Request forwarded for Admin approval."},
+        )
+        ok = self.client.post(
+            reverse("branch_manager_invite_accept", args=["tok-exist"]),
+            {"mode": "existing", "email": "bilal.mgr@apex.com", "password": "Password123"},
+        )
+        self.assertEqual(ok.status_code, 200)
+        self.assertContains(ok, "Submitted for Admin Approval")
+        self.assertContains(ok, "Request forwarded for Admin approval.")
+        mock_req.assert_called_once_with(
+            "workshops/manager-invitations/accept/",
+            "user-tok",
+            "POST",
+            {"token": "tok-exist"},
+        )
+
+    @patch("website.views.backend_post")
+    @patch("website.views.backend_get")
+    def test_invited_user_creates_new_account_with_autofilled_email_for_admin_approval(
+        self, mock_get, mock_post
+    ):
+        mock_get.return_value = (
+            200,
+            {
+                "email": "new.mgr@apex.com",
+                "workshop_name": "Apex Auto",
+                "branch_name": "Gulberg Branch",
+                "status": "PENDING",
+                "account_exists": False,
+            },
+        )
+
+        # Password mismatch blocked without hitting backend
+        bad = self.client.post(
+            reverse("branch_manager_invite_accept", args=["tok-new"]),
+            {
+                "mode": "register",
+                "email": "tampered@evil.com",
+                "first_name": "Bilal",
+                "last_name": "Khan",
+                "username": "bilal_mgr",
+                "password": "Password123",
+                "password_confirm": "Different123",
+            },
+        )
+        self.assertEqual(bad.status_code, 200)
+        self.assertContains(bad, "Passwords do not match.")
+        mock_post.assert_not_called()
+
+        # Valid submission forces verified invited email (ignores tampered POST email)
+        mock_post.return_value = (
+            201,
+            {"status": "PENDING_ADMIN_APPROVAL", "message": "Account created and awaiting Admin approval."},
+        )
+        ok = self.client.post(
+            reverse("branch_manager_invite_accept", args=["tok-new"]),
+            {
+                "mode": "register",
+                "email": "tampered@evil.com",
+                "first_name": "Bilal",
+                "last_name": "Khan",
+                "username": "bilal_mgr",
+                "phone": "03001112233",
+                "password": "Password123",
+                "password_confirm": "Password123",
+            },
+        )
+        self.assertEqual(ok.status_code, 200)
+        self.assertContains(ok, "Submitted for Admin Approval")
+        mock_post.assert_called_once_with(
+            "workshops/manager-invitations/register/",
+            {
+                "token": "tok-new",
+                "email": "new.mgr@apex.com",
+                "username": "bilal_mgr",
+                "first_name": "Bilal",
+                "last_name": "Khan",
+                "phone": "03001112233",
+                "password": "Password123",
+                "password_confirm": "Password123",
+            },
+        )
+
+        # 409 existing account switches user cleanly to existing login tab
+        mock_post.return_value = (409, {"detail": "An account already exists for this email."})
+        conflict = self.client.post(
+            reverse("branch_manager_invite_accept", args=["tok-new"]),
+            {
+                "mode": "register",
+                "first_name": "Bilal",
+                "last_name": "Khan",
+                "username": "bilal_mgr",
+                "password": "Password123",
+                "password_confirm": "Password123",
+            },
+        )
+        self.assertEqual(conflict.status_code, 200)
+        self.assertContains(conflict, "An account already exists for this email.")
+
+    @patch("website.views.backend_authenticated_request")
+    @patch("website.views.backend_get")
+    def test_admin_reviews_branch_manager_approval_requests_and_live_sync(self, mock_get, mock_req):
+        self._login_admin()
+
+        def fake_get(endpoint, token):
+            if endpoint == "auth/profile/":
+                return (200, {"id": 1, "username": "admin", "role": "ADMIN"})
+            if endpoint == "workshops/admin/manager-invitations/?status=ALL":
+                return (
+                    200,
+                    [
+                        {
+                            "id": 77,
+                            "email": "bilal.mgr@apex.com",
+                            "applicant_name": "Bilal Khan",
+                            "workshop_name": "Apex Auto",
+                            "branch_name": "Gulberg Branch",
+                            "invited_by_username": "owner1",
+                            "status": "PENDING_ADMIN_APPROVAL",
+                        }
+                    ],
+                )
+            if endpoint == "notifications/unread-count/":
+                return (200, {"unread_count": 1})
+            return (200, [])
+
+        mock_get.side_effect = fake_get
+        dash = self.client.get(reverse("admin_dashboard"))
+        self.assertEqual(dash.status_code, 200)
+        self.assertContains(dash, "Branch Manager Approvals")
+        self.assertContains(dash, "bilal.mgr@apex.com")
+
+        live = self.client.get(reverse("admin_live_status"))
+        self.assertEqual(live.status_code, 200)
+        self.assertEqual(live.json()["pending_manager_requests_count"], 1)
+        self.assertEqual(len(live.json()["branch_manager_requests"]), 1)
+
+        # Reject without reason returns 400
+        bad_rej = self.client.post(
+            reverse("admin_branch_manager_request_review", args=[77]),
+            '{"status": "REJECTED", "admin_note": ""}',
+            content_type="application/json",
+        )
+        self.assertEqual(bad_rej.status_code, 400)
+        mock_req.assert_not_called()
+
+        # Approve succeeds via backend PATCH
+        mock_req.return_value = (200, {"id": 77, "status": "APPROVED"})
+        ok_app = self.client.post(
+            reverse("admin_branch_manager_request_review", args=[77]),
+            '{"status": "APPROVED", "admin_note": "Verified"}',
+            content_type="application/json",
+        )
+        self.assertEqual(ok_app.status_code, 200)
+        self.assertTrue(ok_app.json()["success"])
+        mock_req.assert_called_once_with(
+            "workshops/admin/manager-invitations/77/review/",
+            "admin-token",
+            "PATCH",
+            {"status": "APPROVED", "admin_note": "Verified"},
+        )
+
+        # Reject with reason succeeds
+        mock_req.reset_mock()
+        mock_req.return_value = (200, {"id": 77, "status": "REJECTED", "admin_note": "Not verified"})
+        ok_rej = self.client.post(
+            reverse("admin_branch_manager_request_review", args=[77]),
+            '{"status": "REJECTED", "admin_note": "Not verified"}',
+            content_type="application/json",
+        )
+        self.assertEqual(ok_rej.status_code, 200)
+        self.assertTrue(ok_rej.json()["success"])
+
+        # 401 clears admin session
+        mock_req.return_value = (401, {"detail": "Invalid token."})
+        unauth = self.client.post(
+            reverse("admin_branch_manager_request_review", args=[77]),
+            '{"status": "APPROVED", "admin_note": ""}',
+            content_type="application/json",
+        )
+        self.assertEqual(unauth.status_code, 401)
+        self.assertNotIn("admin_authenticated", self.client.session)
+
+    @patch("website.views.backend_post")
+    def test_unapproved_branch_manager_blocked_from_dashboard_until_admin_approves(self, mock_post):
+        mock_post.return_value = (
+            200,
+            {
+                "token": "pending-bm-tok",
+                "user": {
+                    "id": 25,
+                    "username": "bilal_mgr",
+                    "role": "BRANCH_MANAGER",
+                    "is_approved": False,
+                    "approval_status": "PENDING_ADMIN_APPROVAL",
+                },
+            },
+        )
+        res = self.client.post(
+            reverse("unified_login"),
+            {"username": "bilal_mgr", "password": "Password123"},
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, "pending Admin approval")
+        self.assertNotIn("branch_manager_authenticated", self.client.session)
+
+        # Once approved, unified login redirects straight to branch_manager_dashboard
+        mock_post.return_value = (
+            200,
+            {
+                "token": "approved-bm-tok",
+                "user": {
+                    "id": 25,
+                    "username": "bilal_mgr",
+                    "role": "BRANCH_MANAGER",
+                    "is_approved": True,
+                    "approval_status": "APPROVED",
+                    "assigned_branch": 11,
+                },
+            },
+        )
+        ok = self.client.post(
+            reverse("unified_login"),
+            {"username": "bilal_mgr", "password": "Password123"},
+        )
+        self.assertRedirects(ok, reverse("branch_manager_dashboard"), fetch_redirect_response=False)
+        self.assertTrue(self.client.session.get("branch_manager_authenticated"))

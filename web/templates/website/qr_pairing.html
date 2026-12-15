@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Workshop Owner Login | Smart Auto Care</title>
+    <title>Login | Smart Auto Care</title>
 
     <style>
         :root {
@@ -278,6 +278,47 @@
             background: #f0fdf4;
             color: #166534;
             border: 1px solid #bbf7d0;
+        }
+
+        .active-sessions-bar {
+            width: 100%;
+            padding: 10px 14px;
+            margin-bottom: 16px;
+            border-radius: 10px;
+            background: #f0f7ff;
+            border: 1px solid #cfe3fc;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            font-size: 12.5px;
+            color: var(--navy);
+        }
+
+        .active-session-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .active-session-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: #ffffff;
+            border: 1px solid #bfdbfe;
+            color: var(--primary);
+            font-size: 12px;
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        .active-session-pill:hover {
+            background: #eff6ff;
+            border-color: var(--primary-bright);
         }
 
         /* Divider between standard login and QR login */
@@ -628,24 +669,24 @@
                 <h1>Login</h1>
 
                 <p class="info-lead">
-                    Sign in to access your Workshop Dashboard and manage your
-                    workshop profile, branches, services, and customer bookings in one place.
+                    Sign in with your account credentials. Smart Auto Care automatically
+                    opens the right portal for Admin, Workshop Owner, and Branch Manager accounts.
                 </p>
 
                 <ol class="steps">
                     <li>
                         <span class="step-number">1</span>
-                        <span>Enter your registered email address or username.</span>
+                        <span>Enter your registered email address or username and password.</span>
                     </li>
 
                     <li>
                         <span class="step-number">2</span>
-                        <span>Type your account password and click Login to open your dashboard.</span>
+                        <span>Click Login &mdash; your credentials automatically open your Admin, Workshop Owner, or Branch Manager dashboard.</span>
                     </li>
 
                     <li>
                         <span class="step-number">3</span>
-                        <span>Prefer your phone? Scan the QR code on this page using your Smart Auto Care app.</span>
+                        <span>Workshop Owner on mobile? Scan the QR code on this page using your Smart Auto Care app.</span>
                     </li>
 
                     <li>
@@ -656,7 +697,7 @@
             </div>
 
             <div class="info-footer">
-                Smart Auto Care &middot; Workshop Owner Portal
+                Smart Auto Care &middot; Unified Web Portal
             </div>
         </section>
 
@@ -664,8 +705,21 @@
 
             <div class="panel-header">
                 <h2>Sign In</h2>
-                <p class="subtitle">Enter your workshop owner credentials to continue.</p>
+                <p class="subtitle">Sign in with your account credentials to continue.</p>
             </div>
+
+            {% if active_sessions %}
+            <div class="active-sessions-bar" role="status">
+                <span>Active session:</span>
+                <div class="active-session-links">
+                    {% for sess in active_sessions %}
+                    <a href="{{ sess.url }}" class="active-session-pill">
+                        Open {{ sess.role_label }}{% if sess.username %} (@{{ sess.username }}){% endif %} &rarr;
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
 
             {% if active_tab == 'register' and success_message %}
             <div class="auth-message auth-success" role="status">{{ success_message }}</div>
@@ -675,7 +729,7 @@
             <div class="auth-message auth-error" role="alert">{{ error_message }}</div>
             {% endif %}
 
-            <form class="auth-form" method="post" action="{% url 'workshop_owner_login' %}">
+            <form class="auth-form" method="post" action="{% url 'unified_login' %}">
                 {% csrf_token %}
 
                 <div class="field-group">
@@ -684,6 +738,7 @@
                         id="owner-username"
                         type="text"
                         name="username"
+                        value="{{ entered_username|default:'' }}"
                         placeholder="Enter your email or username"
                         autocomplete="username"
                         required
@@ -755,7 +810,7 @@
                     </div>
 
                     <p class="security-note">
-                        Expires after 5 minutes &middot; Approve from your authenticated Workshop Owner mobile app.
+                        <span id="qr-countdown">Expires after 5 minutes</span> &middot; Approve from your authenticated Workshop Owner mobile app.
                     </p>
                 </div>
             </div>
@@ -868,8 +923,8 @@
                         </div>
 
                         <div class="field-group full-width">
-                            <label for="business-document">Business Registration / Verification Document (JPG, PNG, WEBP, or PDF — max 5 MB) *</label>
-                            <input id="business-document" type="file" name="business_document" accept=".pdf,.jpg,.jpeg,.png,.webp" required>
+                            <label for="business-document">Business Registration / Verification Document (PDF, JPG, JPEG, or PNG — max 5 MB) *</label>
+                            <input id="business-document" type="file" name="business_document" accept=".pdf,.jpg,.jpeg,.png" required>
                         </div>
                     </div>
 
@@ -966,9 +1021,9 @@
                     }
                     if (docInput && docInput.files && docInput.files.length) {
                         const f = docInput.files[0];
-                        if (!/\.(pdf|jpe?g|png|webp)$/i.test(f.name)) {
+                        if (!/\.(pdf|jpe?g|png)$/i.test(f.name)) {
                             event.preventDefault();
-                            regErrBox.textContent = "Business document must be a JPG, JPEG, PNG, WEBP, or PDF file.";
+                            regErrBox.textContent = "Business document must be a PDF, JPG, JPEG, or PNG file.";
                             regErrBox.style.display = "block";
                             return;
                         }

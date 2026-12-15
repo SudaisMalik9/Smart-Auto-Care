@@ -1175,11 +1175,70 @@
             border-color: #f3dfb9;
         }
         .live-sync-pill.offline .live-sync-dot { background: #b96b08; }
+
+        .request-type-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 18px;
+        }
+        .request-type-tab {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 16px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: #ffffff;
+            color: var(--navy);
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .request-type-tab:hover {
+            border-color: #93c5fd;
+            background: #f8fbff;
+        }
+        .request-type-tab.active {
+            background: #102a43;
+            color: #ffffff;
+            border-color: #102a43;
+        }
+        .request-type-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.3px;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+        .request-type-badge.owner {
+            background: #e8f2ff;
+            color: #0d47a1;
+            border: 1px solid #c5deff;
+        }
+        .request-type-badge.branch {
+            background: #e6f7f5;
+            color: #0f766e;
+            border: 1px solid #99e2d8;
+        }
+        .request-type-badge.manager {
+            background: #eef2ff;
+            color: #4338ca;
+            border: 1px solid #c7d2fe;
+        }
     </style>
 </head>
 <body>
     {{ workshop_applications|json_script:"workshop-applications-data" }}
     {{ platform_users|json_script:"platform-users-data" }}
+    {{ reapproval_requests|json_script:"reapproval-requests-data" }}
+    {{ branch_manager_requests|json_script:"branch-manager-requests-data" }}
 
     <div class="app">
         <aside class="sidebar" id="sidebar">
@@ -1199,8 +1258,8 @@
                 <button class="nav-item" data-page="requests">
                     <span class="nav-icon">▤</span> Workshop Requests
                 </button>
-                <button class="nav-item" data-page="reapproval">
-                    <span class="nav-icon">R</span> Re-approval Requests
+                <button class="nav-item" data-page="reapproval" id="navReapprovalBtn">
+                    <span class="nav-icon">↺</span> <span id="navReapprovalLabel">Re-approval Requests{% if pending_reapproval_count %} ({{ pending_reapproval_count }}){% endif %}</span>
                 </button>
                 <button class="nav-item" data-page="workshops">
                     <span class="nav-icon">⌂</span> Workshop Management
@@ -1269,7 +1328,7 @@
                     <div class="page-heading">
                         <div>
                             <h1>Dashboard Overview</h1>
-                            <p>Real-time summary of workshop application records available to the admin account.</p>
+                            <p>Summary of workshop applications and platform activity.</p>
                         </div>
                         <button class="btn btn-light" id="refreshOverview">↻ Refresh Page</button>
                     </div>
@@ -1283,7 +1342,7 @@
                                 <span class="stat-icon">▤</span>
                             </div>
                             <div class="stat-value" id="statTotal">—</div>
-                            <div class="stat-note">Application records returned by backend</div>
+                            <div class="stat-note">All submitted applications</div>
                         </div>
 
                         <div class="stat-card">
@@ -1301,7 +1360,7 @@
                                 <span class="stat-icon">✓</span>
                             </div>
                             <div class="stat-value" id="statApproved">—</div>
-                            <div class="stat-note">Approved application records</div>
+                            <div class="stat-note">Approved applications</div>
                         </div>
 
                         <div class="stat-card">
@@ -1310,38 +1369,164 @@
                                 <span class="stat-icon">×</span>
                             </div>
                             <div class="stat-value" id="statRejected">—</div>
-                            <div class="stat-note">Rejected application records</div>
+                            <div class="stat-note">Rejected applications</div>
                         </div>
                     </div>
 
                 </section>
 
-                <!-- WORKSHOP REQUESTS -->
+                <!-- WORKSHOP REQUESTS (WORKSHOP OWNER REQUESTS + BRANCH REQUESTS) -->
                 <section class="page" id="page-requests">
                     <div class="page-heading">
                         <div>
                             <h1>Workshop Requests</h1>
-                            <p>Review workshop registration applications submitted by users.</p>
+                            <p>Review both new Workshop Owner registration applications and new Branch registration requests clearly separated by request type.</p>
                         </div>
                         <button class="btn btn-light" id="refreshRequests">↻ Refresh</button>
                     </div>
 
                     <div id="requestsError"></div>
 
-                    <div class="panel">
+                    <!-- Switcher to view All, Workshop Owner Requests only, or Branch Requests only -->
+                    <div class="request-type-tabs" role="tablist" aria-label="Filter request type">
+                        <button type="button" class="request-type-tab active" data-req-tab="all" role="tab" aria-selected="true">
+                            All Requests
+                        </button>
+                        <button type="button" class="request-type-tab" data-req-tab="owners" role="tab" aria-selected="false">
+                            <span class="request-type-badge owner">Owner</span>
+                            Workshop Owner Requests (<span id="ownerReqCountBadge">0</span>)
+                        </button>
+                        <button type="button" class="request-type-tab" data-req-tab="branches" role="tab" aria-selected="false">
+                            <span class="request-type-badge branch">Branch</span>
+                            Branch Requests <span class="status status-pending" style="font-size:9px;padding:3px 7px;">Pending API</span>
+                        </button>
+                        <button type="button" class="request-type-tab" data-req-tab="managers" role="tab" aria-selected="false">
+                            <span class="request-type-badge manager">Manager</span>
+                            Branch Manager Approvals (<span id="managerReqCountBadge">{{ pending_manager_requests_count|default:0 }}</span>)
+                        </button>
+                    </div>
+
+                    <!-- SECTION 1: WORKSHOP OWNER REQUESTS -->
+                    <div class="panel" id="ownerRequestsSection" style="border-top:4px solid #1565c0;margin-bottom:22px;">
                         <div class="panel-header">
                             <div>
-                                <div class="panel-title">Application Records</div>
-                                <div class="panel-description">Data loaded from the Admin Workshop Applications API</div>
+                                <div class="panel-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                                    <span>Workshop Owner Requests</span>
+                                    <span class="request-type-badge owner">New Workshop Owner Registration</span>
+                                </div>
+                                <div class="panel-description">New Workshop Owner applications registering a workshop for the first time.</div>
                             </div>
                             <div class="toolbar">
                                 <input class="search-input" type="search" id="applicationSearch"
                                        placeholder="Search business, applicant or email...">
-                                <div class="filter-note" style="padding:12px;color:#526579;font-weight:600;">Showing pending workshop requests only</div>
                             </div>
                         </div>
                         <div class="panel-body">
                             <div id="applicationList" class="application-grid"></div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 2: BRANCH REGISTRATION REQUESTS (FRONTEND UI — BACKEND IMPLEMENTATION PENDING) -->
+                    <!-- BACKEND REQUIRED:
+                         1. GET   /api/workshops/admin/branch-applications/?status=PENDING|APPROVED|REJECTED
+                         2. GET   /api/workshops/admin/branch-applications/<id>/document/
+                         3. PATCH /api/workshops/admin/branch-applications/<id>/review/
+                            -> On APPROVED: creates/activates branch linked to parent workshop,
+                               activates/links assigned Branch Manager, and sends email notification to Branch Manager.
+                            -> On REJECTED: stores admin_note and notifies parent Workshop Owner. -->
+                    <div class="panel" id="branchRequestsSection" style="border-top:4px solid #0f766e;">
+                        <div class="panel-header">
+                            <div>
+                                <div class="panel-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                                    <span>Branch Requests</span>
+                                    <span class="request-type-badge branch">New Branch Under Existing Workshop</span>
+                                    <span class="status status-pending">Backend API Pending</span>
+                                </div>
+                                <div class="panel-description">New branches submitted by existing Workshop Owners with an assigned Branch Manager. Approving registers the branch and emails the assigned Branch Manager.</div>
+                            </div>
+                            <div class="toolbar">
+                                <input class="search-input" type="search" id="branchRequestSearch"
+                                       placeholder="Search branch, parent workshop, owner, or manager...">
+                                <select class="filter-select" id="branchRequestStatusFilter" aria-label="Filter branch requests by status">
+                                    <option value="PENDING" selected>Pending Only</option>
+                                    <option value="ALL">All Branch Requests</option>
+                                    <option value="APPROVED">Approved</option>
+                                    <option value="REJECTED">Rejected</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="panel-body">
+                            <div class="notice notice-warning" role="note" style="margin-bottom:16px;">
+                                <strong>Backend Implementation Pending:</strong>
+                                Branch registration approval and automatic Branch Manager email notifications will activate once backend support is added.
+                            </div>
+
+                            <div id="branchRequestList" class="application-grid">
+                                <article class="application-card" style="border-style:dashed;border-color:#99e2d8;background:#f9fefd;">
+                                    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;">
+                                        <div>
+                                            <div style="margin-bottom:6px;">
+                                                <span class="request-type-badge branch">Branch Request</span>
+                                            </div>
+                                            <h3>Branch Registration Card Preview</h3>
+                                            <div class="application-meta">
+                                                <strong>Parent Workshop:</strong> Linked Parent Workshop Name &middot; Owner: @workshop_owner<br>
+                                                <strong>Branch Contact:</strong> branch@workshop.com &middot; +92 300 0000000 &middot; City<br>
+                                                <strong>Assigned Branch Manager:</strong> Manager Name (manager@workshop.com)
+                                            </div>
+                                        </div>
+                                        <span class="status status-pending">PENDING API</span>
+                                    </div>
+                                    <div class="application-description" style="background:#ffffff;border:1px solid #d1efe9;border-radius:8px;padding:12px;">
+                                        <strong style="display:block;font-size:11px;color:#0f766e;margin-bottom:4px;">How Branch Requests Differ From Workshop Owner Requests</strong>
+                                        Unlike a new Workshop Owner Request, a <strong>Branch Request</strong> is linked to an already approved parent Workshop Owner account and includes an assigned <strong>Branch Manager</strong>. Approving registers the branch under that workshop and sends an email notification to the assigned Branch Manager.
+                                    </div>
+                                    <div class="application-actions">
+                                        <button type="button" class="btn btn-light" disabled title="Waiting for backend document endpoint">
+                                            📄 View Document
+                                        </button>
+                                        <button type="button" class="btn btn-success" disabled title="Waiting for backend review endpoint">
+                                            ✓ Approve &amp; Email Branch Manager
+                                        </button>
+                                        <button type="button" class="btn btn-danger" disabled title="Waiting for backend review endpoint">
+                                            ✕ Reject
+                                        </button>
+                                    </div>
+                                </article>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SECTION 3: BRANCH MANAGER APPROVAL REQUESTS -->
+                    <div class="panel" id="managerRequestsSection" style="border-top:4px solid #4338ca;margin-top:22px;">
+                        <div class="panel-header">
+                            <div>
+                                <div class="panel-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                                    <span>Branch Manager Approvals</span>
+                                    <span class="request-type-badge manager">Invited Branch Manager Assignment</span>
+                                    <span class="status {% if pending_manager_requests_count %}status-pending{% else %}status-approved{% endif %}" id="managerReqPendingPill">
+                                        {{ pending_manager_requests_count|default:0 }} Pending
+                                    </span>
+                                </div>
+                                <div class="panel-description">
+                                    Review Branch Manager invitation acceptances and registrations submitted for specific branches. Approving activates the Branch Manager for their assigned branch; rejecting notifies both the Workshop Owner and invited user.
+                                </div>
+                            </div>
+                            <div class="toolbar">
+                                <input class="search-input" type="search" id="managerRequestSearch"
+                                       placeholder="Search manager email, name, branch, or workshop...">
+                                <select class="filter-select" id="managerRequestStatusFilter" aria-label="Filter Branch Manager requests by status">
+                                    <option value="PENDING_APPROVAL" selected>Pending Approval</option>
+                                    <option value="ALL">All Requests</option>
+                                    <option value="APPROVED">Approved</option>
+                                    <option value="REJECTED">Rejected</option>
+                                    <option value="PENDING">Awaiting Invite Acceptance</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="panel-body">
+                            <div id="managerRequestsNotice"></div>
+                            <div id="managerRequestList" class="application-grid"></div>
                         </div>
                     </div>
                 </section>
@@ -1352,28 +1537,35 @@
                     <div class="page-heading">
                         <div>
                             <h1>Re-approval Requests</h1>
-                            <p>Review appeals submitted by suspended Workshop Owners.</p>
+                            <p>Review appeals submitted by suspended Workshop Owners and restore access when resolved.</p>
                         </div>
-                        <button class="btn btn-secondary" type="button" onclick="window.location.reload()">Refresh</button>
+                        <button class="btn btn-light" type="button" id="refreshReapprovals">↻ Refresh</button>
                     </div>
+
+                    <div id="reapprovalError"></div>
 
                     <div class="panel">
                         <div class="panel-header">
                             <div>
-                                <h2>Workshop Re-approval Appeals</h2>
-                                <p>Review the owner's explanation and decide whether workshop access should be restored.</p>
+                                <div class="panel-title">Workshop Re-approval Appeals</div>
+                                <div class="panel-description">Approving an appeal automatically lifts the workshop suspension, logs moderation history, and notifies the owner.</div>
                             </div>
-                            <span class="status status-pending">API Integration Pending</span>
+                            <div class="toolbar">
+                                <input class="search-input" type="search" id="reapprovalSearch"
+                                       placeholder="Search workshop, owner or message...">
+                                <select class="filter-select" id="reapprovalStatusFilter" aria-label="Filter re-approval requests by status">
+                                    <option value="PENDING" selected>Pending Only</option>
+                                    <option value="ALL">All Requests</option>
+                                    <option value="APPROVED">Approved</option>
+                                    <option value="REJECTED">Rejected</option>
+                                </select>
+                                <span class="status {% if pending_reapproval_count %}status-pending{% else %}status-approved{% endif %}" id="reapprovalPendingBadge">
+                                    {{ pending_reapproval_count|default:0 }} Pending
+                                </span>
+                            </div>
                         </div>
                         <div class="panel-body">
-                            <div class="notice notice-warning">
-                                <strong>Re-approval interface ready</strong><br>
-                                Backend API integration is pending. Request details, appeal explanations and Admin decisions will appear here once the backend endpoints are available.
-                            </div>
-                            <div class="empty-state">
-                                <strong>No re-approval requests loaded</strong>
-                                There are currently no request records connected to this page.
-                            </div>
+                            <div id="reapprovalRequestList" class="application-grid"></div>
                         </div>
                     </div>
                 </section>
@@ -1412,7 +1604,7 @@
                     <div class="page-heading">
                         <div>
                             <h1>User Management</h1>
-                            <p>Platform user directory and account information from the live backend.</p>
+                            <p>Registered platform users and account status.</p>
                         </div>
                     </div>
 
@@ -1428,7 +1620,7 @@
                             <div>
                                 <div class="panel-title">Platform Users</div>
                                 <div class="panel-description" id="platformUsersSubtitle">
-                                    {{ platform_user_count }} user record{{ platform_user_count|pluralize }} returned by the backend
+                                    {{ platform_user_count }} registered user{{ platform_user_count|pluralize }}
                                 </div>
                             </div>
                             <span class="status status-approved" id="platformUsersCountBadge">{{ platform_user_count }} Users</span>
@@ -1486,7 +1678,7 @@
                                                 <div style="font-size:12px;color:var(--muted);">@{{ user.username }}</div>
                                             </td>
                                             <td>{{ user.email }}</td>
-                                            <td>{% if user.get_role_display %}{{ user.get_role_display }}{% else %}{{ user.role|default:"—" }}{% endif %}</td>
+                                            <td>{% if user.role_display %}{{ user.role_display }}{% elif user.get_role_display %}{{ user.get_role_display }}{% else %}{{ user.role|default:"—" }}{% endif %}</td>
                                             <td>
                                                 <span class="status {{ user.status_badge_class|default:'status-approved' }}">{{ user.status_label|default:"Active" }}</span>
                                                 {% if user.effective_status == "rejected" and user.application_note %}
@@ -1501,7 +1693,7 @@
                                                 {% if users_error %}
                                                     User records could not be loaded.
                                                 {% else %}
-                                                    No user records found in the backend.
+                                                    No users found.
                                                 {% endif %}
                                             </td>
                                         </tr>
@@ -1544,7 +1736,7 @@
                     <div class="page-heading">
                         <div>
                             <h1>Reports &amp; Analytics</h1>
-                            <p>Application statistics calculated from actual backend records.</p>
+                            <p>Workshop application and platform performance statistics.</p>
                         </div>
                     </div>
 
@@ -1554,11 +1746,11 @@
                         <div class="panel-header">
                             <div>
                                 <div class="panel-title">Workshop Application Report</div>
-                                <div class="panel-description">Current records returned by the backend</div>
+                                <div class="panel-description">Summary of submitted workshop applications</div>
                             </div>
                         </div>
                         <div class="panel-body">
-                            <div class="report-grid">
+                            <div class="report-grid" style="grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));">
                                 <div class="report-item">
                                     <div class="report-item-label">Total Applications</div>
                                     <div class="report-item-value" id="reportTotal">—</div>
@@ -1570,6 +1762,10 @@
                                 <div class="report-item">
                                     <div class="report-item-label">Pending</div>
                                     <div class="report-item-value" id="reportPending">—</div>
+                                </div>
+                                <div class="report-item">
+                                    <div class="report-item-label">Rejected</div>
+                                    <div class="report-item-value" id="reportRejected">—</div>
                                 </div>
                             </div>
 
@@ -1809,7 +2005,7 @@
                             {% else %}
                                 <div class="empty-state">
                                     <strong>No notifications</strong>
-                                    Administrator notifications from the backend will appear here.
+                                    Administrator notifications will appear here.
                                 </div>
                             {% endif %}
                         </div>
@@ -1829,7 +2025,7 @@
                         <div class="panel-header">
                             <div>
                                 <div class="panel-title">Administrator Profile</div>
-                                <div class="panel-description">Information returned by the backend authenticated profile endpoint</div>
+                                <div class="panel-description">Your administrator account details</div>
                             </div>
                             <span class="status status-approved">Authenticated</span>
                         </div>
@@ -1857,7 +2053,7 @@
                                 </div>
                             </div>
                             <div class="notice notice-info" style="margin-top:20px;margin-bottom:0">
-                                Profile editing is not connected to a backend update endpoint. These fields are read-only so the dashboard does not show a fake save operation.
+                                Profile fields are read-only.
                             </div>
                         </div>
                     </div>
@@ -1883,7 +2079,7 @@
                                     <div class="settings-card-icon">S</div>
                                     <div>
                                         <h3>Security &amp; Password</h3>
-                                        <p>Password changes and account security options will be available through the admin security API.</p>
+                                        <p>Manage password changes and account security preferences.</p>
                                         <span class="settings-status">Backend integration pending</span>
                                     </div>
                                 </div>
@@ -1903,9 +2099,6 @@
                                         <span class="settings-status">Backend integration pending</span>
                                     </div>
                                 </div>
-                            </div>
-                            <div class="notice notice-info" style="margin-top:18px;margin-bottom:0">
-                                These settings are prepared for backend integration. No preferences are being falsely saved or simulated.
                             </div>
                         </div>
                     </div>
@@ -1975,6 +2168,52 @@
         </div>
     </div>
 
+    <!-- Review Re-Approval Request Modal -->
+    <div id="reapprovalReviewModal" class="admin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="reapprovalModalTitle">
+        <div class="admin-modal-dialog" style="max-width:520px;">
+            <div class="admin-modal-header">
+                <div>
+                    <h2 id="reapprovalModalTitle">Review Re-approval Request</h2>
+                    <p id="reapprovalModalSubtitle">Confirm your decision for this suspended workshop appeal.</p>
+                </div>
+                <button type="button" class="admin-modal-close" id="closeReapprovalModalBtn" aria-label="Close">&times;</button>
+            </div>
+            <div class="admin-modal-body">
+                <div id="reapprovalModalInfo" class="notice notice-info" style="margin-bottom:14px;"></div>
+                <label for="reapprovalAdminNoteInput" id="reapprovalNoteLabel" style="display:block;font-size:12px;font-weight:700;color:var(--navy);margin-bottom:6px;">Admin Note</label>
+                <textarea id="reapprovalAdminNoteInput" rows="3" maxlength="2000" placeholder="Enter note or reason..." style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:13px;"></textarea>
+                <div id="reapprovalModalError" class="inline-card-error" style="margin-top:10px;"></div>
+            </div>
+            <div class="admin-modal-footer" style="flex-direction:row;justify-content:flex-end;">
+                <button type="button" class="btn btn-light" id="cancelReapprovalModalBtn">Cancel</button>
+                <button type="button" class="btn btn-primary" id="confirmReapprovalModalBtn">Confirm Decision</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Review Branch Manager Request Modal -->
+    <div id="branchManagerReviewModal" class="admin-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="bmModalTitle">
+        <div class="admin-modal-dialog" style="max-width:520px;">
+            <div class="admin-modal-header">
+                <div>
+                    <h2 id="bmModalTitle">Review Branch Manager Request</h2>
+                    <p id="bmModalSubtitle">Approve or reject this Branch Manager assignment.</p>
+                </div>
+                <button type="button" class="admin-modal-close" id="closeBmModalBtn" aria-label="Close">&times;</button>
+            </div>
+            <div class="admin-modal-body">
+                <div id="bmModalInfo" class="notice notice-info" style="margin-bottom:14px;"></div>
+                <label for="bmAdminNoteInput" id="bmNoteLabel" style="display:block;font-size:12px;font-weight:700;color:var(--navy);margin-bottom:6px;">Admin Note</label>
+                <textarea id="bmAdminNoteInput" rows="3" maxlength="2000" placeholder="Enter note or rejection reason..." style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:13px;"></textarea>
+                <div id="bmModalError" class="inline-card-error" style="margin-top:10px;"></div>
+            </div>
+            <div class="admin-modal-footer" style="flex-direction:row;justify-content:flex-end;">
+                <button type="button" class="btn btn-light" id="cancelBmModalBtn">Cancel</button>
+                <button type="button" class="btn btn-primary" id="confirmBmModalBtn">Confirm Decision</button>
+            </div>
+        </div>
+    </div>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script>
         "use strict";
@@ -1989,19 +2228,30 @@
 
         let applicationError = "{{ applications_error|default:''|escapejs }}";
         let usersError = "{{ users_error|default:''|escapejs }}";
+        let reapprovalError = "{{ reapproval_error|default:''|escapejs }}";
+        let branchManagerRequestsError = "{{ branch_manager_requests_error|default:''|escapejs }}";
+        let branchManagerRequestsApiPending = {% if branch_manager_requests_api_pending %}true{% else %}false{% endif %};
 
         let applications = [];
         let platformUsers = [];
+        let reapprovalRequests = [];
+        let branchManagerRequests = [];
         let toastTimer = null;
         let currentDocAppId = null;
         let currentDocBlobUrl = null;
         let pendingRejectAppId = null;
+        let pendingReapprovalId = null;
+        let pendingReapprovalDecision = null;
+        let pendingBmRequestId = null;
+        let pendingBmDecision = null;
         let adminLiveSyncInFlight = false;
 
         const reviewUrlTemplate = "{% url 'admin_workshop_application_review' 0 %}";
         const documentUrlTemplate = "{% url 'admin_workshop_application_document' 0 %}";
+        const reapprovalReviewUrlTemplate = "{% url 'admin_reapproval_request_review' 0 %}";
+        const branchManagerReviewUrlTemplate = "{% url 'admin_branch_manager_request_review' 0 %}";
         const adminLiveStatusUrl = "{% url 'admin_live_status' %}";
-        const adminLoginUrl = "{% url 'admin_login' %}";
+        const adminLoginUrl = "{% url 'unified_login' %}";
 
         function escapeHtml(value) {
             return String(value ?? "").replace(/[&<>"']/g, function(character) {
@@ -2149,11 +2399,16 @@
                 return matchesSearch && matchesStatus;
             });
 
+            const pendingOwnerCount = applications.filter(function(item) {
+                return normalizeStatus(item.status) === "PENDING";
+            }).length;
+            setText("ownerReqCountBadge", pendingOwnerCount);
+
             if (!filtered.length) {
                 container.innerHTML = `
                     <div class="empty-state" style="grid-column:1/-1">
-                        <strong>No matching applications</strong>
-                        No application records match the selected search or status.
+                        <strong>No pending Workshop Owner requests</strong>
+                        No pending Workshop Owner registration records match the selected search.
                     </div>`;
                 return;
             }
@@ -2198,9 +2453,14 @@
                     : "";
 
                 return `
-                    <article class="application-card">
-                        <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
-                            <h3>${escapeHtml(item.business_name || "Unnamed Workshop")}</h3>
+                    <article class="application-card" style="border-top:3px solid #1565c0;">
+                        <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;">
+                            <div>
+                                <div style="margin-bottom:6px;">
+                                    <span class="request-type-badge owner">Workshop Owner Request</span>
+                                </div>
+                                <h3>${escapeHtml(item.business_name || "Unnamed Workshop")}</h3>
+                            </div>
                             ${statusBadge(status)}
                         </div>
 
@@ -2231,14 +2491,14 @@
             setText("platformUsersCountBadge", count + " User" + (count === 1 ? "" : "s"));
             setText(
                 "platformUsersSubtitle",
-                count + " user record" + (count === 1 ? "" : "s") + " returned by the backend"
+                count + " registered user" + (count === 1 ? "" : "s")
             );
 
             if (!count) {
                 tbody.innerHTML = `
                     <tr>
                         <td colspan="6" style="text-align:center;padding:25px;">
-                            ${usersError ? "User records could not be loaded." : "No user records found in the backend."}
+                            ${usersError ? "Users could not be loaded." : "No users found."}
                         </td>
                     </tr>`;
                 filterPlatformUsers();
@@ -2249,7 +2509,8 @@
                 const effStatus = String(u.effective_status || (u.is_active ? "active" : "inactive"));
                 const statusLabel = String(u.status_label || (u.is_active ? "Active" : "Inactive"));
                 const badgeClass = String(u.status_badge_class || (u.is_active ? "status-approved" : "status-rejected"));
-                const roleLabel = u.get_role_display || u.role || "—";
+                const roleLabel = u.role_display || u.get_role_display || u.role || "—";
+                const fullName = [u.first_name, u.last_name].filter(Boolean).join(" ").trim() || u.username || "User";
                 const searchText = [
                     u.username, u.first_name, u.last_name, u.email, statusLabel
                 ].filter(Boolean).join(" ");
@@ -2264,7 +2525,7 @@
                         data-search="${escapeHtml(searchText)}">
                         <td>${escapeHtml(u.id)}</td>
                         <td>
-                            <strong>${escapeHtml((u.first_name || "") + " " + (u.last_name || ""))}</strong>
+                            <strong>${escapeHtml(fullName)}</strong>
                             <div style="font-size:12px;color:var(--muted);">@${escapeHtml(u.username || "")}</div>
                         </td>
                         <td>${escapeHtml(u.email || "—")}</td>
@@ -2300,6 +2561,7 @@
             setText("reportTotal", counts.total);
             setText("reportApproved", counts.approved);
             setText("reportPending", counts.pending);
+            setText("reportRejected", counts.rejected);
 
             const rejected = counts.rejected;
             const total = counts.total;
@@ -2323,10 +2585,211 @@
                 : "";
         }
 
+        function renderReapprovalRequests() {
+            const container = document.getElementById("reapprovalRequestList");
+            const errorBox = document.getElementById("reapprovalError");
+            const badge = document.getElementById("reapprovalPendingBadge");
+            if (!container) return;
+
+            const pendingCount = reapprovalRequests.filter(function(item) {
+                return normalizeStatus(item.status) === "PENDING";
+            }).length;
+
+            setText(
+                "navReapprovalLabel",
+                pendingCount > 0 ? ("Re-approval Requests (" + pendingCount + ")") : "Re-approval Requests"
+            );
+            if (badge) {
+                badge.textContent = pendingCount + " Pending";
+                badge.className = "status " + (pendingCount > 0 ? "status-pending" : "status-approved");
+            }
+
+            if (reapprovalError) {
+                if (errorBox) {
+                    errorBox.innerHTML = `<div class="notice notice-error">${escapeHtml(reapprovalError)}</div>`;
+                }
+                container.innerHTML = "";
+                return;
+            }
+            if (errorBox) errorBox.innerHTML = "";
+
+            const search = (document.getElementById("reapprovalSearch")?.value || "").trim().toLowerCase();
+            const statusFilter = (document.getElementById("reapprovalStatusFilter")?.value || "PENDING").toUpperCase();
+
+            const filtered = reapprovalRequests.filter(function(item) {
+                const st = normalizeStatus(item.status);
+                const matchesStatus = statusFilter === "ALL" || st === statusFilter;
+                const searchable = [
+                    item.workshop_name,
+                    item.requested_by_username,
+                    item.message,
+                    item.admin_note,
+                    item.reviewed_by_username
+                ].join(" ").toLowerCase();
+                return matchesStatus && searchable.includes(search);
+            });
+
+            if (!filtered.length) {
+                const emptyLabel = statusFilter === "PENDING"
+                    ? "There are currently no pending re-approval requests."
+                    : "No re-approval requests match the selected filter or search.";
+                container.innerHTML = `
+                    <div class="empty-state" style="grid-column:1/-1">
+                        <strong>No re-approval requests found</strong>
+                        ${escapeHtml(emptyLabel)}
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(function(item) {
+                const st = normalizeStatus(item.status);
+                const isPending = st === "PENDING";
+                const reviewMeta = !isPending
+                    ? `<div class="application-meta" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
+                           <strong>Reviewed by:</strong> ${escapeHtml(item.reviewed_by_username || "Admin")}<br>
+                           <strong>Reviewed at:</strong> ${escapeHtml(formatDate(item.reviewed_at))}
+                           ${item.admin_note ? `<br><strong>Admin note:</strong> ${escapeHtml(item.admin_note)}` : ""}
+                       </div>`
+                    : "";
+                const actions = isPending
+                    ? `<div class="application-actions">
+                           <button type="button" class="btn btn-success" data-reapproval-action="APPROVED" data-id="${escapeHtml(item.id)}">
+                               ✓ Approve &amp; Reactivate
+                           </button>
+                           <button type="button" class="btn btn-danger" data-reapproval-action="REJECTED" data-id="${escapeHtml(item.id)}">
+                               ✕ Reject
+                           </button>
+                       </div>`
+                    : "";
+
+                return `
+                    <article class="application-card">
+                        <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;">
+                            <div>
+                                <h3>${escapeHtml(item.workshop_name || ("Workshop #" + (item.workshop || "")))}</h3>
+                                <div class="application-meta">
+                                    Owner: @${escapeHtml(item.requested_by_username || "—")} &middot; Request #${escapeHtml(item.id)}<br>
+                                    Submitted: ${escapeHtml(formatDate(item.created_at))}
+                                </div>
+                            </div>
+                            ${statusBadge(st)}
+                        </div>
+                        <div class="application-description" style="background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:12px;">
+                            <strong style="display:block;font-size:11px;color:var(--navy);margin-bottom:4px;">Owner Explanation</strong>
+                            ${escapeHtml(item.message || "No explanation provided.")}
+                        </div>
+                        ${reviewMeta}
+                        ${actions}
+                    </article>`;
+            }).join("");
+        }
+
+        function renderBranchManagerRequests() {
+            const noticeEl = document.getElementById("managerRequestsNotice");
+            const container = document.getElementById("managerRequestList");
+            if (!container) return;
+
+            const isPendingApproval = function(st) {
+                return st === "PENDING_ADMIN_APPROVAL" || st === "AWAITING_APPROVAL" || st === "PENDING_APPROVAL";
+            };
+            const pendingCount = branchManagerRequests.filter(function(item) {
+                return isPendingApproval(normalizeStatus(item.status));
+            }).length;
+
+            setText("managerReqCountBadge", String(pendingCount));
+            const pill = document.getElementById("managerReqPendingPill");
+            if (pill) {
+                pill.textContent = pendingCount + " Pending";
+                pill.className = "status " + (pendingCount > 0 ? "status-pending" : "status-approved");
+            }
+
+            if (noticeEl) {
+                if (branchManagerRequestsError) {
+                    noticeEl.innerHTML = `<div class="notice notice-warning">${escapeHtml(branchManagerRequestsError)}</div>`;
+                } else if (branchManagerRequestsApiPending && !branchManagerRequests.length) {
+                    noticeEl.innerHTML =
+                        `<div class="notice notice-warning" role="note" style="margin-bottom:14px;">` +
+                        `<strong>Backend API Pending:</strong> Branch Manager invitation approvals (` +
+                        `<code>GET/PATCH /api/workshops/admin/manager-invitations/</code>) will appear here live as soon as the backend endpoints are enabled.` +
+                        `</div>`;
+                } else {
+                    noticeEl.innerHTML = "";
+                }
+            }
+
+            const query = (document.getElementById("managerRequestSearch")?.value || "").trim().toLowerCase();
+            const filterVal = (document.getElementById("managerRequestStatusFilter")?.value || "PENDING_APPROVAL").toUpperCase();
+
+            const filtered = branchManagerRequests.filter(function(item) {
+                const st = normalizeStatus(item.status);
+                if (filterVal === "PENDING_APPROVAL" && !isPendingApproval(st)) return false;
+                if (filterVal !== "ALL" && filterVal !== "PENDING_APPROVAL" && st !== filterVal) return false;
+                if (!query) return true;
+                const haystack = [
+                    item.email,
+                    item.applicant_name,
+                    item.applicant_username,
+                    item.workshop_name,
+                    item.branch_name,
+                    item.invited_by_username,
+                    item.status
+                ].join(" ").toLowerCase();
+                return haystack.includes(query);
+            });
+
+            if (!filtered.length) {
+                container.innerHTML = `<div class="empty-state">${
+                    branchManagerRequests.length
+                        ? "No Branch Manager requests match the selected search or status filter."
+                        : "No Branch Manager approval requests are pending right now."
+                }</div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(function(item) {
+                const st = normalizeStatus(item.status);
+                const awaiting = isPendingApproval(st);
+                const applicantLabel = item.applicant_name || item.applicant_username || item.email || "Invited Manager";
+                const reviewMeta = (item.reviewed_at || item.admin_note)
+                    ? `<div class="application-meta" style="margin-top:6px;">` +
+                      (item.reviewed_at ? `<strong>Reviewed:</strong> ${escapeHtml(formatDate(item.reviewed_at))}<br>` : "") +
+                      (item.admin_note ? `<strong>Admin Note:</strong> ${escapeHtml(item.admin_note)}` : "") +
+                      `</div>`
+                    : "";
+                const actions = awaiting
+                    ? `<div class="application-actions">
+                           <button type="button" class="btn btn-success" data-bm-action="APPROVED" data-id="${escapeHtml(item.id)}">✓ Approve &amp; Activate Branch Manager</button>
+                           <button type="button" class="btn btn-danger" data-bm-action="REJECTED" data-id="${escapeHtml(item.id)}">✕ Reject</button>
+                       </div>`
+                    : "";
+                return `
+                    <article class="application-card">
+                        <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;">
+                            <div>
+                                <div style="margin-bottom:6px;">
+                                    <span class="request-type-badge manager">Branch Manager Request</span>
+                                </div>
+                                <h3>${escapeHtml(applicantLabel)}</h3>
+                                <div class="application-meta">
+                                    <strong>Email:</strong> ${escapeHtml(item.email || "—")}<br>
+                                    <strong>Workshop &amp; Branch:</strong> ${escapeHtml(item.workshop_name || "Workshop")} &mdash; ${escapeHtml(item.branch_name || ("Branch #" + (item.branch || "")))}<br>
+                                    <strong>Invited By:</strong> ${escapeHtml(item.invited_by_username || item.invited_by_name || "Workshop Owner")} &middot; Submitted: ${escapeHtml(formatDate(item.accepted_at || item.created_at))}
+                                </div>
+                            </div>
+                            ${statusBadge(st)}
+                        </div>
+                        ${reviewMeta}
+                        ${actions}
+                    </article>`;
+            }).join("");
+        }
+
         function renderAll() {
             renderProfile();
             renderOverview();
             renderApplicationList();
+            renderBranchManagerRequests();
+            renderReapprovalRequests();
             renderReports();
             if (platformUsers.length) {
                 renderPlatformUsers();
@@ -2573,10 +3036,230 @@
             reviewApplication(appId, "REJECTED", reason);
         });
 
+        // Re-approval Request Review Modal
+        const reapprovalModal = document.getElementById("reapprovalReviewModal");
+        const reapprovalNoteInput = document.getElementById("reapprovalAdminNoteInput");
+        const reapprovalModalError = document.getElementById("reapprovalModalError");
+        const confirmReapprovalBtn = document.getElementById("confirmReapprovalModalBtn");
+
+        function openReapprovalReviewModal(requestId, decision) {
+            const req = reapprovalRequests.find(function(item) {
+                return String(item.id) === String(requestId);
+            });
+            if (!req) {
+                showToast("Re-approval request not found.");
+                return;
+            }
+            pendingReapprovalId = String(req.id);
+            pendingReapprovalDecision = decision;
+            reapprovalNoteInput.value = "";
+            reapprovalModalError.textContent = "";
+            reapprovalModalError.classList.remove("show");
+            confirmReapprovalBtn.disabled = false;
+
+            const isApprove = decision === "APPROVED";
+            setText(
+                "reapprovalModalTitle",
+                isApprove ? "Approve Re-approval & Reactivate Workshop" : "Reject Re-approval Request"
+            );
+            setText(
+                "reapprovalModalSubtitle",
+                (req.workshop_name || "Workshop") + " · Owner: @" + (req.requested_by_username || "—")
+            );
+            document.getElementById("reapprovalModalInfo").innerHTML = isApprove
+                ? "<strong>What happens next:</strong> Approving automatically lifts the suspension on <strong>" + escapeHtml(req.workshop_name || "this workshop") + "</strong>, logs a reactivation entry in moderation history, and notifies the owner."
+                : "<strong>Owner appeal:</strong> " + escapeHtml(req.message || "—");
+            setText(
+                "reapprovalNoteLabel",
+                isApprove ? "Admin Note (optional)" : "Rejection Reason (required) *"
+            );
+            reapprovalNoteInput.placeholder = isApprove
+                ? "Optional note for the owner (e.g. Verified and approved — suspension lifted)."
+                : "Explain clearly why this re-approval request is rejected...";
+            confirmReapprovalBtn.textContent = isApprove ? "✓ Confirm Approve & Reactivate" : "✕ Confirm Reject";
+            confirmReapprovalBtn.className = "btn " + (isApprove ? "btn-success" : "btn-danger");
+
+            reapprovalModal.classList.add("open");
+            setTimeout(function() { reapprovalNoteInput.focus(); }, 30);
+        }
+
+        function closeReapprovalReviewModal() {
+            pendingReapprovalId = null;
+            pendingReapprovalDecision = null;
+            reapprovalModal.classList.remove("open");
+        }
+
+        document.getElementById("closeReapprovalModalBtn").addEventListener("click", closeReapprovalReviewModal);
+        document.getElementById("cancelReapprovalModalBtn").addEventListener("click", closeReapprovalReviewModal);
+        reapprovalModal.addEventListener("click", function(event) {
+            if (event.target === reapprovalModal) closeReapprovalReviewModal();
+        });
+        confirmReapprovalBtn.addEventListener("click", async function() {
+            if (!pendingReapprovalId || !pendingReapprovalDecision) return;
+            const note = reapprovalNoteInput.value.trim();
+            if (pendingReapprovalDecision === "REJECTED" && !note) {
+                reapprovalModalError.textContent = "Please enter a rejection reason.";
+                reapprovalModalError.classList.add("show");
+                reapprovalNoteInput.focus();
+                return;
+            }
+            reapprovalModalError.classList.remove("show");
+            const originalBtnLabel = confirmReapprovalBtn.textContent;
+            confirmReapprovalBtn.disabled = true;
+            confirmReapprovalBtn.textContent = "Saving...";
+
+            const reviewUrl = reapprovalReviewUrlTemplate.replace(
+                "/0/review/",
+                "/" + encodeURIComponent(pendingReapprovalId) + "/review/"
+            );
+            try {
+                const resp = await fetch(reviewUrl, {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": getCookie("csrftoken"),
+                        "X-Requested-With": "XMLHttpRequest"
+                    },
+                    body: JSON.stringify({
+                        status: pendingReapprovalDecision,
+                        admin_note: note
+                    })
+                });
+                if (resp.status === 401) {
+                    window.location.href = adminLoginUrl;
+                    return;
+                }
+                const data = await resp.json().catch(function() { return {}; });
+                if (!resp.ok || !data.success) {
+                    throw new Error(data.message || "Unable to review re-approval request.");
+                }
+                closeReapprovalReviewModal();
+                showToast(data.message || "Re-approval decision saved.");
+                await syncAdminLiveData(true);
+            } catch (err) {
+                reapprovalModalError.textContent = err.message || "Review failed.";
+                reapprovalModalError.classList.add("show");
+                confirmReapprovalBtn.disabled = false;
+                confirmReapprovalBtn.textContent = originalBtnLabel;
+            }
+        });
+
+        // Branch Manager Request Review Modal
+        const bmModal = document.getElementById("branchManagerReviewModal");
+        const bmNoteInput = document.getElementById("bmAdminNoteInput");
+        const bmModalError = document.getElementById("bmModalError");
+        const confirmBmBtn = document.getElementById("confirmBmModalBtn");
+
+        function openBranchManagerReviewModal(requestId, decision) {
+            const req = branchManagerRequests.find(function(item) {
+                return String(item.id) === String(requestId);
+            });
+            if (!req) {
+                showToast("Branch Manager request not found.");
+                return;
+            }
+            pendingBmRequestId = String(req.id);
+            pendingBmDecision = decision;
+            bmNoteInput.value = "";
+            bmModalError.textContent = "";
+            bmModalError.classList.remove("show");
+            confirmBmBtn.disabled = false;
+
+            const isApprove = decision === "APPROVED";
+            setText(
+                "bmModalTitle",
+                isApprove ? "Approve & Activate Branch Manager" : "Reject Branch Manager Request"
+            );
+            setText(
+                "bmModalSubtitle",
+                (req.email || "Manager") + " · " + (req.branch_name || "Branch")
+            );
+            document.getElementById("bmModalInfo").innerHTML = isApprove
+                ? "<strong>What happens next:</strong> Approving assigns the <strong>Branch Manager</strong> role, links this user to <strong>" + escapeHtml(req.branch_name || "the assigned branch") + "</strong>, and activates their dashboard access."
+                : "<strong>Rejection Notice:</strong> Both the Workshop Owner and the invited user (<strong>" + escapeHtml(req.email || "") + "</strong>) will be notified.";
+            setText(
+                "bmNoteLabel",
+                isApprove ? "Admin Note (optional)" : "Rejection Reason (required) *"
+            );
+            bmNoteInput.placeholder = isApprove
+                ? "Optional approval note..."
+                : "Explain clearly why this Branch Manager request is rejected...";
+            confirmBmBtn.textContent = isApprove ? "✓ Confirm Approve" : "✕ Confirm Reject";
+            confirmBmBtn.className = "btn " + (isApprove ? "btn-success" : "btn-danger");
+
+            bmModal.classList.add("open");
+            setTimeout(function() { bmNoteInput.focus(); }, 30);
+        }
+
+        function closeBranchManagerReviewModal() {
+            pendingBmRequestId = null;
+            pendingBmDecision = null;
+            bmModal.classList.remove("open");
+        }
+
+        document.getElementById("closeBmModalBtn").addEventListener("click", closeBranchManagerReviewModal);
+        document.getElementById("cancelBmModalBtn").addEventListener("click", closeBranchManagerReviewModal);
+        bmModal.addEventListener("click", function(event) {
+            if (event.target === bmModal) closeBranchManagerReviewModal();
+        });
+        confirmBmBtn.addEventListener("click", async function() {
+            if (!pendingBmRequestId || !pendingBmDecision) return;
+            const note = bmNoteInput.value.trim();
+            if (pendingBmDecision === "REJECTED" && !note) {
+                bmModalError.textContent = "Please enter a rejection reason.";
+                bmModalError.classList.add("show");
+                bmNoteInput.focus();
+                return;
+            }
+            bmModalError.classList.remove("show");
+            const originalLabel = confirmBmBtn.textContent;
+            confirmBmBtn.disabled = true;
+            confirmBmBtn.textContent = "Saving...";
+
+            const reviewUrl = branchManagerReviewUrlTemplate.replace(
+                "/0/review/",
+                "/" + encodeURIComponent(pendingBmRequestId) + "/review/"
+            );
+            try {
+                const resp = await fetch(reviewUrl, {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": getCookie("csrftoken"),
+                        "X-Requested-With": "XMLHttpRequest"
+                    },
+                    body: JSON.stringify({
+                        status: pendingBmDecision,
+                        admin_note: note
+                    })
+                });
+                if (resp.status === 401) {
+                    window.location.href = adminLoginUrl;
+                    return;
+                }
+                const data = await resp.json().catch(function() { return {}; });
+                if (!resp.ok || !data.success) {
+                    throw new Error(data.message || "Unable to review Branch Manager request.");
+                }
+                closeBranchManagerReviewModal();
+                showToast(data.message || "Branch Manager decision saved.");
+                await syncAdminLiveData(true);
+            } catch (err) {
+                bmModalError.textContent = err.message || "Review failed.";
+                bmModalError.classList.add("show");
+                confirmBmBtn.disabled = false;
+                confirmBmBtn.textContent = originalLabel;
+            }
+        });
+
         document.addEventListener("keydown", function(event) {
             if (event.key === "Escape") {
                 if (docModal.classList.contains("open")) closeDocumentViewer();
                 if (rejectModal.classList.contains("open")) closeRejectModal();
+                if (reapprovalModal.classList.contains("open")) closeReapprovalReviewModal();
+                if (bmModal.classList.contains("open")) closeBranchManagerReviewModal();
             }
         });
 
@@ -2678,6 +3361,17 @@
         });
 
         document.getElementById("applicationSearch").addEventListener("input", renderApplicationList);
+        document.getElementById("reapprovalSearch").addEventListener("input", renderReapprovalRequests);
+        document.getElementById("reapprovalStatusFilter").addEventListener("change", renderReapprovalRequests);
+        document.getElementById("refreshReapprovals").addEventListener("click", function() {
+            syncAdminLiveData(true);
+            showToast("Re-approval requests refreshed.");
+        });
+        document.getElementById("reapprovalRequestList").addEventListener("click", function(event) {
+            const btn = event.target.closest("[data-reapproval-action]");
+            if (!btn) return;
+            openReapprovalReviewModal(btn.dataset.id, btn.dataset.reapprovalAction);
+        });
         document.getElementById("refreshOverview").addEventListener("click", function() {
             syncAdminLiveData(true);
             showToast("Overview refreshed.");
@@ -2687,6 +3381,43 @@
             syncAdminLiveData(true);
             showToast("Workshop requests refreshed.");
         });
+
+        // Request type filter switcher inside Workshop Requests (All / Workshop Owner / Branch / Branch Manager Approvals)
+        document.querySelectorAll("[data-req-tab]").forEach(function(tabBtn) {
+            tabBtn.addEventListener("click", function() {
+                const mode = tabBtn.dataset.reqTab || "all";
+                document.querySelectorAll("[data-req-tab]").forEach(function(btn) {
+                    const isActive = btn === tabBtn;
+                    btn.classList.toggle("active", isActive);
+                    btn.setAttribute("aria-selected", isActive ? "true" : "false");
+                });
+                const ownerSection = document.getElementById("ownerRequestsSection");
+                const branchSection = document.getElementById("branchRequestsSection");
+                const managerSection = document.getElementById("managerRequestsSection");
+                if (ownerSection) {
+                    ownerSection.style.display = (mode === "all" || mode === "owners") ? "" : "none";
+                }
+                if (branchSection) {
+                    branchSection.style.display = (mode === "all" || mode === "branches") ? "" : "none";
+                }
+                if (managerSection) {
+                    managerSection.style.display = (mode === "all" || mode === "managers") ? "" : "none";
+                }
+            });
+        });
+
+        const bmSearchEl = document.getElementById("managerRequestSearch");
+        if (bmSearchEl) bmSearchEl.addEventListener("input", renderBranchManagerRequests);
+        const bmFilterEl = document.getElementById("managerRequestStatusFilter");
+        if (bmFilterEl) bmFilterEl.addEventListener("change", renderBranchManagerRequests);
+        const bmListEl = document.getElementById("managerRequestList");
+        if (bmListEl) {
+            bmListEl.addEventListener("click", function(event) {
+                const btn = event.target.closest("[data-bm-action]");
+                if (!btn) return;
+                openBranchManagerReviewModal(btn.dataset.id, btn.dataset.bmAction);
+            });
+        }
 
         document.getElementById("applicationList").addEventListener("click", function(event) {
             const viewBtn = event.target.closest("[data-view-doc]");
@@ -2714,6 +3445,22 @@
             platformUsers = Array.isArray(parsedUsers) ? parsedUsers : [];
         } catch (error) {
             platformUsers = [];
+        }
+
+        try {
+            const reapprovalDataElement = document.getElementById("reapproval-requests-data");
+            const parsedReapprovals = JSON.parse(reapprovalDataElement.textContent || "[]");
+            reapprovalRequests = Array.isArray(parsedReapprovals) ? parsedReapprovals : [];
+        } catch (error) {
+            reapprovalRequests = [];
+        }
+
+        try {
+            const bmDataElement = document.getElementById("branch-manager-requests-data");
+            const parsedBm = JSON.parse(bmDataElement.textContent || "[]");
+            branchManagerRequests = Array.isArray(parsedBm) ? parsedBm : [];
+        } catch (error) {
+            branchManagerRequests = [];
         }
 
         const moderationDataElement = document.getElementById("workshop-moderation-data");
@@ -2784,9 +3531,25 @@
                 const suspended = Boolean(w.is_suspended);
                 const name = escapeHtml(w.name || w.workshop_name || ("Workshop " + id));
                 const status = suspended ? "Suspended" : "Active";
-                const expiry = w.suspension_is_indefinite
+                const isIndefinite = Boolean(w.suspension_is_indefinite || w.indefinite);
+                const expiry = isIndefinite
                     ? "Indefinite (No expiry)"
-                    : (w.suspension_until ? formatDate(w.suspension_until) : "Not suspended");
+                    : (w.suspension_until
+                        ? formatDate(w.suspension_until)
+                        : (suspended ? "Active suspension" : "Not suspended"));
+
+                const latestAppeal = w.latest_reapproval_request && typeof w.latest_reapproval_request === "object"
+                    ? w.latest_reapproval_request
+                    : null;
+                const appealStatus = latestAppeal ? normalizeStatus(latestAppeal.status) : "";
+                const appealNoticeHtml = (suspended && appealStatus === "PENDING")
+                    ? `<div class="notice notice-warning" style="margin:10px 0;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                           <span><strong>Pending Re-Approval Appeal:</strong> Owner requested review.</span>
+                           <button type="button" class="btn btn-primary" data-jump-reapproval="1" style="min-height:32px;padding:6px 11px;">Review Appeal →</button>
+                       </div>`
+                    : (suspended && appealStatus === "REJECTED" && latestAppeal.admin_note)
+                        ? `<p style="font-size:12px;color:var(--red);"><strong>Last Appeal Rejected:</strong> ${escapeHtml(latestAppeal.admin_note)}</p>`
+                        : "";
 
                 return `
                     <div class="application-card moderation-card" data-workshop-card="${id}">
@@ -2798,7 +3561,8 @@
                             <span class="status ${suspended ? "status-rejected" : "status-approved"}">${status}</span>
                         </div>
                         <p><strong>Suspension:</strong> ${escapeHtml(expiry)}</p>
-                        ${suspended ? `<p><strong>Reason:</strong> ${escapeHtml(w.suspension_reason || "—")}</p>` : ""}
+                        ${suspended ? `<p><strong>Reason:</strong> ${escapeHtml(w.suspension_reason || w.reason || "—")}</p>` : ""}
+                        ${appealNoticeHtml}
                         <div style="display:grid;gap:10px;margin-top:14px;">
                             <textarea id="moderationReason${id}" rows="2" maxlength="1000" placeholder="Reason for suspension (required)" ${suspended ? "disabled" : ""}></textarea>
 
@@ -2863,6 +3627,11 @@
         });
 
         modListEl.addEventListener("click", async function(event) {
+            const jumpBtn = event.target.closest("[data-jump-reapproval]");
+            if (jumpBtn) {
+                showPage("reapproval", true);
+                return;
+            }
             const button = event.target.closest("[data-moderation]");
             if (!button) return;
 
@@ -2872,6 +3641,10 @@
 
             if (action === "history") {
                 const historyBox = document.getElementById("moderationHistory" + id);
+                if (historyBox.style.display === "block" && historyBox.dataset.loaded === "1") {
+                    historyBox.style.display = "none";
+                    return;
+                }
                 try {
                     const response = await fetch(urlBase + "history/", {credentials: "same-origin"});
                     if (response.status === 401) {
@@ -2880,7 +3653,23 @@
                     }
                     const data = await response.json().catch(function() { return {}; });
                     if (!response.ok || !data.success) throw new Error(data.message || "History unavailable.");
-                    historyBox.textContent = JSON.stringify(data.history, null, 2);
+                    const logs = Array.isArray(data.history) ? data.history : [];
+                    if (!logs.length) {
+                        historyBox.textContent = "No moderation history recorded yet for this workshop.";
+                    } else {
+                        historyBox.textContent = logs.map(function(entry, idx) {
+                            const act = entry.action_display || entry.action || "ACTION";
+                            const actor = entry.performed_by_username ? ("@" + entry.performed_by_username) : "System";
+                            const when = formatDate(entry.created_at);
+                            const dur = entry.indefinite
+                                ? "Indefinite"
+                                : (entry.duration && entry.unit ? (entry.duration + " " + entry.unit) : "");
+                            const until = entry.suspension_until ? (" (until " + formatDate(entry.suspension_until) + ")") : "";
+                            const reason = entry.reason || "—";
+                            return (idx + 1) + ". [" + act + "] " + when + " by " + actor + (dur ? (" · " + dur + until) : "") + "\n   Reason: " + reason;
+                        }).join("\n\n");
+                    }
+                    historyBox.dataset.loaded = "1";
                     historyBox.style.display = "block";
                 } catch (error) {
                     showToast(error.message);
@@ -3014,8 +3803,12 @@
         const livePill = document.getElementById("adminLiveSyncPill");
         const liveText = document.getElementById("adminLiveSyncText");
         let lastModerationSignature = JSON.stringify(moderationWorkshops);
+        let lastApplicationsSignature = JSON.stringify({ applications: applications, err: applicationError });
+        let lastUsersSignature = JSON.stringify({ users: platformUsers, err: usersError });
+        let lastReapprovalSignature = JSON.stringify({ reapprovals: reapprovalRequests, err: reapprovalError });
+        let lastBmSignature = JSON.stringify({ items: branchManagerRequests, err: branchManagerRequestsError, pendingApi: branchManagerRequestsApiPending });
 
-        async function syncAdminLiveData(forceModerationRender) {
+        async function syncAdminLiveData(forceRender) {
             if (adminLiveSyncInFlight) return;
             adminLiveSyncInFlight = true;
             try {
@@ -3038,29 +3831,82 @@
                 if (livePill) livePill.classList.remove("offline");
                 if (liveText) liveText.textContent = "Live Sync";
 
+                let appsChanged = Boolean(forceRender);
                 if (Array.isArray(data.applications)) {
-                    applications = data.applications;
-                    applicationError = data.applications_error || "";
+                    const nextAppErr = data.applications_error || "";
+                    const newAppSig = JSON.stringify({ applications: data.applications, err: nextAppErr });
+                    if (forceRender || newAppSig !== lastApplicationsSignature) {
+                        applications = data.applications;
+                        applicationError = nextAppErr;
+                        lastApplicationsSignature = newAppSig;
+                        appsChanged = true;
+                    }
                 }
+
+                let usersChanged = Boolean(forceRender);
                 if (Array.isArray(data.platform_users)) {
-                    platformUsers = data.platform_users;
-                    usersError = data.users_error || "";
+                    const nextUserErr = data.users_error || "";
+                    const newUserSig = JSON.stringify({ users: data.platform_users, err: nextUserErr });
+                    if (forceRender || newUserSig !== lastUsersSignature) {
+                        platformUsers = data.platform_users;
+                        usersError = nextUserErr;
+                        lastUsersSignature = newUserSig;
+                        usersChanged = true;
+                    }
                 }
+
                 if (Array.isArray(data.moderation)) {
                     const newSig = JSON.stringify(data.moderation);
                     const changed = newSig !== lastModerationSignature;
                     moderationWorkshops = data.moderation;
-                    if (forceModerationRender || changed) {
+                    if (forceRender || changed) {
                         lastModerationSignature = newSig;
-                        renderWorkshopModeration(Boolean(forceModerationRender));
+                        renderWorkshopModeration(Boolean(forceRender));
                     }
                 }
+
+                let reapprovalsChanged = Boolean(forceRender);
+                if (Array.isArray(data.reapproval_requests)) {
+                    const nextReappErr = data.reapproval_error || "";
+                    const newReappSig = JSON.stringify({ reapprovals: data.reapproval_requests, err: nextReappErr });
+                    if (forceRender || newReappSig !== lastReapprovalSignature) {
+                        reapprovalRequests = data.reapproval_requests;
+                        reapprovalError = nextReappErr;
+                        lastReapprovalSignature = newReappSig;
+                        reapprovalsChanged = true;
+                    }
+                }
+
+                let bmRequestsChanged = Boolean(forceRender);
+                if (Array.isArray(data.branch_manager_requests)) {
+                    const nextBmErr = data.branch_manager_requests_error || "";
+                    const nextBmPendingApi = Boolean(data.branch_manager_requests_api_pending);
+                    const newBmSig = JSON.stringify({ items: data.branch_manager_requests, err: nextBmErr, pendingApi: nextBmPendingApi });
+                    if (forceRender || newBmSig !== lastBmSignature) {
+                        branchManagerRequests = data.branch_manager_requests;
+                        branchManagerRequestsError = nextBmErr;
+                        branchManagerRequestsApiPending = nextBmPendingApi;
+                        lastBmSignature = newBmSig;
+                        bmRequestsChanged = true;
+                    }
+                }
+
                 const unread = Number(data.unread_notification_count || 0);
                 setText("navNotificationsLabel", unread > 0 ? ("Notifications (" + unread + ")") : "Notifications");
-                renderOverview();
-                renderApplicationList();
-                renderPlatformUsers();
-                renderReports();
+                if (appsChanged) {
+                    renderOverview();
+                    renderApplicationList();
+                    renderReports();
+                }
+                if (bmRequestsChanged) {
+                    renderBranchManagerRequests();
+                }
+                if (reapprovalsChanged) {
+                    renderReapprovalRequests();
+                }
+                if (usersChanged) {
+                    renderPlatformUsers();
+                }
                 renderPlatformStats(data.platform_stats);
             } catch (err) {
                 if (livePill) livePill.classList.add("offline");
