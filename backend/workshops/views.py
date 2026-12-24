@@ -10,7 +10,7 @@ from django.http import FileResponse
 
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
-from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.parsers import JSONParser, MultiPartParser, FormParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -38,6 +38,7 @@ from .models import (
     WorkshopDepartment,
     WorkshopService,
     BranchManagerInvitation,
+    BranchRegistrationApplication,
 )
 
 from .serializers import (
@@ -63,6 +64,8 @@ from .serializers import (
     BranchManagerInvitationAcceptSerializer,
     BranchManagerInvitationRegisterSerializer,
     BranchManagerInvitationReviewSerializer,
+    BranchRegistrationApplicationSerializer,
+    BranchRegistrationApplicationReviewSerializer,
 )
 
 
@@ -1966,4 +1969,327 @@ class AdminBranchManagerInvitationReviewView(generics.UpdateAPIView):
         return Response(
             BranchManagerInvitationSerializer(invitation).data,
             status=status.HTTP_200_OK,
+        )
+
+
+# -------------------------------------------------
+# BRANCH REGISTRATION APPLICATIONS & ADMIN REVIEW
+# -------------------------------------------------
+
+class BranchRegistrationApplicationListCreateView(generics.ListCreateAPIView):
+    serializer_class = BranchRegistrationApplicationSerializer
+    permission_classes = [IsWorkshopOwner]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def _get_scoped_workshop(self):
+        workshop_pk = self.kwargs.get("workshop_pk")
+        if workshop_pk is None:
+            return None
+        return get_object_or_404(
+            Workshop,
+            pk=workshop_pk,
+            owner=self.request.user,
+            is_active=True,
+        )
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        workshop = self._get_scoped_workshop()
+        if workshop is not None:
+            context["workshop"] = workshop
+        return context
+
+    def get_queryset(self):
+        queryset = (
+            BranchRegistrationApplication.objects.filter(
+                workshop__owner=self.request.user
+            )
+            .select_related(
+                "workshop",
+                "submitted_by",
+                "existing_manager",
+                "reviewed_by",
+                "created_branch",
+            )
+            .order_by("-created_at")
+        )
+        workshop = self._get_scoped_workshop()
+        if workshop is not None:
+            queryset = queryset.filter(workshop=workshop)
+        return queryset
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        application = serializer.save(submitted_by=self.request.user)
+
+        for admin in User.objects.filter(role=User.Role.ADMIN, is_active=True):
+            create_notification(
+                recipient=admin,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="New branch registration application",
+                message=(
+                    f"{self.request.user.username} submitted a branch registration "
+                    f"application for '{application.name}' ({application.city}) "
+                    f"under {application.workshop.name}."
+                ),
+                related_url="/admin-dashboard/",
+            )
+
+
+class AdminBranchRegistrationListView(generics.ListAPIView):
+    serializer_class = BranchRegistrationApplicationSerializer
+    permission_classes = [IsAdmin]
+
+    def get_queryset(self):
+        queryset = BranchRegistrationApplication.objects.select_related(
+            "workshop",
+            "submitted_by",
+            "existing_manager",
+            "reviewed_by",
+            "created_branch",
+        ).all()
+
+        req_status = (self.request.query_params.get("status") or "").strip().upper()
+        if req_status and req_status != "ALL":
+            queryset = queryset.filter(status=req_status)
+        elif not req_status:
+            queryset = queryset.filter(
+                status=BranchRegistrationApplication.Status.PENDING
+            )
+
+        return queryset.order_by("-created_at")
+
+
+class AdminBranchRegistrationReviewView(generics.UpdateAPIView):
+    serializer_class = BranchRegistrationApplicationReviewSerializer
+    permission_classes = [IsAdmin]
+    http_method_names = ["patch", "options", "head"]
+
+    def get_queryset(self):
+        return BranchRegistrationApplication.objects.select_related(
+            "workshop",
+            "workshop__owner",
+            "submitted_by",
+            "existing_manager",
+            "reviewed_by",
+            "created_branch",
+        )
+
+    @transaction.atomic
+    def patch(self, request, *args, **kwargs):
+        from staff.models import BranchStaff
+
+        application = get_object_or_404(
+            BranchRegistrationApplication.objects.select_for_update(
+                of=("self",)
+            ).select_related(
+                "workshop",
+                "workshop__owner",
+                "submitted_by",
+                "existing_manager",
+                "reviewed_by",
+                "created_branch",
+            ),
+            pk=kwargs["pk"],
+        )
+
+        if application.status != BranchRegistrationApplication.Status.PENDING:
+            raise ValidationError(
+                "This branch registration application has already been reviewed."
+            )
+
+        serializer = self.get_serializer(
+            application, data=request.data, partial=True
+        )
+        serializer.is_valid(raise_exception=True)
+
+        new_status = serializer.validated_data["status"]
+        admin_note = (serializer.validated_data.get("admin_note") or "").strip()
+
+        created_branch = None
+        assigned_manager = None
+
+        if new_status == BranchRegistrationApplication.Status.APPROVED:
+            workshop = Workshop.objects.select_for_update().get(
+                pk=application.workshop_id
+            )
+            if not workshop.is_active:
+                raise ValidationError("The parent workshop is inactive.")
+
+            if WorkshopBranch.objects.filter(
+                workshop=workshop,
+                name__iexact=application.name,
+            ).exists():
+                raise ValidationError(
+                    "A branch with this name already exists in the workshop."
+                )
+
+            if (
+                application.manager_mode
+                == BranchRegistrationApplication.ManagerMode.EXISTING
+                and application.existing_manager is not None
+            ):
+                candidate = application.existing_manager
+                if candidate.role in (
+                    User.Role.ADMIN,
+                    User.Role.WORKSHOP_OWNER,
+                ):
+                    raise ValidationError(
+                        "Admin and Workshop Owner accounts cannot be assigned as Branch Managers."
+                    )
+                if candidate.role != User.Role.BRANCH_MANAGER:
+                    candidate.role = User.Role.BRANCH_MANAGER
+                    candidate.save(update_fields=["role"])
+                assigned_manager = candidate
+
+            elif (
+                application.manager_mode
+                == BranchRegistrationApplication.ManagerMode.NEW
+            ):
+                if User.objects.filter(
+                    username__iexact=application.manager_username
+                ).exists():
+                    raise ValidationError(
+                        "Requested Branch Manager username is already taken."
+                    )
+                if User.objects.filter(
+                    email__iexact=application.manager_email
+                ).exists():
+                    raise ValidationError(
+                        "Requested Branch Manager email is already registered."
+                    )
+                if not application.manager_password_hash:
+                    raise ValidationError(
+                        "Branch Manager credentials are missing from this application."
+                    )
+                assigned_manager = User(
+                    username=application.manager_username,
+                    email=application.manager_email.strip().lower(),
+                    first_name=application.manager_first_name,
+                    last_name=application.manager_last_name,
+                    role=User.Role.BRANCH_MANAGER,
+                    password=application.manager_password_hash,
+                    is_active=True,
+                )
+                assigned_manager.save()
+
+            first_branch = not WorkshopBranch.objects.filter(
+                workshop=workshop
+            ).exists()
+            make_primary = first_branch or application.is_primary
+            if make_primary:
+                WorkshopBranch.objects.filter(
+                    workshop=workshop,
+                    is_primary=True,
+                ).update(is_primary=False)
+
+            created_branch = WorkshopBranch.objects.create(
+                workshop=workshop,
+                manager=assigned_manager,
+                name=application.name,
+                description=application.description,
+                address=application.address,
+                city=application.city,
+                phone=application.phone,
+                email=application.email,
+                is_primary=make_primary,
+                is_active=True,
+            )
+
+            if assigned_manager is not None:
+                BranchStaff.objects.update_or_create(
+                    branch=created_branch,
+                    user=assigned_manager,
+                    defaults={
+                        "position": BranchStaff.Position.BRANCH_ADMIN,
+                        "is_active": True,
+                    },
+                )
+
+        application.status = new_status
+        application.admin_note = admin_note
+        application.reviewed_by = request.user
+        application.reviewed_at = timezone.now()
+        application.created_branch = created_branch
+        application.manager_password_hash = ""
+        application.save(
+            update_fields=[
+                "status",
+                "admin_note",
+                "reviewed_by",
+                "reviewed_at",
+                "created_branch",
+                "manager_password_hash",
+                "updated_at",
+            ]
+        )
+
+        if new_status == BranchRegistrationApplication.Status.APPROVED:
+            create_notification(
+                recipient=application.workshop.owner,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Branch registration approved",
+                message=(
+                    f"Your branch '{application.name}' ({application.city}) under "
+                    f"{application.workshop.name} has been approved and activated."
+                ),
+                related_url="/workshop-dashboard/",
+            )
+            if assigned_manager is not None:
+                create_notification(
+                    recipient=assigned_manager,
+                    notification_type=Notification.NotificationType.WORKSHOP,
+                    title="Assigned as Branch Manager",
+                    message=(
+                        f"You have been assigned as Branch Manager for "
+                        f"'{created_branch.name}' at {application.workshop.name}. "
+                        "Sign in to open your Branch Manager Dashboard."
+                    ),
+                    related_url="/branch-manager-dashboard/",
+                )
+        else:
+            create_notification(
+                recipient=application.workshop.owner,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Branch registration rejected",
+                message=(
+                    f"Your branch registration for '{application.name}' was rejected. "
+                    f"Reason: {admin_note}"
+                ),
+                related_url="/workshop-dashboard/",
+            )
+
+        return Response(
+            BranchRegistrationApplicationSerializer(application).data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminBranchRegistrationDocumentView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request, pk):
+        application = get_object_or_404(
+            BranchRegistrationApplication,
+            pk=pk,
+        )
+
+        if not application.branch_document:
+            return Response(
+                {"detail": "No document was uploaded."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            file_handle = application.branch_document.open("rb")
+        except (FileNotFoundError, OSError):
+            return Response(
+                {"detail": "Document file could not be found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        return FileResponse(
+            file_handle,
+            as_attachment=True,
+            filename=application.branch_document.name.split("/")[-1],
         )

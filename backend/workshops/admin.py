@@ -11,6 +11,7 @@ from .models import (
     WorkshopService,
     WorkshopOwnerApplication,
     BranchManagerInvitation,
+    BranchRegistrationApplication,
 )
 
 
@@ -245,3 +246,34 @@ class BranchManagerInvitationAdmin(admin.ModelAdmin):
         "invited_by__username",
     )
     readonly_fields = ("token", "accepted_at", "reviewed_at", "created_at", "updated_at")
+
+
+@admin.register(BranchRegistrationApplication)
+class BranchRegistrationApplicationAdmin(admin.ModelAdmin):
+    list_display = (
+        "name",
+        "workshop",
+        "city",
+        "manager_mode",
+        "status",
+        "submitted_by",
+        "reviewed_by",
+        "created_at",
+    )
+    list_filter = ("status", "manager_mode", "city", "created_at")
+    search_fields = (
+        "name",
+        "workshop__name",
+        "city",
+        "email",
+        "manager_email",
+        "manager_username",
+    )
+    readonly_fields = (
+        "created_branch",
+        "reviewed_by",
+        "reviewed_at",
+        "created_at",
+        "updated_at",
+    )
+    exclude = ("manager_password_hash",)

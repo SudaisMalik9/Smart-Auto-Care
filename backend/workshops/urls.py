@@ -37,6 +37,10 @@ from .views import (
     BranchManagerInvitationRegisterView,
     AdminBranchManagerInvitationListView,
     AdminBranchManagerInvitationReviewView,
+    BranchRegistrationApplicationListCreateView,
+    AdminBranchRegistrationListView,
+    AdminBranchRegistrationReviewView,
+    AdminBranchRegistrationDocumentView,
 )
 
 urlpatterns = [
@@ -144,6 +148,33 @@ urlpatterns = [
         "admin/manager-invitations/<int:pk>/review/",
         AdminBranchManagerInvitationReviewView.as_view(),
         name="admin-branch-manager-invitation-review",
+    ),
+
+    # Branch registration applications & admin review
+    path(
+        "branch-applications/",
+        BranchRegistrationApplicationListCreateView.as_view(),
+        name="branch-registration-application-list-create",
+    ),
+    path(
+        "<int:workshop_pk>/branch-applications/",
+        BranchRegistrationApplicationListCreateView.as_view(),
+        name="workshop-branch-registration-application-list-create",
+    ),
+    path(
+        "admin/branch-applications/",
+        AdminBranchRegistrationListView.as_view(),
+        name="admin-branch-registration-list",
+    ),
+    path(
+        "admin/branch-applications/<int:pk>/review/",
+        AdminBranchRegistrationReviewView.as_view(),
+        name="admin-branch-registration-review",
+    ),
+    path(
+        "admin/branch-applications/<int:pk>/document/",
+        AdminBranchRegistrationDocumentView.as_view(),
+        name="admin-branch-registration-document",
     ),
 
     # Public / customer workshop discovery
