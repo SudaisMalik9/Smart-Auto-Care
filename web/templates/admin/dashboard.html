@@ -2190,11 +2190,14 @@
         let reapprovalError = "{{ reapproval_error|default:''|escapejs }}";
         let branchManagerRequestsError = "{{ branch_manager_requests_error|default:''|escapejs }}";
         let branchManagerRequestsApiPending = {% if branch_manager_requests_api_pending %}true{% else %}false{% endif %};
+        let branchApplicationsError = "{{ branch_applications_error|default:''|escapejs }}";
+        let branchApplicationsApiPending = {% if branch_applications_api_pending %}true{% else %}false{% endif %};
 
         let applications = [];
         let platformUsers = [];
         let reapprovalRequests = [];
         let branchManagerRequests = [];
+        let branchApplications = [];
         let toastTimer = null;
         let currentDocAppId = null;
         let currentDocBlobUrl = null;
