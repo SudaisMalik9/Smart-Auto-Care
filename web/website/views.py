@@ -3141,6 +3141,7 @@ def _render_portal_dashboard(request, token, user, is_branch_manager=False):
         "invitations_error": invitations_error,
         "manager_invitations_error": manager_invitations_error,
         "manager_invitations_api_pending": manager_invitations_api_pending,
+        "branch_applications_api_pending": branch_applications_api_pending,
         "billing_error": billing_error,
         "chat_conversations": chat_conversations,
         "total_chat_conversations": len(chat_conversations),
@@ -5245,16 +5246,28 @@ def workshop_repair_status_update(request, repair_id):
 
     new_status = request.POST.get("status", "").strip().upper()
     note = request.POST.get("note", "").strip()
+    raw_mileage = request.POST.get("mileage", "").strip()
 
     if new_status not in REPAIR_STATUS_LABELS:
         messages.error(request, "Select a valid repair status.")
         return _dashboard_section_redirect("jobs", request)
 
+    payload = {"status": new_status, "note": note}
+    if raw_mileage:
+        try:
+            mileage_val = int(raw_mileage)
+            if mileage_val < 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            messages.error(request, "Enter a valid non-negative vehicle mileage in km.")
+            return _dashboard_section_redirect("jobs", request)
+        payload["mileage"] = mileage_val
+
     status_code, data = backend_authenticated_request(
         f"repairs/{repair_id}/status/",
         token,
         "POST",
-        {"status": new_status, "note": note},
+        payload,
     )
 
     return _handle_owner_api_response(
