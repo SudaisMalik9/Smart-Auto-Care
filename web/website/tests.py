@@ -259,7 +259,7 @@ class AdminAuthenticationTests(TestCase):
             "admin-test-token",
         )
 
-        self.assertEqual(mock_backend.call_count, 14)
+        self.assertEqual(mock_backend.call_count, 15)
 
     @patch("website.views.backend_get")
     def test_dashboard_rejects_non_admin_profile(self, mock_backend):
