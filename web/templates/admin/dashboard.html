@@ -1451,44 +1451,7 @@
                             </div>
                         </div>
                         <div class="panel-body">
-                            <div class="notice notice-warning" role="note" style="margin-bottom:16px;">
-                                <strong>Backend Implementation Pending:</strong>
-                                Branch registration approval and automatic Branch Manager email notifications will activate once backend support is added.
-                            </div>
-
-                            <div id="branchRequestList" class="application-grid">
-                                <article class="application-card" style="border-style:dashed;border-color:#99e2d8;background:#f9fefd;">
-                                    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;">
-                                        <div>
-                                            <div style="margin-bottom:6px;">
-                                                <span class="request-type-badge branch">Branch Request</span>
-                                            </div>
-                                            <h3>Branch Registration Card Preview</h3>
-                                            <div class="application-meta">
-                                                <strong>Parent Workshop:</strong> Linked Parent Workshop Name &middot; Owner: @workshop_owner<br>
-                                                <strong>Branch Contact:</strong> branch@workshop.com &middot; +92 300 0000000 &middot; City<br>
-                                                <strong>Assigned Branch Manager:</strong> Manager Name (manager@workshop.com)
-                                            </div>
-                                        </div>
-                                        <span class="status status-pending">PENDING API</span>
-                                    </div>
-                                    <div class="application-description" style="background:#ffffff;border:1px solid #d1efe9;border-radius:8px;padding:12px;">
-                                        <strong style="display:block;font-size:11px;color:#0f766e;margin-bottom:4px;">How Branch Requests Differ From Workshop Owner Requests</strong>
-                                        Unlike a new Workshop Owner Request, a <strong>Branch Request</strong> is linked to an already approved parent Workshop Owner account and includes an assigned <strong>Branch Manager</strong>. Approving registers the branch under that workshop and sends an email notification to the assigned Branch Manager.
-                                    </div>
-                                    <div class="application-actions">
-                                        <button type="button" class="btn btn-light" disabled title="Waiting for backend document endpoint">
-                                            📄 View Document
-                                        </button>
-                                        <button type="button" class="btn btn-success" disabled title="Waiting for backend review endpoint">
-                                            ✓ Approve &amp; Email Branch Manager
-                                        </button>
-                                        <button type="button" class="btn btn-danger" disabled title="Waiting for backend review endpoint">
-                                            ✕ Reject
-                                        </button>
-                                    </div>
-                                </article>
-                            </div>
+                            <div id="branchRequestList" class="application-grid"></div>
                         </div>
                     </div>
 
@@ -2209,6 +2172,7 @@
         </div>
     </div>
 
+    {{ branch_applications|json_script:"branch-applications-data" }}
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script>
         "use strict";
