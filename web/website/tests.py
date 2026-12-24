@@ -210,6 +210,7 @@ class AdminAuthenticationTests(TestCase):
             (200, []),
             (200, []),
             (200, []),
+            (200, []),
         ]
 
         response = self.client.get(reverse("admin_dashboard"))
