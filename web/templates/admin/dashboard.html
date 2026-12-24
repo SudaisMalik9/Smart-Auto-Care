@@ -1426,23 +1426,18 @@
                         </div>
                     </div>
 
-                    <!-- SECTION 2: BRANCH REGISTRATION REQUESTS (FRONTEND UI — BACKEND IMPLEMENTATION PENDING) -->
-                    <!-- BACKEND REQUIRED:
-                         1. GET   /api/workshops/admin/branch-applications/?status=PENDING|APPROVED|REJECTED
-                         2. GET   /api/workshops/admin/branch-applications/<id>/document/
-                         3. PATCH /api/workshops/admin/branch-applications/<id>/review/
-                            -> On APPROVED: creates/activates branch linked to parent workshop,
-                               activates/links assigned Branch Manager, and sends email notification to Branch Manager.
-                            -> On REJECTED: stores admin_note and notifies parent Workshop Owner. -->
+                    <!-- SECTION 2: BRANCH REGISTRATION REQUESTS -->
                     <div class="panel" id="branchRequestsSection" style="border-top:4px solid #0f766e;">
                         <div class="panel-header">
                             <div>
                                 <div class="panel-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                                     <span>Branch Requests</span>
                                     <span class="request-type-badge branch">New Branch Under Existing Workshop</span>
-                                    <span class="status status-pending">Backend API Pending</span>
+                                    <span class="status {% if pending_branch_applications_count %}status-pending{% else %}status-approved{% endif %}" id="branchReqPendingPill">
+                                        {{ pending_branch_applications_count|default:0 }} Pending
+                                    </span>
                                 </div>
-                                <div class="panel-description">New branches submitted by existing Workshop Owners with an assigned Branch Manager. Approving registers the branch and emails the assigned Branch Manager.</div>
+                                <div class="panel-description">New branches submitted by existing Workshop Owners. Approving creates the branch under that workshop and assigns the Branch Manager if specified.</div>
                             </div>
                             <div class="toolbar">
                                 <input class="search-input" type="search" id="branchRequestSearch"
