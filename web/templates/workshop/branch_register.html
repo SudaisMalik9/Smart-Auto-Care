@@ -798,15 +798,19 @@
             const existingPanel = document.getElementById("existingManagerFields");
             const cardNew = document.getElementById("modeCardNew");
             const cardExisting = document.getElementById("modeCardExisting");
+            const cardNone = document.getElementById("modeCardNone");
             const clientErr = document.getElementById("branchRegisterClientError");
 
             function syncManagerMode() {
                 const selected = document.querySelector('input[name="manager_mode"]:checked');
-                const isExisting = selected && selected.value === "existing";
-                newPanel.classList.toggle("active", !isExisting);
-                existingPanel.classList.toggle("active", isExisting);
-                cardNew.classList.toggle("active", !isExisting);
-                cardExisting.classList.toggle("active", isExisting);
+                const mode = selected ? selected.value : "new";
+                newPanel.classList.toggle("active", mode === "new");
+                existingPanel.classList.toggle("active", mode === "existing");
+                cardNew.classList.toggle("active", mode === "new");
+                cardExisting.classList.toggle("active", mode === "existing");
+                if (cardNone) {
+                    cardNone.classList.toggle("active", mode === "none");
+                }
             }
 
             modeRadios.forEach(function (radio) {
