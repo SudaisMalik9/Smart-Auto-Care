@@ -1273,6 +1273,7 @@ def _fetch_admin_dashboard_data(token, user_filters=None):
         ),
         "pending_reapproval_requests": pending_reapproval_count,
         "pending_manager_requests": pending_manager_requests_count,
+        "pending_branch_applications": pending_branch_applications_count,
         "total_staff": len(platform_staff),
         "total_appointments": len(platform_appointments),
         "completed_appointments": completed_appointments,
