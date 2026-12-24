@@ -2443,6 +2443,7 @@ def _render_portal_dashboard(request, token, user, is_branch_manager=False):
     invitations_error = ""
     manager_invitations_error = ""
     manager_invitations_api_pending = False
+    branch_applications_api_pending = False
     billing_error = ""
     all_branches_flat = []
     all_staff_overview = []
