@@ -4005,6 +4005,7 @@
         let lastUsersSignature = JSON.stringify({ users: platformUsers, err: usersError });
         let lastReapprovalSignature = JSON.stringify({ reapprovals: reapprovalRequests, err: reapprovalError });
         let lastBmSignature = JSON.stringify({ items: branchManagerRequests, err: branchManagerRequestsError, pendingApi: branchManagerRequestsApiPending });
+        let lastBranchAppsSignature = JSON.stringify({ items: branchApplications, err: branchApplicationsError, pendingApi: branchApplicationsApiPending });
 
         async function syncAdminLiveData(forceRender) {
             if (adminLiveSyncInFlight) return;
