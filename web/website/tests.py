@@ -3234,9 +3234,8 @@ class BranchRegistrationAndManagerFrontendTests(TestCase):
         self.assertNotContains(res, 'id="navBranchRequestsBtn"')
         self.assertContains(res, "Workshop Owner Requests")
         self.assertContains(res, "Branch Requests")
-        self.assertContains(res, "Workshop Owner Request")
-        self.assertContains(res, "Branch Request")
-        self.assertContains(res, "Approve &amp; Email Branch Manager")
+        self.assertContains(res, "branch-applications-data")
+        self.assertContains(res, "Approve &amp; Create Branch")
 
     @patch("website.views.backend_get")
     def test_branch_manager_login_and_dashboard_preview_pages_load(self, mock_get):
