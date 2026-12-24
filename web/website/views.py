@@ -2506,6 +2506,23 @@ def _render_portal_dashboard(request, token, user, is_branch_manager=False):
         workshop["branches"] = branches
         total_branches += len(branches)
 
+        # Fetch submitted branch registration applications for this workshop (Owner only).
+        if not is_branch_manager and workshop_id:
+            bapp_status, bapp_data = backend_get(
+                f"workshops/{workshop_id}/branch-applications/",
+                token,
+            )
+            if bapp_status == 401:
+                return _unauthorized_redirect()
+            if bapp_status == 200:
+                workshop["branch_applications"] = extract_api_items(bapp_data)
+            else:
+                workshop["branch_applications"] = []
+                if bapp_status == 404:
+                    branch_applications_api_pending = True
+        else:
+            workshop["branch_applications"] = []
+
         for branch in branches:
             branch_id = branch.get("id")
 
