@@ -1,5 +1,8 @@
 
+from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
+
+from accounts.models import User
 
 from .models import (
     Workshop,
@@ -10,6 +13,7 @@ from .models import (
     BranchOperatingHours,
     WorkshopDepartment,
     WorkshopService,
+    BranchManagerInvitation,
 )
 
 
@@ -132,29 +136,62 @@ class WorkshopSerializer(serializers.ModelSerializer):
 
 class WorkshopBranchSerializer(serializers.ModelSerializer):
     workshop = serializers.PrimaryKeyRelatedField(read_only=True)
+    workshop_id = serializers.IntegerField(source="workshop.id", read_only=True)
+    workshop_name = serializers.CharField(source="workshop.name", read_only=True)
+    manager = serializers.PrimaryKeyRelatedField(read_only=True)
+    manager_username = serializers.CharField(
+        source="manager.username",
+        read_only=True,
+        allow_null=True,
+    )
+    manager_email = serializers.EmailField(
+        source="manager.email",
+        read_only=True,
+        allow_null=True,
+    )
+    manager_name = serializers.SerializerMethodField()
 
     class Meta:
         model = WorkshopBranch
         fields = [
             "id",
             "workshop",
+            "workshop_id",
+            "workshop_name",
             "name",
+            "description",
             "address",
             "city",
             "phone",
             "email",
             "is_primary",
             "is_active",
+            "manager",
+            "manager_username",
+            "manager_email",
+            "manager_name",
             "created_at",
             "updated_at",
         ]
         read_only_fields = [
             "id",
             "workshop",
+            "workshop_id",
+            "workshop_name",
             "is_active",
+            "manager",
+            "manager_username",
+            "manager_email",
+            "manager_name",
             "created_at",
             "updated_at",
         ]
+
+    def get_manager_name(self, obj):
+        if not obj.manager_id:
+            return ""
+        full = obj.manager.get_full_name().strip()
+        return full or obj.manager.username
 
 
 class BranchOperatingHoursSerializer(serializers.ModelSerializer):
@@ -657,6 +694,151 @@ class WorkshopReapprovalReviewSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         if attrs["status"] == WorkshopReapprovalRequest.Status.REJECTED:
+            if not (attrs.get("admin_note") or "").strip():
+                raise serializers.ValidationError(
+                    {"admin_note": "A rejection reason is required."}
+                )
+        return attrs
+
+
+class BranchManagerInvitationSerializer(serializers.ModelSerializer):
+    acceptance_token = serializers.UUIDField(source="token", read_only=True)
+    branch_name = serializers.CharField(source="branch.name", read_only=True)
+    branch_city = serializers.CharField(source="branch.city", read_only=True)
+    workshop_id = serializers.IntegerField(source="branch.workshop_id", read_only=True)
+    workshop_name = serializers.CharField(
+        source="branch.workshop.name",
+        read_only=True,
+    )
+    applicant_username = serializers.CharField(
+        source="user.username",
+        read_only=True,
+        allow_null=True,
+    )
+    applicant_name = serializers.SerializerMethodField()
+    invited_by_username = serializers.CharField(
+        source="invited_by.username",
+        read_only=True,
+    )
+    invited_by_name = serializers.SerializerMethodField()
+    reviewed_by_username = serializers.CharField(
+        source="reviewed_by.username",
+        read_only=True,
+        allow_null=True,
+    )
+
+    class Meta:
+        model = BranchManagerInvitation
+        fields = [
+            "id",
+            "token",
+            "acceptance_token",
+            "email",
+            "phone",
+            "branch",
+            "branch_name",
+            "branch_city",
+            "workshop_id",
+            "workshop_name",
+            "user",
+            "applicant_username",
+            "applicant_name",
+            "invited_by",
+            "invited_by_username",
+            "invited_by_name",
+            "status",
+            "admin_note",
+            "reviewed_by_username",
+            "reviewed_at",
+            "accepted_at",
+            "expires_at",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+    def get_applicant_name(self, obj):
+        if not obj.user_id:
+            return ""
+        full = obj.user.get_full_name().strip()
+        return full or obj.user.username
+
+    def get_invited_by_name(self, obj):
+        if not obj.invited_by_id:
+            return ""
+        full = obj.invited_by.get_full_name().strip()
+        return full or obj.invited_by.username
+
+
+class BranchManagerInvitationCreateSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    def validate_email(self, value):
+        cleaned = value.strip().lower()
+        existing_user = User.objects.filter(email__iexact=cleaned).first()
+        if existing_user and existing_user.role in (
+            User.Role.ADMIN,
+            User.Role.WORKSHOP_OWNER,
+        ):
+            raise serializers.ValidationError(
+                "Admin and Workshop Owner accounts cannot be invited as Branch Managers."
+            )
+        return cleaned
+
+
+class BranchManagerInvitationAcceptSerializer(serializers.Serializer):
+    token = serializers.CharField(trim_whitespace=True)
+
+
+class BranchManagerInvitationRegisterSerializer(serializers.Serializer):
+    token = serializers.CharField(trim_whitespace=True)
+    email = serializers.EmailField()
+    username = serializers.CharField(max_length=150, trim_whitespace=True)
+    first_name = serializers.CharField(max_length=150, trim_whitespace=True)
+    last_name = serializers.CharField(max_length=150, trim_whitespace=True)
+    phone = serializers.CharField(
+        max_length=30,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    password = serializers.CharField(write_only=True, validators=[validate_password])
+    password_confirm = serializers.CharField(write_only=True)
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+    def validate_username(self, value):
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Username is required.")
+        return cleaned
+
+    def validate(self, attrs):
+        if attrs["password"] != attrs["password_confirm"]:
+            raise serializers.ValidationError(
+                {"password_confirm": "Passwords do not match."}
+            )
+        return attrs
+
+
+class BranchManagerInvitationReviewSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BranchManagerInvitation
+        fields = ["status", "admin_note"]
+
+    def validate_status(self, value):
+        if value not in (
+            BranchManagerInvitation.Status.APPROVED,
+            BranchManagerInvitation.Status.REJECTED,
+        ):
+            raise serializers.ValidationError(
+                "Branch Manager request can only be APPROVED or REJECTED."
+            )
+        return value
+
+    def validate(self, attrs):
+        if attrs["status"] == BranchManagerInvitation.Status.REJECTED:
             if not (attrs.get("admin_note") or "").strip():
                 raise serializers.ValidationError(
                     {"admin_note": "A rejection reason is required."}

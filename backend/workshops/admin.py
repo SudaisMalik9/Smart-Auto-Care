@@ -10,6 +10,7 @@ from .models import (
     WorkshopDepartment,
     WorkshopService,
     WorkshopOwnerApplication,
+    BranchManagerInvitation,
 )
 
 
@@ -55,6 +56,7 @@ class WorkshopBranchAdmin(admin.ModelAdmin):
     list_display = (
         "name",
         "workshop",
+        "manager",
         "city",
         "is_primary",
         "is_active",
@@ -220,3 +222,26 @@ class WorkshopReapprovalRequestAdmin(admin.ModelAdmin):
         "message",
     )
     readonly_fields = ("created_at", "updated_at", "reviewed_at")
+
+
+@admin.register(BranchManagerInvitation)
+class BranchManagerInvitationAdmin(admin.ModelAdmin):
+    list_display = (
+        "email",
+        "branch",
+        "user",
+        "status",
+        "invited_by",
+        "reviewed_by",
+        "expires_at",
+        "created_at",
+    )
+    list_filter = ("status", "created_at")
+    search_fields = (
+        "email",
+        "branch__name",
+        "branch__workshop__name",
+        "user__username",
+        "invited_by__username",
+    )
+    readonly_fields = ("token", "accepted_at", "reviewed_at", "created_at", "updated_at")

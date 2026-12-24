@@ -29,6 +29,14 @@ from .views import (
     OwnerWorkshopReapprovalListCreateView,
     AdminWorkshopReapprovalListView,
     AdminWorkshopReapprovalReviewView,
+    BranchManagerAssignedBranchView,
+    BranchManagerInvitationListCreateView,
+    BranchManagerInvitationRevokeView,
+    BranchManagerInvitationVerifyView,
+    BranchManagerInvitationAcceptView,
+    BranchManagerInvitationRegisterView,
+    AdminBranchManagerInvitationListView,
+    AdminBranchManagerInvitationReviewView,
 )
 
 urlpatterns = [
@@ -94,6 +102,48 @@ urlpatterns = [
         "admin/moderation/reapproval-requests/<int:pk>/review/",
         AdminWorkshopReapprovalReviewView.as_view(),
         name="admin-workshop-reapproval-review",
+    ),
+
+    # Branch Manager portal & invitation workflow
+    path(
+        "manager/branch/",
+        BranchManagerAssignedBranchView.as_view(),
+        name="branch-manager-assigned-branch",
+    ),
+    path(
+        "branches/<int:branch_id>/manager-invitations/",
+        BranchManagerInvitationListCreateView.as_view(),
+        name="branch-manager-invitation-list-create",
+    ),
+    path(
+        "manager-invitations/<int:invitation_id>/revoke/",
+        BranchManagerInvitationRevokeView.as_view(),
+        name="branch-manager-invitation-revoke",
+    ),
+    path(
+        "manager-invitations/verify/",
+        BranchManagerInvitationVerifyView.as_view(),
+        name="branch-manager-invitation-verify",
+    ),
+    path(
+        "manager-invitations/accept/",
+        BranchManagerInvitationAcceptView.as_view(),
+        name="branch-manager-invitation-accept",
+    ),
+    path(
+        "manager-invitations/register/",
+        BranchManagerInvitationRegisterView.as_view(),
+        name="branch-manager-invitation-register",
+    ),
+    path(
+        "admin/manager-invitations/",
+        AdminBranchManagerInvitationListView.as_view(),
+        name="admin-branch-manager-invitation-list",
+    ),
+    path(
+        "admin/manager-invitations/<int:pk>/review/",
+        AdminBranchManagerInvitationReviewView.as_view(),
+        name="admin-branch-manager-invitation-review",
     ),
 
     # Public / customer workshop discovery

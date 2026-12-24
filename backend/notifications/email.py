@@ -115,3 +115,70 @@ def send_mechanic_invitation_email(
             exc,
         )
         return False
+
+
+def send_branch_manager_invitation_email(
+    *,
+    recipient_email,
+    workshop_name,
+    branch_name,
+    invited_by_name,
+    acceptance_token,
+    expires_at,
+):
+    """
+    Send an invitation email containing the unique invitation token/link so an
+    invited Branch Manager can sign in or register cleanly. Isolates SMTP errors.
+    """
+    if not is_email_notifications_enabled():
+        return False
+
+    email = (recipient_email or "").strip()
+    if not email:
+        return False
+
+    subject = (
+        f"[Smart Auto Care] Branch Manager Invitation — {workshop_name} ({branch_name})"
+    )
+    expires_str = (
+        expires_at.isoformat() if hasattr(expires_at, "isoformat") else str(expires_at)
+    )
+    body = "\n".join(
+        [
+            "Hello,",
+            "",
+            (
+                f"{invited_by_name} has invited you to manage {branch_name} "
+                f"at {workshop_name} as a Branch Manager on Smart Auto Care."
+            ),
+            "",
+            f"Invitation Token: {acceptance_token}",
+            f"Invitation Path: /branch-manager-invite/{acceptance_token}/",
+            f"Expires At: {expires_str}",
+            "",
+            (
+                "Open the invitation link on the Smart Auto Care website or mobile app "
+                "using this invited email address to sign in or create your account. "
+                "Your request will then be forwarded for Admin approval."
+            ),
+            "",
+            "— Smart Auto Care",
+        ]
+    )
+
+    try:
+        sent_count = send_mail(
+            subject=subject,
+            message=body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[email],
+            fail_silently=False,
+        )
+        return sent_count > 0
+    except Exception as exc:
+        logger.warning(
+            "Branch manager invitation email failed for %s: %s",
+            email,
+            exc,
+        )
+        return False
