@@ -2,13 +2,19 @@
 const statusContainer = document.getElementById("connection-status");
 const qrDisplay = document.getElementById("qr-display");
 const retryButton = document.getElementById("retry-button");
+const countdownLabel = document.getElementById("qr-countdown");
 const csrfToken = document.querySelector(
     '#csrf-form input[name="csrfmiddlewaretoken"]'
 )?.value;
 
 let pollingTimer = null;
 let expiryTimer = null;
+let countdownTimer = null;
+let expiresAtMs = 0;
 let isChecking = false;
+
+const POLL_INTERVAL_MS = 3000;
+const TRANSIENT_BACKOFF_MS = 6000;
 
 function showState(title, message) {
     statusContainer.innerHTML = "";
@@ -34,7 +40,23 @@ function stopTimers() {
         expiryTimer = null;
     }
 
+    if (countdownTimer) {
+        clearInterval(countdownTimer);
+        countdownTimer = null;
+    }
+
     isChecking = false;
+}
+
+function updateCountdownText() {
+    if (!countdownLabel || !expiresAtMs) return;
+    const remainingSec = Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000));
+    const mins = Math.floor(remainingSec / 60);
+    const secs = String(remainingSec % 60).padStart(2, "0");
+    countdownLabel.textContent =
+        remainingSec > 0
+            ? `Expires in ${mins}:${secs}`
+            : "QR code expired";
 }
 
 function showPlaceholder(message) {
@@ -69,7 +91,12 @@ async function postRequest(url) {
 
     const data = await response.json().catch(() => ({}));
 
-    if (!response.ok && response.status !== 202) {
+    if (
+        !response.ok &&
+        response.status !== 202 &&
+        response.status !== 429 &&
+        response.status !== 503
+    ) {
         throw new Error(
             data.detail || "The request could not be completed."
         );
@@ -88,6 +115,16 @@ async function checkApproval() {
             "/website-api/pairing/exchange/"
         );
 
+        if (response.status === 429 || response.status === 503 || data.transient) {
+            showState(
+                "Waiting for Approval",
+                "Temporary connection delay — continuing to check for mobile approval..."
+            );
+            isChecking = false;
+            pollingTimer = setTimeout(checkApproval, TRANSIENT_BACKOFF_MS);
+            return;
+        }
+
         if (response.status === 202 || data.status === "pending") {
             showState(
                 "Waiting for Approval",
@@ -95,7 +132,7 @@ async function checkApproval() {
             );
 
             isChecking = false;
-            pollingTimer = setTimeout(checkApproval, 2500);
+            pollingTimer = setTimeout(checkApproval, POLL_INTERVAL_MS);
             return;
         }
 
@@ -122,11 +159,18 @@ async function generateQR() {
     retryButton.disabled = true;
     showPlaceholder("Generating secure QR code...");
     showState("Connecting", "Generating your secure login request.");
+    if (countdownLabel) {
+        countdownLabel.textContent = "Generating QR code...";
+    }
 
     try {
-        const { data } = await postRequest(
+        const { response, data } = await postRequest(
             "/website-api/pairing/generate/"
         );
+
+        if (!response.ok) {
+            throw new Error(data.detail || "Unable to generate QR code.");
+        }
 
         if (!data.qr_image) {
             throw new Error("Backend did not return a QR image.");
@@ -150,9 +194,13 @@ async function generateQR() {
             1,
             Number(data.expires_in_seconds) || 300
         );
+        expiresAtMs = Date.now() + expiry * 1000;
+        updateCountdownText();
+        countdownTimer = setInterval(updateCountdownText, 1000);
 
         expiryTimer = setTimeout(() => {
             stopTimers();
+            updateCountdownText();
             showState(
                 "QR Code Expired",
                 "This login request has expired. Generate a new QR code."
@@ -161,10 +209,13 @@ async function generateQR() {
             retryButton.disabled = false;
         }, expiry * 1000);
 
-        pollingTimer = setTimeout(checkApproval, 2500);
+        pollingTimer = setTimeout(checkApproval, POLL_INTERVAL_MS);
 
     } catch (error) {
         stopTimers();
+        if (countdownLabel) {
+            countdownLabel.textContent = "Connection unavailable";
+        }
         showState("Connection Failed", error.message);
         showPlaceholder("Unable to generate QR code.");
         retryButton.disabled = false;

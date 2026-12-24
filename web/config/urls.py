@@ -5,6 +5,8 @@ from website import views
 
 
 urlpatterns = [
+    path("", views.root_redirect, name="root_redirect"),
+    path("login/", views.unified_login, name="unified_login"),
     path("django-admin/", admin.site.urls),
 
     # Admin
@@ -20,6 +22,16 @@ urlpatterns = [
         "admin-workshop-moderation/<int:workshop_id>/<str:action>/",
         views.admin_workshop_moderation_action,
         name="admin_workshop_moderation_action",
+    ),
+    path(
+        "admin-reapproval-requests/<int:request_id>/review/",
+        views.admin_reapproval_request_review,
+        name="admin_reapproval_request_review",
+    ),
+    path(
+        "admin-branch-manager-requests/<int:request_id>/review/",
+        views.admin_branch_manager_request_review,
+        name="admin_branch_manager_request_review",
     ),
 
     path("admin-logout/", views.admin_logout, name="admin_logout"),
@@ -66,6 +78,11 @@ urlpatterns = [
         name="workshop_application_live_status",
     ),
     path(
+        "workshop-reapproval/request/",
+        views.workshop_reapproval_request_create,
+        name="workshop_reapproval_request_create",
+    ),
+    path(
         "workshop-create/",
         views.workshop_create,
         name="workshop_create",
@@ -79,6 +96,26 @@ urlpatterns = [
     ),
 
     # Workshop Branches
+    path(
+        "workshop-branches/<int:workshop_id>/register/",
+        views.workshop_branch_register,
+        name="workshop_branch_register",
+    ),
+    path(
+        "workshop-branches/<int:branch_id>/assign-manager/",
+        views.workshop_branch_assign_manager,
+        name="workshop_branch_assign_manager",
+    ),
+    path(
+        "workshop-branches/<int:branch_id>/manager-invitations/create/",
+        views.workshop_branch_manager_invite,
+        name="workshop_branch_manager_invite",
+    ),
+    path(
+        "workshop-branches/manager-invitations/<int:invitation_id>/revoke/",
+        views.workshop_branch_manager_invitation_revoke,
+        name="workshop_branch_manager_invitation_revoke",
+    ),
     path(
         "workshop-branches/<int:workshop_id>/add/",
         views.workshop_branch_add,
@@ -276,6 +313,11 @@ urlpatterns = [
         name="workshop_invoice_bill_image_upload",
     ),
     path(
+        "workshop-billing/invoices/<int:invoice_id>/bill-image/view/",
+        views.workshop_invoice_bill_image_view,
+        name="workshop_invoice_bill_image_view",
+    ),
+    path(
         "workshop-billing/invoices/<int:invoice_id>/payments/add/",
         views.workshop_invoice_payment_add,
         name="workshop_invoice_payment_add",
@@ -324,6 +366,33 @@ urlpatterns = [
         "website-api/pairing/exchange/",
         views.pairing_exchange,
         name="pairing_exchange",
+    ),
+
+    # Branch Manager Invitation, Dashboard & Logout (uses single unified login)
+    path(
+        "branch-manager-invite/",
+        views.branch_manager_invite_accept,
+        name="branch_manager_invite_landing",
+    ),
+    path(
+        "branch-manager-invite/<str:token>/",
+        views.branch_manager_invite_accept,
+        name="branch_manager_invite_accept",
+    ),
+    path(
+        "branch-manager-login/",
+        views.branch_manager_login,
+        name="branch_manager_login",
+    ),
+    path(
+        "branch-manager-dashboard/",
+        views.branch_manager_dashboard,
+        name="branch_manager_dashboard",
+    ),
+    path(
+        "branch-manager-logout/",
+        views.branch_manager_logout,
+        name="branch_manager_logout",
     ),
 
     # Logout

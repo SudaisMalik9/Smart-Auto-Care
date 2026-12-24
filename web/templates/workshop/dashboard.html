@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Workshop Dashboard | Smart Auto Care</title>
+    <title>{% if is_branch_manager %}Branch Manager Dashboard{% else %}Workshop Dashboard{% endif %} | Smart Auto Care</title>
 
     <style>
         :root {
@@ -968,10 +968,163 @@
             background: #102A43;
         }
 
+        .reapproval-action button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .reapproval-status-box {
+            margin-top: 12px;
+            padding: 13px 15px;
+            border-radius: 9px;
+            border: 1px solid #E6A09B;
+            background: #FFFFFF;
+            color: #243447;
+        }
+
+        .reapproval-status-box.pending {
+            border-color: #F3C87B;
+            background: #FFF9EB;
+            color: #7A4B00;
+        }
+
+        .reapproval-status-box.rejected {
+            border-color: #E6A09B;
+            background: #FFF5F5;
+            color: #7A271A;
+        }
+
+        .reapproval-form {
+            margin-top: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .reapproval-form label {
+            font-size: 13px;
+            font-weight: 700;
+            color: #7A271A;
+        }
+
+        .reapproval-form textarea {
+            width: 100%;
+            min-height: 92px;
+            padding: 10px 12px;
+            border: 1px solid #D9A5A0;
+            border-radius: 8px;
+            background: #FFFFFF;
+            color: #243447;
+            font: inherit;
+            font-size: 13px;
+            resize: vertical;
+        }
+
+        .reapproval-form textarea:focus {
+            outline: 2px solid #1565C033;
+            border-color: #1565C0;
+        }
+
+        .reapproval-form-error {
+            display: none;
+            padding: 9px 11px;
+            border-radius: 7px;
+            background: #FFFFFF;
+            border: 1px solid #B42318;
+            color: #B42318;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .reapproval-form-error.show {
+            display: block;
+        }
+
         .reapproval-note {
             margin-top: 10px !important;
             font-size: 12px !important;
             color: #7A271A;
+        }
+
+        .bill-modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(16, 42, 67, 0.58);
+            backdrop-filter: blur(3px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            z-index: 10005;
+        }
+
+        .bill-modal-backdrop.open {
+            display: flex;
+        }
+
+        .bill-modal-dialog {
+            width: 100%;
+            max-width: 780px;
+            max-height: 90vh;
+            background: #FFFFFF;
+            border-radius: 14px;
+            box-shadow: 0 22px 55px rgba(16, 42, 67, 0.28);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .bill-modal-header {
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .bill-modal-header h3 {
+            color: var(--navy);
+            font-size: 16px;
+        }
+
+        .bill-modal-close {
+            width: 34px;
+            height: 34px;
+            border: 0;
+            border-radius: 8px;
+            background: #EDF3F9;
+            color: var(--navy);
+            font-size: 20px;
+            cursor: pointer;
+        }
+
+        .bill-modal-body {
+            padding: 18px 20px;
+            overflow-y: auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 260px;
+            background: #F8FAFC;
+        }
+
+        .bill-modal-body img {
+            max-width: 100%;
+            max-height: 60vh;
+            border-radius: 8px;
+            object-fit: contain;
+            box-shadow: 0 4px 16px rgba(16, 42, 67, 0.12);
+        }
+
+        .bill-modal-footer {
+            padding: 14px 20px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            flex-wrap: wrap;
+            background: #FFFFFF;
         }
 
 
@@ -1045,6 +1198,185 @@
             color: #94A3B8 !important;
             cursor: not-allowed;
         }
+
+        .backend-pending-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: #FFF8E6;
+            color: #854D0E;
+            border: 1px solid #F5D38C;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .branch-register-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 14px;
+            padding: 16px 18px;
+            margin: 12px 0 16px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #F0F7FF 0%, #F8FAFC 100%);
+            border: 1px solid #C9E0FA;
+        }
+
+        .branch-register-banner h4 {
+            color: var(--navy);
+            font-size: 15px;
+            margin-bottom: 4px;
+        }
+
+        .branch-register-banner p {
+            color: var(--muted);
+            font-size: 13px;
+            margin: 0;
+            line-height: 1.5;
+        }
+
+        .branch-register-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 11px 18px;
+            border-radius: 9px;
+            background: linear-gradient(135deg, #2563EB, #1565C0);
+            color: #FFFFFF;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 700;
+            box-shadow: 0 4px 12px rgba(21, 101, 192, 0.22);
+            white-space: nowrap;
+        }
+
+        .branch-register-btn:hover {
+            background: linear-gradient(135deg, #1D4ED8, #0D47A1);
+        }
+
+        .manager-summary-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding: 12px 15px;
+            margin-bottom: 16px;
+            border-radius: 10px;
+            background: #F8FAFC;
+            border: 1px solid var(--border);
+        }
+
+        .role-policy-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .role-policy-card {
+            background: #FFFFFF;
+            border: 1px solid var(--border);
+            border-top: 3px solid var(--blue);
+            border-radius: 10px;
+            padding: 14px 16px;
+        }
+
+        .role-policy-card h4 {
+            color: var(--navy);
+            font-size: 14px;
+            margin-bottom: 5px;
+        }
+
+        .role-policy-card p {
+            color: var(--muted);
+            font-size: 12px;
+            line-height: 1.55;
+            margin: 0;
+        }
+
+        .branch-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: #E8F2FF;
+            color: #0D47A1;
+            border: 1px solid #C5DEFF;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .staff-filter-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 14px;
+        }
+
+        .staff-filter-bar input,
+        .staff-filter-bar select {
+            padding: 9px 12px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font: inherit;
+            font-size: 13px;
+            background: #FFFFFF;
+            color: var(--text);
+        }
+
+        .staff-filter-bar input {
+            flex: 1;
+            min-width: 220px;
+        }
+
+        .heading-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .edit-icon-btn {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            border: 1px solid #C5DEFF;
+            background: #EAF2FC;
+            color: var(--primary);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+        }
+
+        .edit-icon-btn:hover {
+            background: var(--primary);
+            color: #FFFFFF;
+            border-color: var(--primary);
+        }
+
+        .edit-icon-btn:active {
+            transform: translateY(1px);
+        }
+
+        .profile-modal-body {
+            padding: 20px 22px;
+            overflow-y: auto;
+            background: #FFFFFF;
+        }
+
+        @media (max-width: 820px) {
+            .role-policy-grid {
+                grid-template-columns: 1fr;
+            }
+        }
     </style>
 </head>
 
@@ -1054,14 +1386,14 @@
     <aside class="sidebar">
         <div class="brand">
             <h2>Smart Auto Care</h2>
-            <span>Workshop Management Portal</span>
+            <span>{% if is_branch_manager %}Branch Management Portal{% else %}Workshop Management Portal{% endif %}</span>
         </div>
 
-        <p class="nav-heading">WORKSHOP PANEL</p>
+        <p class="nav-heading">{% if is_branch_manager %}BRANCH PANEL{% else %}WORKSHOP PANEL{% endif %}</p>
 
-        <nav aria-label="Workshop navigation">
+        <nav aria-label="{% if is_branch_manager %}Branch{% else %}Workshop{% endif %} navigation">
             <a href="#overview" class="nav-item active">Home / Overview</a>
-            <a href="#workshop-management" class="nav-item">Workshop Management</a>
+            <a href="#workshop-management" class="nav-item">{% if is_branch_manager %}Branch Management{% else %}Workshop Management{% endif %}</a>
             <a href="#bookings" class="nav-item">Bookings</a>
             <a href="#jobs" class="nav-item">Jobs</a>
             <a href="#services" class="nav-item">Services</a>
@@ -1076,8 +1408,8 @@
         </nav>
 
         <div class="sidebar-note">
-            <p>Workshop Owner Portal</p>
-            <p>Connected to shared backend.</p>
+            <p>{% if is_branch_manager %}Branch Manager Portal{% else %}Workshop Owner Portal{% endif %}</p>
+            <p>Smart Auto Care</p>
         </div>
     </aside>
 
@@ -1085,8 +1417,8 @@
 
         <header class="topbar">
             <div>
-                <h1>Workshop Dashboard</h1>
-                <p>Manage your workshop activities in one place.</p>
+                <h1>{% if is_branch_manager %}Branch Manager Dashboard{% else %}Workshop Dashboard{% endif %}</h1>
+                <p>{% if is_branch_manager %}Manage your assigned branch operations in one place.{% else %}Manage your workshop activities in one place.{% endif %}</p>
             </div>
 
             <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
@@ -1094,7 +1426,7 @@
                     <span class="live-sync-dot"></span>
                     <span id="workshopLiveSyncText">Live Sync</span>
                 </span>
-                <form method="POST" action="{% url 'website_logout' %}">
+                <form method="POST" action="{{ portal_logout_url }}">
                     {% csrf_token %}
                     <button type="submit" class="logout-button">Logout</button>
                 </form>
@@ -1106,29 +1438,34 @@
                 Welcome,
                 {% if website_user.first_name %}
                     {{ website_user.first_name }}
+                {% elif is_branch_manager %}
+                    Branch Manager
                 {% else %}
                     Workshop Owner
                 {% endif %}!
             </h2>
             <p>
-                Manage your workshop, branches, services and customer
-                appointments using the shared Smart Auto Care backend.
+                {% if is_branch_manager %}
+                    Manage your assigned branch services, bookings, repair jobs, staff, billing, and customer messages in one place.
+                {% else %}
+                    Manage your workshop, branches, services, and customer appointments in one place.
+                {% endif %}
             </p>
         </section>
 
         {{ suspension_status|json_script:"initial-suspension-data" }}
         <div id="workshopSuspensionBannerSlot">
-        {% if suspension_status %}
+        {% if suspension_status and not is_branch_manager %}
             <section class="suspension-banner"
                      id="workshopSuspensionBanner"
                      data-until="{{ suspension_status.suspension_until|default:'' }}"
-                     data-indefinite="{{ suspension_status.indefinite|yesno:'true,false' }}">
+                     data-indefinite="{% if suspension_status.indefinite or suspension_status.suspension_is_indefinite %}true{% else %}false{% endif %}">
                 <h2>Workshop Suspended</h2>
                 <p>Your workshop has been suspended.</p>
                 <p><strong>Workshop:</strong> {{ suspension_status.name }}</p>
-                <p><strong>Reason:</strong> {{ suspension_status.reason|default:"No reason provided." }}</p>
+                <p><strong>Reason:</strong> {% if suspension_status.reason %}{{ suspension_status.reason }}{% elif suspension_status.suspension_reason %}{{ suspension_status.suspension_reason }}{% else %}No reason provided.{% endif %}</p>
 
-                {% if suspension_status.indefinite %}
+                {% if suspension_status.indefinite or suspension_status.suspension_is_indefinite %}
                     <p class="suspension-time">Suspension duration: Indefinite &mdash; No expiry</p>
                 {% else %}
                     <p class="suspension-time">
@@ -1139,13 +1476,42 @@
 
                 <p>You cannot perform restricted workshop operations while this suspension is active.</p>
 
-                <div class="reapproval-action">
+                <div class="reapproval-action" id="workshopReapprovalSection">
                     <h3>Request Re-Approval</h3>
-                    <p>Contact the Admin to request a review of your workshop suspension.</p>
-                    <button type="button" onclick="alert('Your request has NOT been submitted. Backend API integration is pending.')">
-                        Request Re-Approval
-                    </button>
-                    <p class="reapproval-note">Request submission is pending backend API integration. This button does not send a request yet.</p>
+                    {% if suspension_status.latest_reapproval_request and suspension_status.latest_reapproval_request.status == "PENDING" %}
+                        <div class="reapproval-status-box pending">
+                            <p><span class="status status-pending">PENDING ADMIN REVIEW</span></p>
+                            <p style="margin-top:8px;"><strong>Your submitted appeal:</strong> {{ suspension_status.latest_reapproval_request.message }}</p>
+                            {% if suspension_status.latest_reapproval_request.created_at %}
+                                <p style="margin-top:6px;font-size:12px;color:#7A4B00;"><strong>Submitted:</strong> {{ suspension_status.latest_reapproval_request.created_at }}</p>
+                            {% endif %}
+                            <p class="reapproval-note" style="color:#7A4B00;">Your re-approval request has been sent to the Admin. This page updates automatically once reviewed.</p>
+                        </div>
+                    {% else %}
+                        {% if suspension_status.latest_reapproval_request and suspension_status.latest_reapproval_request.status == "REJECTED" %}
+                            <div class="reapproval-status-box rejected">
+                                <p><span class="status status-inactive">PREVIOUS REQUEST REJECTED</span></p>
+                                {% if suspension_status.latest_reapproval_request.admin_note %}
+                                    <p style="margin-top:8px;"><strong>Admin Note:</strong> {{ suspension_status.latest_reapproval_request.admin_note }}</p>
+                                {% endif %}
+                                {% if suspension_status.latest_reapproval_request.reviewed_at %}
+                                    <p style="margin-top:6px;font-size:12px;"><strong>Reviewed:</strong> {{ suspension_status.latest_reapproval_request.reviewed_at }}</p>
+                                {% endif %}
+                                <p style="margin-top:6px;font-size:12px;">You may address the feedback above and submit a new re-approval appeal below.</p>
+                            </div>
+                        {% endif %}
+                        <p>Explain the corrective steps you have taken to request an Admin review and reactivation of your workshop.</p>
+                        <form id="reapprovalRequestForm" class="reapproval-form" method="POST" action="{% url 'workshop_reapproval_request_create' %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="workshop" value="{% if suspension_status.workshop_id %}{{ suspension_status.workshop_id }}{% else %}{{ suspension_status.id }}{% endif %}">
+                            <label for="reapprovalMessageInput">Re-Approval Explanation *</label>
+                            <textarea id="reapprovalMessageInput" name="message" maxlength="2000" required placeholder="Explain what has been fixed and why your workshop should be reactivated..."></textarea>
+                            <div id="reapprovalFormError" class="reapproval-form-error" role="alert"></div>
+                            <div>
+                                <button type="submit" id="reapprovalSubmitBtn">Submit Re-Approval Request</button>
+                            </div>
+                        </form>
+                    {% endif %}
                 </div>
             </section>
         {% endif %}
@@ -1176,14 +1542,19 @@
         <section class="dashboard-section active" id="overview">
             <div class="section-heading">
                 <div>
-                    <h2>Workshop Overview</h2>
+                    <h2>{% if is_branch_manager %}Branch Overview{% else %}Workshop Overview{% endif %}</h2>
                     <p class="section-description">
-                        Summary based on your actual workshop records.
+                        {% if is_branch_manager %}
+                            Summary based on your assigned branch records.
+                        {% else %}
+                            Summary based on your actual workshop records.
+                        {% endif %}
                     </p>
                 </div>
             </div>
 
             <div class="cards">
+                {% if not is_branch_manager %}
                 <article class="card">
                     <p class="card-label">Total Workshops</p>
                     <p class="card-value">{{ total_workshops|default:0 }}</p>
@@ -1191,12 +1562,17 @@
                         Workshops registered under your account.
                     </p>
                 </article>
+                {% endif %}
 
                 <article class="card">
-                    <p class="card-label">Total Branches</p>
+                    <p class="card-label">{% if is_branch_manager %}Assigned Branches{% else %}Total Branches{% endif %}</p>
                     <p class="card-value">{{ total_branches|default:0 }}</p>
                     <p class="card-description">
-                        Branches belonging to your workshops.
+                        {% if is_branch_manager %}
+                            Branches assigned to your account.
+                        {% else %}
+                            Branches belonging to your workshops.
+                        {% endif %}
                     </p>
                 </article>
 
@@ -1247,13 +1623,18 @@
                 </div>
 
                 <div class="panel">
-                    <h3>Mechanics &amp; Staff</h3>
+                    <h3>{% if is_branch_manager %}Mechanics &amp; Staff{% else %}Mechanics, Staff &amp; Branch Managers{% endif %}</h3>
                     <p>
-                        Invite mechanics by email, manage staff roles, departments,
-                        working hours, and pending invitations ({{ total_pending_invitations|default:0 }} pending).
+                        {% if is_branch_manager %}
+                            Invite and manage mechanics &amp; staff for your assigned branch
+                            ({{ total_staff|default:0 }} staff &middot; {{ total_pending_invitations|default:0 }} pending invitations).
+                        {% else %}
+                            Assign a Branch Manager to each branch and view all mechanics &amp; staff across every branch
+                            ({{ total_staff|default:0 }} staff &middot; {{ total_pending_invitations|default:0 }} pending invitations).
+                        {% endif %}
                     </p>
                     <a href="#mechanics" class="status status-primary"
-                       style="text-decoration:none;">Manage Staff</a>
+                       style="text-decoration:none;">{% if is_branch_manager %}Manage Staff{% else %}View Staff &amp; Managers{% endif %}</a>
                 </div>
 
                 <div class="panel">
@@ -1280,13 +1661,17 @@
             </div>
         </section>
 
-        <!-- Workshop Profile -->
+        <!-- Workshop / Branch Management -->
         <section class="dashboard-section" id="workshop-management">
             <div class="section-heading">
                 <div>
-                    <h2>Workshop Management</h2>
+                    <h2>{% if is_branch_manager %}Branch Management{% else %}Workshop Management{% endif %}</h2>
                     <p class="section-description">
-                        Your workshop information and registered branches.
+                        {% if is_branch_manager %}
+                            Your assigned branch details, departments, and weekly operating hours.
+                        {% else %}
+                            Your workshop information and registered branches.
+                        {% endif %}
                     </p>
                 </div>
             </div>
@@ -1294,14 +1679,31 @@
             {% if workshops %}
                 {% for workshop in workshops %}
                     <div class="panel">
+                        {% if not is_branch_manager %}
                         <div class="branch-heading">
                             <h3>{{ workshop.name|default:"Unnamed Workshop" }}</h3>
 
-                            {% if workshop.is_active %}
-                                <span class="status status-active">Active</span>
-                            {% else %}
-                                <span class="status status-inactive">Inactive</span>
-                            {% endif %}
+                            <div class="heading-actions">
+                                {% if workshop.is_active %}
+                                    <span class="status status-active">Active</span>
+                                {% else %}
+                                    <span class="status status-inactive">Inactive</span>
+                                {% endif %}
+                                <button type="button"
+                                        class="edit-icon-btn open-edit-workshop-btn"
+                                        title="Edit Workshop Profile"
+                                        aria-label="Edit Workshop Profile"
+                                        data-edit-url="{% url 'workshop_profile_edit' workshop.id %}"
+                                        data-name="{{ workshop.name|default:'' }}"
+                                        data-email="{{ workshop.email|default:'' }}"
+                                        data-phone="{{ workshop.phone|default:'' }}"
+                                        data-description="{{ workshop.description|default:'' }}">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M12 20h9"></path>
+                                        <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                                    </svg>
+                                </button>
+                            </div>
                         </div>
 
                         <div class="detail-grid">
@@ -1333,163 +1735,51 @@
                                 </span>
                             </div>
                         </div>
-
-                        <details class="service-edit-details">
-                            <summary>Edit Workshop Profile</summary>
-
-                            <div class="service-form-panel">
-                                <h4>Update Workshop Information</h4>
-
-                                <form method="POST"
-                                      action="{% url 'workshop_profile_edit' workshop.id %}">
-                                    {% csrf_token %}
-
-                                    <div class="service-form-grid">
-                                        <div class="service-form-field">
-                                            <label for="profile-name-{{ workshop.id }}">
-                                                Workshop Name
-                                            </label>
-                                            <input type="text"
-                                                   id="profile-name-{{ workshop.id }}"
-                                                   name="name"
-                                                   value="{{ workshop.name|default:'' }}"
-                                                   maxlength="255"
-                                                   required>
-                                        </div>
-
-                                        <div class="service-form-field">
-                                            <label for="profile-email-{{ workshop.id }}">
-                                                Email
-                                            </label>
-                                            <input type="email"
-                                                   id="profile-email-{{ workshop.id }}"
-                                                   name="email"
-                                                   value="{{ workshop.email|default:'' }}">
-                                        </div>
-
-                                        <div class="service-form-field">
-                                            <label for="profile-phone-{{ workshop.id }}">
-                                                Phone
-                                            </label>
-                                            <input type="text"
-                                                   id="profile-phone-{{ workshop.id }}"
-                                                   name="phone"
-                                                   value="{{ workshop.phone|default:'' }}">
-                                        </div>
-
-                                        <div class="service-form-field full-width">
-                                            <label for="profile-description-{{ workshop.id }}">
-                                                Description
-                                            </label>
-                                            <textarea id="profile-description-{{ workshop.id }}"
-                                                      name="description">{{ workshop.description|default:'' }}</textarea>
-                                        </div>
-                                    </div>
-
-                                    <div class="service-form-actions">
-                                        <button type="submit" class="service-action-button">
-                                            Save Profile Changes
-                                        </button>
-                                    </div>
-                                </form>
-                            </div>
-                        </details>
+                        {% else %}
+                        <div class="branch-heading">
+                            <h3>{{ workshop.name|default:"Assigned Workshop" }}</h3>
+                            <span class="status status-primary">Assigned Branch Scope</span>
+                        </div>
+                        {% endif %}
 
                         <!-- Branch Management -->
                         <div style="margin-top: 22px;">
                             <div class="branch-heading">
-                                <h3>Workshop Branches</h3>
+                                <h3>{% if is_branch_manager %}Assigned Branch{% else %}Workshop Branches{% endif %}</h3>
                                 <span class="status status-primary">
-                                    {{ workshop.branches|length }} Branches
+                                    {{ workshop.branches|length }} {% if workshop.branches|length == 1 %}Branch{% else %}Branches{% endif %}
                                 </span>
                             </div>
 
-                            <!-- Add Branch -->
-                                <details class="service-edit-details">
-                                    <summary>Add New Branch</summary>
+                            {% if not is_branch_manager %}
+                            <!-- Register a New Branch (Workshop Owner Only) -->
+                            <div class="branch-register-banner">
+                                <div>
+                                    <h4>Register a New Branch</h4>
+                                    <p>
+                                        Submit a new branch registration linked to <strong>{{ workshop.name }}</strong>, assign a Branch Manager, and send it to Admin for approval.
+                                        Once approved, an email notification will be sent to the assigned Branch Manager.
+                                    </p>
+                                </div>
+                                <a href="{% url 'workshop_branch_register' workshop.id %}"
+                                   class="branch-register-btn"
+                                   id="registerNewBranchBtn-{{ workshop.id }}">
+                                    + Register a New Branch
+                                </a>
+                            </div>
 
-                                    <div class="service-form-panel">
-                                        <h4>Register a New Workshop Branch</h4>
-
-                                        <form method="POST"
-                                              action="{% url 'workshop_branch_add' workshop.id %}">
-                                            {% csrf_token %}
-
-                                            <div class="service-form-grid">
-                                                <div class="service-form-field">
-                                                    <label for="branch-name-{{ workshop.id }}">
-                                                        Branch Name
-                                                    </label>
-                                                    <input type="text"
-                                                           id="branch-name-{{ workshop.id }}"
-                                                           name="name"
-                                                           maxlength="150"
-                                                           required
-                                                           placeholder="e.g. Main Branch">
-                                                </div>
-
-                                                <div class="service-form-field">
-                                                    <label for="branch-city-{{ workshop.id }}">
-                                                        City
-                                                    </label>
-                                                    <input type="text"
-                                                           id="branch-city-{{ workshop.id }}"
-                                                           name="city"
-                                                           maxlength="100"
-                                                           placeholder="Enter city">
-                                                </div>
-
-                                                <div class="service-form-field full-width">
-                                                    <label for="branch-address-{{ workshop.id }}">
-                                                        Address
-                                                    </label>
-                                                    <textarea id="branch-address-{{ workshop.id }}"
-                                                              name="address"
-                                                              placeholder="Enter complete branch address"></textarea>
-                                                </div>
-
-                                                <div class="service-form-field">
-                                                    <label for="branch-phone-{{ workshop.id }}">
-                                                        Phone
-                                                    </label>
-                                                    <input type="text"
-                                                           id="branch-phone-{{ workshop.id }}"
-                                                           name="phone"
-                                                           maxlength="30"
-                                                           placeholder="Enter branch phone">
-                                                </div>
-
-                                                <div class="service-form-field">
-                                                    <label for="branch-email-{{ workshop.id }}">
-                                                        Email
-                                                    </label>
-                                                    <input type="email"
-                                                           id="branch-email-{{ workshop.id }}"
-                                                           name="email"
-                                                           placeholder="branch@example.com">
-                                                </div>
-
-                                                <div class="service-form-field full-width">
-                                                    <div class="branch-checkbox-field">
-                                                        <input type="checkbox"
-                                                               id="branch-primary-{{ workshop.id }}"
-                                                               name="is_primary">
-                                                        <label for="branch-primary-{{ workshop.id }}">
-                                                            Set as Primary Branch
-                                                        </label>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div class="service-form-actions">
-                                                <button type="submit"
-                                                        class="service-action-button">
-                                                    Add Branch
-                                                </button>
-                                            </div>
-                                        </form>
-                                    </div>
-                                </details>
+                            <!-- Pending Branch Registrations Tracker (Backend API Pending) -->
+                            <div class="subpanel-box" style="margin-bottom: 16px;">
+                                <div class="branch-heading" style="margin-bottom: 8px;">
+                                    <h4 style="margin:0;">Branch Registration Applications (Pending Admin Approval)</h4>
+                                    <span class="backend-pending-tag">Backend API Pending</span>
+                                </div>
+                                <p style="font-size: 13px; color: var(--muted); margin: 0;">
+                                    New branch registrations submitted for <strong>{{ workshop.name }}</strong> and their Admin approval / Branch Manager email status will appear here once
+                                    <code>GET /api/workshops/{{ workshop.id }}/branch-applications/</code> is implemented on the backend.
+                                </p>
+                            </div>
+                            {% endif %}
 
                             {% if workshop.branches %}
                                 {% for branch in workshop.branches %}
@@ -1546,9 +1836,111 @@
                                                     {{ branch.email|default:"Not provided" }}
                                                 </span>
                                             </div>
+
+                                            {% if not is_branch_manager %}
+                                            <div class="detail-item" style="grid-column: 1 / -1;">
+                                                <span class="detail-label">Assigned Branch Manager</span>
+                                                <span class="detail-value">
+                                                    {% if branch.assigned_manager_name %}
+                                                        <strong>{{ branch.assigned_manager_name }}</strong>
+                                                        {% if branch.assigned_manager_email %}({{ branch.assigned_manager_email }}){% endif %}
+                                                    {% else %}
+                                                        Not assigned yet
+                                                    {% endif %}
+                                                </span>
+                                            </div>
+                                            {% endif %}
                                         </div>
 
-                                        <!-- Edit and Deactivate Branch -->
+                                        {% if branch.is_active and not is_branch_manager %}
+                                            {# Invite Branch Manager by Email (Workshop Owner Only) #}
+                                            <div class="subpanel-box" style="margin-top: 14px;">
+                                                <div class="branch-heading" style="margin-bottom: 8px;">
+                                                    <h4 style="margin:0;">Invite Branch Manager for {{ branch.name }}</h4>
+                                                    {% if manager_invitations_api_pending %}
+                                                        <span class="backend-pending-tag">Backend API Pending</span>
+                                                    {% else %}
+                                                        <span class="status status-primary">{{ branch.manager_invitations|length }} Invitations</span>
+                                                    {% endif %}
+                                                </div>
+                                                <p style="font-size: 12.5px; color: var(--muted); margin-bottom: 12px;">
+                                                    Enter the email address of the person you want to assign as Branch Manager for <strong>{{ branch.name }}</strong>.
+                                                    They will receive a unique expiring invitation link (opens on Website or Mobile App) to sign in or create an account, followed by Admin approval.
+                                                </p>
+                                                <form method="POST" action="{% url 'workshop_branch_manager_invite' branch.id %}">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="next_section" value="workshop-management">
+                                                    <div class="service-form-grid">
+                                                        <div class="service-form-field full-width">
+                                                            <label for="wm-bm-invite-email-{{ branch.id }}">Branch Manager Email Address *</label>
+                                                            <input type="email"
+                                                                   id="wm-bm-invite-email-{{ branch.id }}"
+                                                                   name="email"
+                                                                   required
+                                                                   placeholder="branch.manager@example.com">
+                                                        </div>
+                                                    </div>
+                                                    <div class="service-form-actions">
+                                                        <button type="submit" class="service-action-button">Send Branch Manager Invitation</button>
+                                                    </div>
+                                                </form>
+
+                                                {% if branch.manager_invitations %}
+                                                    <div class="table-wrap" style="margin-top: 14px;">
+                                                        <table>
+                                                            <thead>
+                                                                <tr>
+                                                                    <th>Invited Email</th>
+                                                                    <th>Status</th>
+                                                                    <th>Expires</th>
+                                                                    <th>Invitation Link / Actions</th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                {% for inv in branch.manager_invitations %}
+                                                                    <tr>
+                                                                        <td>
+                                                                            <strong>{{ inv.email }}</strong>
+                                                                            {% if inv.admin_note %}
+                                                                                <div style="font-size:11px;color:#B42318;margin-top:3px;">Admin Note: {{ inv.admin_note }}</div>
+                                                                            {% endif %}
+                                                                        </td>
+                                                                        <td>
+                                                                            {% if inv.status == "APPROVED" or inv.status == "ACCEPTED" %}
+                                                                                <span class="status status-active">{{ inv.status_display|default:inv.status }}</span>
+                                                                            {% elif inv.status == "REJECTED" or inv.status == "EXPIRED" or inv.status == "REVOKED" %}
+                                                                                <span class="status status-inactive">{{ inv.status_display|default:inv.status }}</span>
+                                                                            {% else %}
+                                                                                <span class="status status-pending">{{ inv.status_display|default:inv.status }}</span>
+                                                                            {% endif %}
+                                                                        </td>
+                                                                        <td>{{ inv.expires_at|default:"—" }}</td>
+                                                                        <td>
+                                                                            <div class="inline-actions" style="margin-top:0;">
+                                                                                {% if inv.invite_url %}
+                                                                                    <a href="{{ inv.invite_url }}" target="_blank" rel="noopener" class="status status-primary" style="text-decoration:none;">Open Invite Link</a>
+                                                                                {% endif %}
+                                                                                {% if inv.status == "PENDING" %}
+                                                                                    <form method="POST"
+                                                                                          action="{% url 'workshop_branch_manager_invitation_revoke' inv.id %}"
+                                                                                          onsubmit="return confirm('Revoke this Branch Manager invitation?');">
+                                                                                        {% csrf_token %}
+                                                                                        <input type="hidden" name="next_section" value="workshop-management">
+                                                                                        <button type="submit" class="service-action-button service-deactivate-button compact-btn">Revoke</button>
+                                                                                    </form>
+                                                                                {% endif %}
+                                                                            </div>
+                                                                        </td>
+                                                                    </tr>
+                                                                {% endfor %}
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+                                                {% endif %}
+                                            </div>
+                                        {% endif %}
+
+                                        {# Edit Branch Details (Deactivate Branch is owner-only below) #}
                                         {% if branch.is_active %}
                                             <details class="service-edit-details">
                                                 <summary>Edit Branch Details</summary>
@@ -1613,6 +2005,7 @@
                                                                        value="{{ branch.email|default:'' }}">
                                                             </div>
 
+                                                            {% if not is_branch_manager %}
                                                             <div class="service-form-field full-width">
                                                                 <div class="branch-checkbox-field">
                                                                     <input type="checkbox"
@@ -1624,6 +2017,9 @@
                                                                     </label>
                                                                 </div>
                                                             </div>
+                                                            {% elif branch.is_primary %}
+                                                            <input type="hidden" name="is_primary" value="on">
+                                                            {% endif %}
                                                         </div>
 
                                                         <div class="service-form-actions">
@@ -1636,6 +2032,7 @@
                                                 </div>
                                             </details>
 
+                                            {% if not is_branch_manager %}
                                             <form method="POST"
                                                   action="{% url 'workshop_branch_deactivate' branch.id %}"
                                                   style="margin-top: 12px;"
@@ -1647,6 +2044,7 @@
                                                     Deactivate Branch
                                                 </button>
                                             </form>
+                                            {% endif %}
                                         {% endif %}
 
                                         <div style="margin-top: 20px;">
@@ -1847,17 +2245,23 @@
                     </div>
                 {% endfor %}
 
-                        {% else %}
+            {% else %}
                 <div class="empty-state">
                     {% if api_errors %}
-                        Workshop information could not be loaded.
+                        {% if is_branch_manager %}
+                            Branch information could not be loaded.
+                        {% else %}
+                            Workshop information could not be loaded.
+                        {% endif %}
                         Please check your backend connection.
+                    {% elif is_branch_manager %}
+                        No assigned branch is linked to your account yet.
                     {% else %}
                         No workshops have been registered under your account yet.
                     {% endif %}
                 </div>
 
-{% if not api_errors %}
+{% if not api_errors and not is_branch_manager %}
     <div class="panel" style="margin-top: 18px;">
         <h3>Workshop Not Available</h3>
         <p class="section-description">
@@ -2864,12 +3268,134 @@
         <section class="dashboard-section" id="mechanics">
             <div class="section-heading">
                 <div>
-                    <h2>Mechanics &amp; Staff</h2>
+                    <h2>{% if is_branch_manager %}Mechanics &amp; Staff{% else %}Mechanics, Staff &amp; Branch Managers{% endif %}</h2>
                     <p class="section-description">
-                        Manage branch staff, invite mechanics, update positions and departments, and configure staff working hours.
+                        {% if is_branch_manager %}
+                            Invite and manage mechanics, staff positions, departments, and working hours for your assigned branch.
+                        {% else %}
+                            Assign a Branch Manager to each branch and manage mechanics &amp; staff across every branch of your workshop.
+                        {% endif %}
                     </p>
                 </div>
             </div>
+
+            {% if not is_branch_manager %}
+            <!-- Role Access Hierarchy Summary -->
+            <div class="role-policy-grid">
+                <div class="role-policy-card">
+                    <h4>Workshop Owner (You)</h4>
+                    <p>
+                        Register new branches, assign a Branch Manager to each branch, and oversee all branches, managers, mechanics, and staff in one place.
+                    </p>
+                </div>
+                <div class="role-policy-card" style="border-top-color:#D97706;">
+                    <h4>Branch Manager</h4>
+                    <p>
+                        Signs in through the same login page and manages daily operations for their assigned branch without adding or registering new branches.
+                    </p>
+                </div>
+                <div class="role-policy-card" style="border-top-color:#15803D;">
+                    <h4>Mechanics &amp; Staff</h4>
+                    <p>
+                        Saved under their assigned branch so the Workshop Owner can clearly see which branch every mechanic and staff member belongs to.
+                    </p>
+                </div>
+            </div>
+
+            <!-- All-Branches Mechanics & Staff Overview Table -->
+            <div class="panel">
+                <div class="branch-heading">
+                    <div>
+                        <h3 style="margin-bottom:3px;">All Mechanics &amp; Staff Across All Branches</h3>
+                        <p style="font-size:13px;color:var(--muted);margin:0;">
+                            Every mechanic and staff member clearly tagged with their assigned branch and Branch Manager.
+                        </p>
+                    </div>
+                    <span class="status status-primary">
+                        {{ all_staff_overview|length }} Total Staff &middot; {{ all_branches_flat|length }} Branches
+                    </span>
+                </div>
+
+                {% if all_staff_overview %}
+                    <div class="staff-filter-bar">
+                        <input type="search"
+                               id="ownerStaffSearchInput"
+                               placeholder="Search mechanic/staff name, email, role, or branch..."
+                               aria-label="Search mechanics and staff">
+                        <select id="ownerStaffBranchFilter" aria-label="Filter by branch">
+                            <option value="ALL">All Branches ({{ all_branches_flat|length }})</option>
+                            {% for br in all_branches_flat %}
+                                <option value="{{ br.id }}">{{ br.workshop_name }} &mdash; {{ br.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Mechanic / Staff</th>
+                                    <th>Assigned Branch</th>
+                                    <th>Branch Manager</th>
+                                    <th>Role / Position</th>
+                                    <th>Departments</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ownerAllStaffTableBody">
+                                {% for member in all_staff_overview %}
+                                    <tr data-branch-id="{{ member.branch_id }}"
+                                        data-search="{{ member.display_name|lower }} {{ member.email|default:''|lower }} {{ member.username|default:''|lower }} {{ member.branch_name|lower }} {{ member.position|default:''|lower }} {{ member.branch_manager_name|default:''|lower }}">
+                                        <td>
+                                            <strong>{{ member.display_name|default:"Staff Member" }}</strong>
+                                            <div style="font-size:12px;color:var(--muted);">
+                                                {{ member.email|default:"No email" }}
+                                                {% if member.username %} &middot; @{{ member.username }}{% endif %}
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span class="branch-pill">{{ member.branch_name }}</span>
+                                            <div style="font-size:11px;color:var(--muted);margin-top:4px;">
+                                                {{ member.workshop_name }}{% if member.branch_city %} &middot; {{ member.branch_city }}{% endif %}
+                                            </div>
+                                        </td>
+                                        <td>
+                                            {% if member.branch_manager_name %}
+                                                {{ member.branch_manager_name }}
+                                            {% else %}
+                                                <span style="font-size:12px;color:#854D0E;">Unassigned (Pending API)</span>
+                                            {% endif %}
+                                        </td>
+                                        <td><span class="status status-primary">{{ member.position|default:"STAFF" }}</span></td>
+                                        <td>
+                                            {% if member.department_names %}
+                                                {{ member.department_names|join:", " }}
+                                            {% else %}
+                                                &mdash;
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if member.is_active %}
+                                                <span class="status status-active">Active</span>
+                                            {% else %}
+                                                <span class="status status-inactive">Inactive</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="ownerAllStaffFilterEmpty" class="empty-state" style="display:none;margin-top:12px;">
+                        No mechanics or staff match the selected branch or search filter.
+                    </div>
+                {% else %}
+                    <div class="empty-state">
+                        No mechanics or staff members are currently registered across your branches.
+                    </div>
+                {% endif %}
+            </div>
+            {% endif %}
 
             {% if invitations_error %}
                 <div class="info-notice">{{ invitations_error }}</div>
@@ -2890,30 +3416,77 @@
                                 </span>
                             </div>
 
-                            <!-- Invite Mechanic -->
-                            {% if branch.is_active %}
-                                <div class="service-form-panel" style="margin-bottom: 18px;">
-                                    <h4>Invite Mechanic to {{ branch.name }}</h4>
-                                    <form method="POST" action="{% url 'workshop_staff_invite' branch.id %}">
-                                        {% csrf_token %}
-                                        <div class="service-form-grid">
-                                            <div class="service-form-field">
-                                                <label for="invite-email-{{ branch.id }}">Mechanic Email Address *</label>
-                                                <input type="email"
-                                                       id="invite-email-{{ branch.id }}"
-                                                       name="email"
-                                                       required
-                                                       placeholder="mechanic@example.com">
-                                            </div>
-                                        </div>
-                                        <div class="service-form-actions">
-                                            <button type="submit" class="service-action-button">Send Invitation</button>
-                                        </div>
-                                    </form>
+                            {% if not is_branch_manager %}
+                            {# Branch Manager Invitation Bar (Workshop Owner Only) #}
+                            <div class="manager-summary-bar">
+                                <div>
+                                    <span style="font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);font-weight:700;display:block;margin-bottom:3px;">
+                                        Assigned Branch Manager ({{ branch.name }})
+                                    </span>
+                                    {% if branch.assigned_manager_name %}
+                                        <strong style="color:var(--navy);">{{ branch.assigned_manager_name }}</strong>
+                                        {% if branch.assigned_manager_email %}
+                                            <span style="font-size:12px;color:var(--muted);">({{ branch.assigned_manager_email }})</span>
+                                        {% endif %}
+                                    {% else %}
+                                        <strong style="color:#854D0E;">No Branch Manager Assigned</strong>
+                                    {% endif %}
                                 </div>
+                                {% if branch.is_active %}
+                                    <details class="service-edit-details" style="margin:0;border:0;padding:0;">
+                                        <summary style="margin:0;">Invite Branch Manager</summary>
+                                        <div class="service-form-panel" style="margin-top:10px;min-width:290px;">
+                                            <div class="branch-heading" style="margin-bottom:8px;">
+                                                <h4 style="margin:0;">Invite Branch Manager for {{ branch.name }}</h4>
+                                                {% if manager_invitations_api_pending %}
+                                                    <span class="backend-pending-tag">Backend API Pending</span>
+                                                {% endif %}
+                                            </div>
+                                            <form method="POST" action="{% url 'workshop_branch_manager_invite' branch.id %}">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="next_section" value="mechanics">
+                                                <div class="service-form-grid">
+                                                    <div class="service-form-field full-width">
+                                                        <label for="mech-bm-email-{{ branch.id }}">Branch Manager Email Address *</label>
+                                                        <input type="email" id="mech-bm-email-{{ branch.id }}" name="email" required placeholder="branch.manager@example.com">
+                                                    </div>
+                                                </div>
+                                                <div class="service-form-actions">
+                                                    <button type="submit" class="service-action-button">Send Invitation</button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    </details>
+                                {% endif %}
+                            </div>
                             {% endif %}
 
-                            <h3 style="margin-bottom: 10px;">Staff Members</h3>
+                            {% if branch.is_active %}
+                                <details class="service-edit-details" style="margin-bottom: 18px;">
+                                    <summary>Invite Mechanic to {{ branch.name }}</summary>
+                                    <div class="service-form-panel" style="margin-top: 10px;">
+                                        <h4>Invite Mechanic to {{ branch.name }}</h4>
+                                        <form method="POST" action="{% url 'workshop_staff_invite' branch.id %}">
+                                            {% csrf_token %}
+                                            <div class="service-form-grid">
+                                                <div class="service-form-field">
+                                                    <label for="invite-email-{{ branch.id }}">Mechanic Email Address *</label>
+                                                    <input type="email"
+                                                           id="invite-email-{{ branch.id }}"
+                                                           name="email"
+                                                           required
+                                                           placeholder="mechanic@example.com">
+                                                </div>
+                                            </div>
+                                            <div class="service-form-actions">
+                                                <button type="submit" class="service-action-button">Send Invitation</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </details>
+                            {% endif %}
+
+                            <h3 style="margin-bottom: 10px;">Branch Mechanics &amp; Staff ({{ branch.name }})</h3>
                             {% if branch.staff %}
                                 {% for staff_member in branch.staff %}
                                     <article class="booking-card">
@@ -2925,7 +3498,8 @@
                                                     {% if staff_member.username %} &middot; @{{ staff_member.username }}{% endif %}
                                                 </p>
                                             </div>
-                                            <div>
+                                            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                                                <span class="branch-pill">Branch: {{ branch.name }}</span>
                                                 <span class="status status-primary">{{ staff_member.position|default:"STAFF" }}</span>
                                                 {% if staff_member.is_active %}
                                                     <span class="status status-active">Active</span>
@@ -3355,11 +3929,20 @@
                                         <div class="subpanel-box">
                                             <h4>Bill Image</h4>
                                             {% if invoice.bill_image %}
-                                                <p style="margin-bottom: 10px;">
-                                                    <a href="{{ invoice.bill_image }}" target="_blank" rel="noopener" class="status status-primary" style="text-decoration:none;">
-                                                        View Uploaded Bill Image
+                                                <div class="inline-actions" style="margin-top:0;margin-bottom:10px;">
+                                                    <button type="button"
+                                                            class="service-action-button compact-btn bill-preview-btn"
+                                                            data-bill-url="{% url 'workshop_invoice_bill_image_view' invoice.id %}?mode=inline"
+                                                            data-download-url="{% url 'workshop_invoice_bill_image_view' invoice.id %}?mode=download"
+                                                            data-invoice-num="{% if invoice.invoice_number %}{{ invoice.invoice_number }}{% else %}#{{ invoice.id }}{% endif %}">
+                                                        Preview Bill Image
+                                                    </button>
+                                                    <a href="{% url 'workshop_invoice_bill_image_view' invoice.id %}?mode=download"
+                                                       class="service-action-button secondary-action-button compact-btn"
+                                                       style="text-decoration:none;">
+                                                        Download Bill Image
                                                     </a>
-                                                </p>
+                                                </div>
                                             {% else %}
                                                 <p style="font-size: 13px; color: var(--muted); margin-bottom: 8px;">No bill image uploaded yet.</p>
                                             {% endif %}
@@ -3533,7 +4116,7 @@
             {% endif %}
 
             <div class="info-notice">
-                Workshop Owners can monitor all branch roadside assistance requests here. Branch mechanics accept and resolve dispatched requests directly from the mobile app.
+                Workshop Owners and Branch Managers can monitor branch roadside assistance requests here. Branch mechanics accept and resolve dispatched requests directly from the mobile app.
             </div>
 
             {% if assistance_requests %}
@@ -3672,7 +4255,11 @@
                 <div>
                     <h2>Settings</h2>
                     <p class="section-description">
-                        Workshop owner account and portal settings.
+                        {% if is_branch_manager %}
+                            Branch manager account and portal settings.
+                        {% else %}
+                            Workshop owner account and portal settings.
+                        {% endif %}
                     </p>
                 </div>
             </div>
@@ -3698,28 +4285,106 @@
                     <div class="detail-item">
                         <span class="detail-label">Account Role</span>
                         <span class="detail-value">
-                            {{ website_user.role|default:"WORKSHOP_OWNER" }}
+                            {{ website_user.role|default:portal_role }}
                         </span>
                     </div>
                 </div>
 
                 <p style="margin-top: 18px;">
-                    Your website session is managed securely by Django.
-                    Logging out of this website clears this website session
-                    without deleting the shared backend API tokens.
+                    Logging out ends your current browser session safely.
                 </p>
             </div>
         </section>
 
         <footer class="footer">
-            Smart Auto Care &copy; 2026 | Workshop Owner Portal
+            Smart Auto Care &copy; 2026 | {% if is_branch_manager %}Branch Manager Portal{% else %}Workshop Owner Portal{% endif %}
         </footer>
 
     </main>
 </div>
 
+{% if not is_branch_manager %}
+<!-- Edit Workshop Profile Modal -->
+<div id="editWorkshopProfileModal" class="bill-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="editWorkshopModalTitle">
+    <div class="bill-modal-dialog" style="max-width: 640px;">
+        <div class="bill-modal-header">
+            <div>
+                <h3 id="editWorkshopModalTitle">Edit Workshop Profile</h3>
+                <p style="font-size: 12px; color: var(--muted); margin-top: 2px;">Update your workshop information and save changes.</p>
+            </div>
+            <button type="button" id="closeEditWorkshopModalBtn" class="bill-modal-close" aria-label="Close edit workshop profile">&times;</button>
+        </div>
+        <form id="editWorkshopProfileForm" method="POST" action="">
+            {% csrf_token %}
+            <div class="profile-modal-body">
+                <div class="service-form-grid">
+                    <div class="service-form-field">
+                        <label for="modal-profile-name">Workshop Name *</label>
+                        <input type="text" id="modal-profile-name" name="name" maxlength="255" required>
+                    </div>
+                    <div class="service-form-field">
+                        <label for="modal-profile-email">Email</label>
+                        <input type="email" id="modal-profile-email" name="email">
+                    </div>
+                    <div class="service-form-field">
+                        <label for="modal-profile-phone">Phone</label>
+                        <input type="text" id="modal-profile-phone" name="phone">
+                    </div>
+                    <div class="service-form-field full-width">
+                        <label for="modal-profile-description">Description</label>
+                        <textarea id="modal-profile-description" name="description" rows="4"></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="bill-modal-footer">
+                <button type="button" id="cancelEditWorkshopModalBtn" class="service-action-button secondary-action-button">Cancel</button>
+                <button type="submit" class="service-action-button">Save Profile Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<!-- Authenticated Bill Image Preview Modal -->
+<div id="billImagePreviewModal" class="bill-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="billModalTitle">
+    <div class="bill-modal-dialog">
+        <div class="bill-modal-header">
+            <h3 id="billModalTitle">Invoice Bill Image</h3>
+            <button type="button" id="closeBillModalBtn" class="bill-modal-close" aria-label="Close bill preview">&times;</button>
+        </div>
+        <div id="billModalBody" class="bill-modal-body">
+            <span>Loading bill image...</span>
+        </div>
+        <div class="bill-modal-footer">
+            <a id="billModalOpenTabLink" href="#" target="_blank" rel="noopener" class="service-action-button secondary-action-button compact-btn" style="text-decoration:none;display:none;">Open Full Size</a>
+            <a id="billModalDownloadLink" href="#" class="service-action-button compact-btn" style="text-decoration:none;display:none;">Download</a>
+        </div>
+    </div>
+</div>
+
 <script>
-    // Switch between Workshop Owner dashboard pages.
+    // Preserve active portal role across forms and AJAX requests when multiple tabs are signed in.
+    const ACTIVE_PORTAL_ROLE = "{{ portal_role|default:'WORKSHOP_OWNER'|escapejs }}";
+    const UNIFIED_LOGIN_URL = "{% url 'unified_login' %}";
+
+    function withPortalRoleParam(url) {
+        if (!url || ACTIVE_PORTAL_ROLE !== "BRANCH_MANAGER") return url;
+        const sep = url.indexOf("?") === -1 ? "?" : "&";
+        return url + sep + "portal_role=BRANCH_MANAGER";
+    }
+
+    (function () {
+        document.querySelectorAll('form[method="POST"], form[method="post"]').forEach(function (form) {
+            if (form.querySelector('input[name="portal_role"]')) return;
+            const hidden = document.createElement("input");
+            hidden.type = "hidden";
+            hidden.name = "portal_role";
+            hidden.value = ACTIVE_PORTAL_ROLE;
+            form.appendChild(hidden);
+        });
+    })();
+
+    // Switch between portal dashboard pages.
     (function () {
         const navItems = document.querySelectorAll(".nav-item");
         const sections = document.querySelectorAll(".dashboard-section");
@@ -3884,7 +4549,7 @@
             if (!activeConv) return;
             refreshBtn.disabled = true;
             try {
-                const res = await fetch(activeConv.messagesUrl, { credentials: "same-origin" });
+                const res = await fetch(withPortalRoleParam(activeConv.messagesUrl), { credentials: "same-origin" });
                 const data = await res.json();
                 if (!res.ok || !data.success) {
                     throw new Error(data.message || "Unable to load messages.");
@@ -3938,7 +4603,7 @@
 
                 sendBtn.disabled = true;
                 try {
-                    const res = await fetch(activeConv.sendUrl, {
+                    const res = await fetch(withPortalRoleParam(activeConv.sendUrl), {
                         method: "POST",
                         credentials: "same-origin",
                         headers: {
@@ -3997,7 +4662,7 @@
         });
 
         document.querySelectorAll("form").forEach(function (form) {
-            if (form.id === "chatSendForm") return;
+            if (form.id === "chatSendForm" || form.id === "reapprovalRequestForm") return;
             form.addEventListener("submit", function (event) {
                 // Validate open/close or start/end time ranges when not closed/day-off.
                 const closedCb = form.querySelector('input[name="is_closed"], input[name="is_day_off"]');
@@ -4020,10 +4685,10 @@
                 const billInput = form.querySelector('input[type="file"][name="bill_image"]');
                 if (billInput && billInput.files && billInput.files.length) {
                     const file = billInput.files[0];
-                    const allowed = /\.(jpe?g|png|webp)$/i;
+                    const allowed = /\.(jpe?g|png)$/i;
                     if (!allowed.test(file.name)) {
                         event.preventDefault();
-                        alert("Bill image must be a JPG, JPEG, PNG, or WEBP file.");
+                        alert("Bill image must be a JPG, JPEG, or PNG file.");
                         return;
                     }
                     if (file.size > 5 * 1024 * 1024) {
@@ -4078,13 +4743,104 @@
         });
     })();
 
+    // Authenticated Bill Image Preview Modal Controller.
+    (function () {
+        const modal = document.getElementById("billImagePreviewModal");
+        const modalTitle = document.getElementById("billModalTitle");
+        const modalBody = document.getElementById("billModalBody");
+        const openTabLink = document.getElementById("billModalOpenTabLink");
+        const downloadLink = document.getElementById("billModalDownloadLink");
+        const closeBtn = document.getElementById("closeBillModalBtn");
+        let activeBillBlobUrl = null;
+
+        if (!modal) return;
+
+        function closeBillModal() {
+            modal.classList.remove("open");
+            if (activeBillBlobUrl) {
+                URL.revokeObjectURL(activeBillBlobUrl);
+                activeBillBlobUrl = null;
+            }
+        }
+
+        async function openBillModal(inlineUrl, downloadUrl, invoiceLabel) {
+            modalTitle.textContent = "Bill Image — " + (invoiceLabel || "Invoice");
+            modalBody.innerHTML = "<span>Loading authenticated bill image...</span>";
+            openTabLink.style.display = "none";
+            downloadLink.style.display = "none";
+            modal.classList.add("open");
+
+            try {
+                const resp = await fetch(withPortalRoleParam(inlineUrl), {
+                    credentials: "same-origin",
+                    headers: { "X-Requested-With": "XMLHttpRequest" }
+                });
+                if (resp.status === 401) {
+                    window.location.href = UNIFIED_LOGIN_URL;
+                    return;
+                }
+                if (!resp.ok) {
+                    const errText = await resp.text().catch(function () { return ""; });
+                    modalBody.innerHTML = '<div class="empty-state" style="border:0;">' +
+                        (errText ? errText.replace(/[<>&]/g, "") : "Unable to load bill image.") +
+                        "</div>";
+                    return;
+                }
+                const blob = await resp.blob();
+                if (activeBillBlobUrl) URL.revokeObjectURL(activeBillBlobUrl);
+                activeBillBlobUrl = URL.createObjectURL(blob);
+
+                modalBody.innerHTML = "";
+                const img = document.createElement("img");
+                img.src = activeBillBlobUrl;
+                img.alt = "Invoice bill image";
+                modalBody.appendChild(img);
+
+                openTabLink.href = withPortalRoleParam(inlineUrl);
+                openTabLink.style.display = "inline-block";
+                downloadLink.href = withPortalRoleParam(downloadUrl || inlineUrl);
+                downloadLink.style.display = "inline-block";
+            } catch (err) {
+                modalBody.innerHTML = '<div class="empty-state" style="border:0;">Network error while loading bill image.</div>';
+            }
+        }
+
+        document.querySelectorAll(".bill-preview-btn").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                openBillModal(
+                    btn.dataset.billUrl,
+                    btn.dataset.downloadUrl,
+                    btn.dataset.invoiceNum
+                );
+            });
+        });
+
+        if (closeBtn) closeBtn.addEventListener("click", closeBillModal);
+        modal.addEventListener("click", function (event) {
+            if (event.target === modal) closeBillModal();
+        });
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape" && modal.classList.contains("open")) {
+                closeBillModal();
+            }
+        });
+    })();
+
     // Real-Time Automatic Sync & Dynamic Suspension Banner Controller.
     (function () {
-        const liveStatusUrl = "{% url 'workshop_live_status' %}";
+        const liveStatusUrl = "{{ portal_live_status_url|escapejs }}";
+        const reapprovalCreateUrl = "{% url 'workshop_reapproval_request_create' %}";
         const bannerSlot = document.getElementById("workshopSuspensionBannerSlot");
         const livePill = document.getElementById("workshopLiveSyncPill");
         const liveText = document.getElementById("workshopLiveSyncText");
         const unreadBadge = document.getElementById("workshopUnreadBadge");
+
+        function getCsrfToken() {
+            const cookieMatch = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+            if (cookieMatch) return decodeURIComponent(cookieMatch[1]);
+            const inp = document.querySelector('input[name="csrfmiddlewaretoken"]');
+            return inp ? inp.value : "";
+        }
 
         const toastEl = document.createElement("div");
         toastEl.id = "workshopLiveToast";
@@ -4131,6 +4887,7 @@
 
         let currentSuspensionKey = JSON.stringify(currentSuspension || null);
         let currentFingerprint = "{{ initial_live_fingerprint|default:''|escapejs }}";
+        const hadInitialApiErrors = {% if api_errors %}true{% else %}false{% endif %};
         let countdownInterval = null;
         let pollInFlight = false;
         let pendingReload = false;
@@ -4177,8 +4934,15 @@
                 if (remaining <= 0) {
                     clearInterval(countdownInterval);
                     countdownInterval = null;
-                    applySuspensionUI(null, true);
+                    if (sideCountdown) {
+                        sideCountdown.textContent = "Verifying reactivation...";
+                    }
                     pollWorkshopLiveStatus();
+                    setTimeout(function () {
+                        if (currentSuspension && currentSuspension.is_suspended) {
+                            pollWorkshopLiveStatus();
+                        }
+                    }, 2500);
                     return;
                 }
                 const totalSeconds = Math.floor(remaining / 1000);
@@ -4201,8 +4965,73 @@
             }
         }
 
+        function formatIsoDate(value) {
+            if (!value) return "";
+            const dt = new Date(value);
+            return Number.isFinite(dt.getTime()) ? dt.toLocaleString() : String(value);
+        }
+
+        function buildReapprovalSectionHtml(susp, draftMessage) {
+            const wid = Number(susp.workshop_id || susp.id || 0);
+            const latest = susp.latest_reapproval_request && typeof susp.latest_reapproval_request === "object"
+                ? susp.latest_reapproval_request
+                : null;
+            const latestStatus = latest ? String(latest.status || "").trim().toUpperCase() : "";
+
+            if (latest && latestStatus === "PENDING") {
+                const submittedPart = latest.created_at
+                    ? '<p style="margin-top:6px;font-size:12px;color:#7A4B00;"><strong>Submitted:</strong> ' + escapeText(formatIsoDate(latest.created_at)) + '</p>'
+                    : "";
+                return (
+                    '<div class="reapproval-action" id="workshopReapprovalSection">' +
+                    '<h3>Request Re-Approval</h3>' +
+                    '<div class="reapproval-status-box pending">' +
+                    '<p><span class="status status-pending">PENDING ADMIN REVIEW</span></p>' +
+                    '<p style="margin-top:8px;"><strong>Your submitted appeal:</strong> ' + escapeText(latest.message || "") + '</p>' +
+                    submittedPart +
+                    '<p class="reapproval-note" style="color:#7A4B00;">Your re-approval request has been sent to the Admin. This page updates automatically once reviewed.</p>' +
+                    '</div></div>'
+                );
+            }
+
+            let rejectedHtml = "";
+            if (latest && latestStatus === "REJECTED") {
+                const notePart = latest.admin_note
+                    ? '<p style="margin-top:8px;"><strong>Admin Note:</strong> ' + escapeText(latest.admin_note) + '</p>'
+                    : "";
+                const reviewedPart = latest.reviewed_at
+                    ? '<p style="margin-top:6px;font-size:12px;"><strong>Reviewed:</strong> ' + escapeText(formatIsoDate(latest.reviewed_at)) + '</p>'
+                    : "";
+                rejectedHtml =
+                    '<div class="reapproval-status-box rejected">' +
+                    '<p><span class="status status-inactive">PREVIOUS REQUEST REJECTED</span></p>' +
+                    notePart +
+                    reviewedPart +
+                    '<p style="margin-top:6px;font-size:12px;">You may address the feedback above and submit a new re-approval appeal below.</p>' +
+                    '</div>';
+            }
+
+            return (
+                '<div class="reapproval-action" id="workshopReapprovalSection">' +
+                '<h3>Request Re-Approval</h3>' +
+                rejectedHtml +
+                '<p>Explain the corrective steps you have taken to request an Admin review and reactivation of your workshop.</p>' +
+                '<form id="reapprovalRequestForm" class="reapproval-form" method="POST" action="' + escapeText(reapprovalCreateUrl) + '">' +
+                '<input type="hidden" name="csrfmiddlewaretoken" value="' + escapeText(getCsrfToken()) + '">' +
+                '<input type="hidden" name="workshop" value="' + escapeText(wid) + '">' +
+                '<label for="reapprovalMessageInput">Re-Approval Explanation *</label>' +
+                '<textarea id="reapprovalMessageInput" name="message" maxlength="2000" required placeholder="Explain what has been fixed and why your workshop should be reactivated...">' + escapeText(draftMessage || "") + '</textarea>' +
+                '<div id="reapprovalFormError" class="reapproval-form-error" role="alert"></div>' +
+                '<div><button type="submit" id="reapprovalSubmitBtn">Submit Re-Approval Request</button></div>' +
+                '</form></div>'
+            );
+        }
+
         function applySuspensionUI(susp, announce) {
             if (!bannerSlot) return;
+            const existingInput = document.getElementById("reapprovalMessageInput");
+            const draftMessage = existingInput ? existingInput.value : "";
+
             if (countdownInterval) {
                 clearInterval(countdownInterval);
                 countdownInterval = null;
@@ -4210,8 +5039,9 @@
 
             if (susp && susp.is_suspended) {
                 document.body.classList.add("workshop-suspended");
-                const isIndef = Boolean(susp.indefinite);
+                const isIndef = Boolean(susp.indefinite || susp.suspension_is_indefinite);
                 const untilVal = susp.suspension_until || "";
+                const reasonText = susp.reason || susp.suspension_reason || "No reason provided.";
                 const timeHtml = isIndef
                     ? '<p class="suspension-time">Suspension duration: Indefinite &mdash; No expiry</p>'
                     : '<p class="suspension-time">Suspension ends: <span id="suspensionEndDate">' + escapeText(untilVal) + '</span></p>';
@@ -4221,15 +5051,11 @@
                     '<h2>Workshop Suspended</h2>' +
                     '<p>Your workshop has been suspended.</p>' +
                     '<p><strong>Workshop:</strong> ' + escapeText(susp.name || "Your Workshop") + '</p>' +
-                    '<p><strong>Reason:</strong> ' + escapeText(susp.reason || "No reason provided.") + '</p>' +
+                    '<p><strong>Reason:</strong> ' + escapeText(reasonText) + '</p>' +
                     timeHtml +
                     '<p>You cannot perform restricted workshop operations while this suspension is active.</p>' +
-                    '<div class="reapproval-action">' +
-                    '<h3>Request Re-Approval</h3>' +
-                    '<p>Contact the Admin to request a review of your workshop suspension.</p>' +
-                    '<button type="button" onclick="alert(\'Your request has NOT been submitted. Backend API integration is pending.\')">Request Re-Approval</button>' +
-                    '<p class="reapproval-note">Request submission is pending backend API integration. This button does not send a request yet.</p>' +
-                    '</div></section>';
+                    buildReapprovalSectionHtml(susp, draftMessage) +
+                    '</section>';
 
                 if (!isIndef && untilVal) {
                     startCountdownTimer(document.getElementById("workshopSuspensionBanner"), untilVal);
@@ -4243,14 +5069,109 @@
             }
         }
 
+        if (bannerSlot) {
+            bannerSlot.addEventListener("submit", async function (event) {
+                const form = event.target.closest("#reapprovalRequestForm");
+                if (!form) return;
+                event.preventDefault();
+
+                const workshopInput = form.querySelector('input[name="workshop"]');
+                const messageInput = form.querySelector('#reapprovalMessageInput');
+                const errorBox = form.querySelector('#reapprovalFormError');
+                const submitBtn = form.querySelector('#reapprovalSubmitBtn');
+
+                const workshopId = Number(workshopInput ? workshopInput.value : 0);
+                const appealMessage = (messageInput ? messageInput.value : "").trim();
+
+                function showFormError(msg) {
+                    if (!errorBox) return;
+                    if (msg) {
+                        errorBox.textContent = msg;
+                        errorBox.classList.add("show");
+                    } else {
+                        errorBox.textContent = "";
+                        errorBox.classList.remove("show");
+                    }
+                }
+
+                showFormError("");
+                if (!workshopId || workshopId <= 0) {
+                    showFormError("Unable to determine your suspended workshop. Please refresh the page.");
+                    return;
+                }
+                if (!appealMessage) {
+                    showFormError("Please explain why your workshop should be re-approved.");
+                    if (messageInput) messageInput.focus();
+                    return;
+                }
+                if (appealMessage.length > 2000) {
+                    showFormError("Explanation must not exceed 2000 characters.");
+                    return;
+                }
+
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.textContent = "Submitting...";
+                }
+
+                try {
+                    const resp = await fetch(reapprovalCreateUrl, {
+                        method: "POST",
+                        credentials: "same-origin",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "X-CSRFToken": getCsrfToken(),
+                            "X-Requested-With": "XMLHttpRequest"
+                        },
+                        body: JSON.stringify({
+                            workshop: workshopId,
+                            message: appealMessage
+                        })
+                    });
+                    if (resp.status === 401) {
+                        const d = await resp.json().catch(function () { return {}; });
+                        window.location.href = d.redirect_url || UNIFIED_LOGIN_URL;
+                        return;
+                    }
+                    const data = await resp.json().catch(function () { return {}; });
+                    if (!resp.ok || !data.success) {
+                        throw new Error(data.message || "Unable to submit re-approval request.");
+                    }
+
+                    if (currentSuspension && typeof currentSuspension === "object") {
+                        currentSuspension = Object.assign({}, currentSuspension, {
+                            latest_reapproval_request: data.reapproval_request || {
+                                status: "PENDING",
+                                message: appealMessage,
+                                admin_note: ""
+                            }
+                        });
+                        currentSuspensionKey = JSON.stringify(currentSuspension);
+                        applySuspensionUI(currentSuspension, false);
+                    }
+                    showLiveToast(data.message || "Re-approval request submitted successfully.", false);
+                    pollWorkshopLiveStatus();
+                } catch (err) {
+                    showFormError(err.message || "Unable to submit re-approval request.");
+                    if (submitBtn) {
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = "Submit Re-Approval Request";
+                    }
+                }
+            });
+        }
+
         // Start timer immediately if already suspended on initial render.
-        if (currentSuspension && currentSuspension.is_suspended && !currentSuspension.indefinite && currentSuspension.suspension_until) {
+        if (currentSuspension && currentSuspension.is_suspended && !(currentSuspension.indefinite || currentSuspension.suspension_is_indefinite) && currentSuspension.suspension_until) {
             startCountdownTimer(document.getElementById("workshopSuspensionBanner"), currentSuspension.suspension_until);
         }
 
         function isUserActivelyEditing() {
             const active = document.activeElement;
             if (active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && active.id !== "chatMessageInput") {
+                return true;
+            }
+            if (document.querySelector(".bill-modal-backdrop.open")) {
                 return true;
             }
             const openFormDetails = document.querySelector("details[open] form");
@@ -4267,7 +5188,7 @@
                 });
                 if (resp.status === 401) {
                     const d = await resp.json().catch(function () { return {}; });
-                    window.location.href = d.redirect_url || "{% url 'qr_pairing' %}";
+                    window.location.href = d.redirect_url || UNIFIED_LOGIN_URL;
                     return;
                 }
                 if (!resp.ok) {
@@ -4280,6 +5201,14 @@
 
                 if (livePill) livePill.classList.remove("offline");
                 if (liveText) liveText.textContent = "Live Sync";
+
+                // If the page originally rendered while the backend was restarting/unreachable,
+                // automatically reload as soon as live sync reconnects cleanly.
+                const nowSuspendedCheck = Boolean(data.suspension_status && data.suspension_status.is_suspended);
+                if (hadInitialApiErrors && !nowSuspendedCheck && !isUserActivelyEditing()) {
+                    window.location.reload();
+                    return;
+                }
 
                 if (unreadBadge) {
                     const count = Number(data.unread_notification_count || 0);
@@ -4333,6 +5262,92 @@
                 window.location.reload();
             }
         });
+    })();
+
+    {% if not is_branch_manager %}
+    // Edit Workshop Profile Modal Controller.
+    (function () {
+        const modal = document.getElementById("editWorkshopProfileModal");
+        const form = document.getElementById("editWorkshopProfileForm");
+        const nameInput = document.getElementById("modal-profile-name");
+        const emailInput = document.getElementById("modal-profile-email");
+        const phoneInput = document.getElementById("modal-profile-phone");
+        const descInput = document.getElementById("modal-profile-description");
+        const closeBtn = document.getElementById("closeEditWorkshopModalBtn");
+        const cancelBtn = document.getElementById("cancelEditWorkshopModalBtn");
+
+        if (!modal || !form) return;
+
+        function openModal(btn) {
+            form.action = btn.dataset.editUrl || "";
+            if (nameInput) nameInput.value = btn.dataset.name || "";
+            if (emailInput) emailInput.value = btn.dataset.email || "";
+            if (phoneInput) phoneInput.value = btn.dataset.phone || "";
+            if (descInput) descInput.value = btn.dataset.description || "";
+            const submitBtn = form.querySelector('button[type="submit"]');
+            if (submitBtn) submitBtn.disabled = false;
+            modal.classList.add("open");
+            document.body.style.overflow = "hidden";
+            if (nameInput) {
+                setTimeout(function () { nameInput.focus(); }, 30);
+            }
+        }
+
+        function closeModal() {
+            modal.classList.remove("open");
+            document.body.style.overflow = "";
+        }
+
+        document.querySelectorAll(".open-edit-workshop-btn").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                openModal(btn);
+            });
+        });
+
+        if (closeBtn) closeBtn.addEventListener("click", closeModal);
+        if (cancelBtn) cancelBtn.addEventListener("click", closeModal);
+        modal.addEventListener("click", function (event) {
+            if (event.target === modal) closeModal();
+        });
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape" && modal.classList.contains("open")) {
+                closeModal();
+            }
+        });
+    })();
+    {% endif %}
+
+    // Client-side Branch & Search filter for All-Branches Mechanics & Staff overview table.
+    (function () {
+        const searchInput = document.getElementById("ownerStaffSearchInput");
+        const branchFilter = document.getElementById("ownerStaffBranchFilter");
+        const tbody = document.getElementById("ownerAllStaffTableBody");
+        const emptyBox = document.getElementById("ownerAllStaffFilterEmpty");
+        if (!tbody) return;
+
+        function applyStaffFilter() {
+            const q = (searchInput ? searchInput.value : "").trim().toLowerCase();
+            const branchVal = branchFilter ? branchFilter.value : "ALL";
+            const rows = Array.from(tbody.querySelectorAll("tr"));
+            let visible = 0;
+
+            rows.forEach(function (row) {
+                const rowBranch = row.getAttribute("data-branch-id") || "";
+                const rowSearch = row.getAttribute("data-search") || "";
+                const matchBranch = branchVal === "ALL" || rowBranch === branchVal;
+                const matchQuery = !q || rowSearch.includes(q);
+                const show = matchBranch && matchQuery;
+                row.style.display = show ? "" : "none";
+                if (show) visible++;
+            });
+
+            if (emptyBox) {
+                emptyBox.style.display = (rows.length > 0 && visible === 0) ? "block" : "none";
+            }
+        }
+
+        if (searchInput) searchInput.addEventListener("input", applyStaffFilter);
+        if (branchFilter) branchFilter.addEventListener("change", applyStaffFilter);
     })();
 </script>
 
