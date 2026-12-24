@@ -117,6 +117,11 @@ class LoginSerializer(serializers.Serializer):
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
+    branch_id = serializers.SerializerMethodField()
+    assigned_branch = serializers.SerializerMethodField()
+    approval_status = serializers.SerializerMethodField()
+    is_approved = serializers.SerializerMethodField()
+
     class Meta:
         model = User
         fields = [
@@ -126,8 +131,106 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "first_name",
             "last_name",
             "role",
+            "branch_id",
+            "assigned_branch",
+            "approval_status",
+            "is_approved",
         ]
         read_only_fields = fields
+
+    def _get_manager_branch(self, obj):
+        if obj.role != User.Role.BRANCH_MANAGER:
+            return None
+        cached = getattr(obj, "_cached_manager_branch", False)
+        if cached is not False:
+            return cached
+        from workshops.models import WorkshopBranch
+
+        branch = None
+        if hasattr(WorkshopBranch, "manager"):
+            branch = (
+                WorkshopBranch.objects.select_related("workshop")
+                .filter(manager=obj, is_active=True, workshop__is_active=True)
+                .first()
+            )
+        if branch is None:
+            from staff.models import BranchStaff
+
+            staff = (
+                BranchStaff.objects.select_related("branch", "branch__workshop")
+                .filter(
+                    user=obj,
+                    position=BranchStaff.Position.BRANCH_ADMIN,
+                    is_active=True,
+                    branch__is_active=True,
+                    branch__workshop__is_active=True,
+                )
+                .first()
+            )
+            if staff is not None:
+                branch = staff.branch
+        obj._cached_manager_branch = branch
+        return branch
+
+    def _get_latest_manager_invitation(self, obj):
+        if obj.role != User.Role.BRANCH_MANAGER:
+            return None
+        cached = getattr(obj, "_cached_manager_invitation", False)
+        if cached is not False:
+            return cached
+        inv = None
+        try:
+            from workshops.models import BranchManagerInvitation
+
+            inv = (
+                BranchManagerInvitation.objects.select_related(
+                    "branch", "branch__workshop"
+                )
+                .filter(user=obj)
+                .order_by("-created_at")
+                .first()
+            )
+        except ImportError:
+            inv = None
+        obj._cached_manager_invitation = inv
+        return inv
+
+    def get_branch_id(self, obj):
+        branch = self._get_manager_branch(obj)
+        return branch.id if branch is not None else None
+
+    def get_assigned_branch(self, obj):
+        branch = self._get_manager_branch(obj)
+        if branch is None:
+            return None
+        return {
+            "id": branch.id,
+            "name": branch.name,
+            "city": branch.city,
+            "address": branch.address,
+            "phone": branch.phone,
+            "email": branch.email,
+            "workshop": branch.workshop_id,
+            "workshop_id": branch.workshop_id,
+            "workshop_name": branch.workshop.name,
+            "is_active": branch.is_active,
+            "is_primary": branch.is_primary,
+        }
+
+    def get_approval_status(self, obj):
+        if obj.role != User.Role.BRANCH_MANAGER:
+            return ""
+        if self._get_manager_branch(obj) is not None:
+            return "APPROVED"
+        inv = self._get_latest_manager_invitation(obj)
+        if inv is not None:
+            return inv.status
+        return "PENDING_ADMIN_APPROVAL"
+
+    def get_is_approved(self, obj):
+        if obj.role != User.Role.BRANCH_MANAGER:
+            return True
+        return self._get_manager_branch(obj) is not None
 
 
 class AdminUserSerializer(serializers.ModelSerializer):
