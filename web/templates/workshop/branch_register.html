@@ -617,23 +617,21 @@
                     </div>
                 </div>
 
-                <!-- BACKEND REQUIRED: Branch Manager Assignment & Email Notification on Approval -->
                 <div class="form-section-title" style="margin-top: 26px;">
                     <span>2. Branch Manager Selection &amp; Assignment</span>
-                    <span class="backend-pending-badge" style="text-transform:none;letter-spacing:0;">Backend Role &amp; Email Pending</span>
                 </div>
 
                 <p class="field-hint" style="margin-bottom: 12px;">
-                    Assign a Branch Manager to this branch. Once Admin approves the branch registration, an email notification will be sent to the Branch Manager so they can add and manage mechanics &amp; staff for this branch only.
+                    Assign a Branch Manager to this branch now, or leave it unassigned and invite a Branch Manager by email after Admin approves the branch.
                 </p>
 
                 <div class="mode-selector" role="radiogroup" aria-label="Branch Manager selection method">
-                    <label class="mode-card {% if form_data.manager_mode != 'existing' %}active{% endif %}" id="modeCardNew">
+                    <label class="mode-card {% if form_data.manager_mode != 'existing' and form_data.manager_mode != 'none' %}active{% endif %}" id="modeCardNew">
                         <input
                             type="radio"
                             name="manager_mode"
                             value="new"
-                            {% if form_data.manager_mode != 'existing' %}checked{% endif %}
+                            {% if form_data.manager_mode != 'existing' and form_data.manager_mode != 'none' %}checked{% endif %}
                         >
                         <div>
                             <strong>Assign New Branch Manager</strong>
