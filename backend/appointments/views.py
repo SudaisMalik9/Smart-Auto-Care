@@ -15,6 +15,10 @@ from accounts.permissions import IsCustomer
 from notifications.models import Notification
 from notifications.services import create_notification
 from staff.models import BranchStaff
+from workshops.access import (
+    can_manage_branch as can_user_manage_branch,
+    managed_branches_for_user,
+)
 from workshops.models import WorkshopBranch
 
 from .models import (
@@ -75,28 +79,10 @@ def appointment_queryset():
 
 def can_manage_workshop_appointment(user, appointment):
     """
-    ADMIN, the owning Workshop Owner, or active non-mechanic
-    staff assigned to the appointment's branch.
+    ADMIN, the owning Workshop Owner, assigned Branch Manager, or active
+    non-mechanic staff assigned to the appointment's branch.
     """
-
-    if user.role == User.Role.ADMIN:
-        return True
-
-    if user.role == User.Role.WORKSHOP_OWNER:
-        if owner_branches(user).filter(
-            pk=appointment.branch_id
-        ).exists():
-            return True
-
-    return BranchStaff.objects.filter(
-        branch=appointment.branch,
-        user=user,
-        is_active=True,
-        branch__is_active=True,
-        branch__workshop__is_active=True,
-    ).exclude(
-        position=BranchStaff.Position.MECHANIC
-    ).exists()
+    return can_user_manage_branch(user, appointment.branch)
 
 
 def can_manage_appointment(user, appointment):
@@ -197,6 +183,11 @@ class AppointmentListCreateView(APIView):
         elif user.role == User.Role.WORKSHOP_OWNER:
             queryset = queryset.filter(
                 branch__in=owner_branches(user)
+            )
+
+        elif user.role == User.Role.BRANCH_MANAGER:
+            queryset = queryset.filter(
+                branch__in=managed_branches_for_user(user)
             )
 
         elif user.role == User.Role.MECHANIC:

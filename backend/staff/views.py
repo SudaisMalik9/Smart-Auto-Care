@@ -9,11 +9,17 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsAdmin, IsMechanic, IsWorkshopOwner
+from accounts.permissions import (
+    IsAdmin,
+    IsMechanic,
+    IsWorkshopOwner,
+    IsWorkshopOwnerOrBranchManager,
+)
 from customers.models import CustomerProfile
 from notifications.email import send_mechanic_invitation_email
 from notifications.models import Notification
 from notifications.services import create_notification
+from workshops.access import managed_branches_for_user
 from workshops.models import WorkshopBranch, WorkshopDepartment
 
 from .models import (
@@ -39,11 +45,7 @@ User = get_user_model()
 
 
 def owner_branches(user):
-    return WorkshopBranch.objects.filter(
-        workshop__owner=user,
-        workshop__is_active=True,
-        is_active=True,
-    )
+    return managed_branches_for_user(user)
 
 
 def expire_invitation_if_needed(invitation):
@@ -62,7 +64,10 @@ class BranchStaffListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        if request.user.role == User.Role.WORKSHOP_OWNER:
+        if request.user.role in (
+            User.Role.WORKSHOP_OWNER,
+            User.Role.BRANCH_MANAGER,
+        ):
             branch_id = request.query_params.get("branch")
 
             queryset = BranchStaff.objects.filter(
@@ -106,7 +111,10 @@ class BranchStaffDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get_staff(self, request, staff_id):
-        if request.user.role == User.Role.WORKSHOP_OWNER:
+        if request.user.role in (
+            User.Role.WORKSHOP_OWNER,
+            User.Role.BRANCH_MANAGER,
+        ):
             return BranchStaff.objects.filter(
                 id=staff_id,
                 branch__in=owner_branches(request.user),
@@ -138,6 +146,7 @@ class BranchStaffDetailView(APIView):
     def patch(self, request, staff_id):
         if request.user.role not in [
             User.Role.WORKSHOP_OWNER,
+            User.Role.BRANCH_MANAGER,
             User.Role.ADMIN,
         ]:
             return Response(
@@ -151,6 +160,15 @@ class BranchStaffDetailView(APIView):
             return Response(
                 {"detail": "Staff member not found."},
                 status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if request.user.role == User.Role.BRANCH_MANAGER and (
+            staff_member.user_id == request.user.id
+            or staff_member.position == BranchStaff.Position.BRANCH_ADMIN
+        ):
+            return Response(
+                {"detail": "Branch Managers cannot modify manager memberships."},
+                status=status.HTTP_403_FORBIDDEN,
             )
 
         if (
@@ -179,6 +197,7 @@ class BranchStaffDeactivateView(APIView):
     def post(self, request, staff_id):
         if request.user.role not in [
             User.Role.WORKSHOP_OWNER,
+            User.Role.BRANCH_MANAGER,
             User.Role.ADMIN,
         ]:
             return Response(
@@ -186,7 +205,10 @@ class BranchStaffDeactivateView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        if request.user.role == User.Role.WORKSHOP_OWNER:
+        if request.user.role in (
+            User.Role.WORKSHOP_OWNER,
+            User.Role.BRANCH_MANAGER,
+        ):
             staff_member = BranchStaff.objects.filter(
                 id=staff_id,
                 branch__in=owner_branches(request.user),
@@ -200,6 +222,15 @@ class BranchStaffDeactivateView(APIView):
             return Response(
                 {"detail": "Staff member not found."},
                 status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if request.user.role == User.Role.BRANCH_MANAGER and (
+            staff_member.user_id == request.user.id
+            or staff_member.position == BranchStaff.Position.BRANCH_ADMIN
+        ):
+            return Response(
+                {"detail": "Branch Managers cannot deactivate manager memberships."},
+                status=status.HTTP_403_FORBIDDEN,
             )
 
         if not staff_member.is_active:
@@ -217,7 +248,7 @@ class BranchStaffDeactivateView(APIView):
 
 
 class MechanicInvitationListCreateView(APIView):
-    permission_classes = [IsWorkshopOwner]
+    permission_classes = [IsWorkshopOwnerOrBranchManager]
 
     def get(self, request):
         queryset = MechanicInvitation.objects.filter(
@@ -265,9 +296,8 @@ class MechanicInvitationListCreateView(APIView):
         )
         serializer.is_valid(raise_exception=True)
 
-        branch = WorkshopBranch.objects.get(
+        branch = owner_branches(request.user).select_related("workshop").get(
             id=serializer.validated_data["branch_id"],
-            workshop__owner=request.user,
         )
         email = serializer.validated_data["email"]
 
@@ -369,7 +399,7 @@ class MechanicInvitationListCreateView(APIView):
 
 
 class MechanicInvitationRevokeView(APIView):
-    permission_classes = [IsWorkshopOwner]
+    permission_classes = [IsWorkshopOwnerOrBranchManager]
 
     @transaction.atomic
     def post(self, request, invitation_id):
@@ -695,7 +725,10 @@ class MechanicProfileView(APIView):
                 user=request.user
             ).first()
 
-        elif request.user.role == User.Role.WORKSHOP_OWNER:
+        elif request.user.role in (
+            User.Role.WORKSHOP_OWNER,
+            User.Role.BRANCH_MANAGER,
+        ):
             mechanic_id = request.query_params.get("mechanic")
 
             profile = MechanicProfile.objects.filter(
@@ -766,7 +799,10 @@ class StaffWorkingHoursListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get_staff(self, request, staff_id):
-        if request.user.role == User.Role.WORKSHOP_OWNER:
+        if request.user.role in (
+            User.Role.WORKSHOP_OWNER,
+            User.Role.BRANCH_MANAGER,
+        ):
             return BranchStaff.objects.filter(
                 id=staff_id,
                 branch__in=owner_branches(request.user),
@@ -802,6 +838,7 @@ class StaffWorkingHoursListCreateView(APIView):
     def post(self, request, staff_id):
         if request.user.role not in [
             User.Role.WORKSHOP_OWNER,
+            User.Role.BRANCH_MANAGER,
             User.Role.ADMIN,
         ]:
             return Response(
@@ -841,7 +878,10 @@ class StaffWorkingHoursDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get_object(self, request, staff_id, hours_id):
-        if request.user.role == User.Role.WORKSHOP_OWNER:
+        if request.user.role in (
+            User.Role.WORKSHOP_OWNER,
+            User.Role.BRANCH_MANAGER,
+        ):
             return StaffWorkingHours.objects.filter(
                 id=hours_id,
                 staff_member_id=staff_id,
@@ -859,6 +899,7 @@ class StaffWorkingHoursDetailView(APIView):
     def patch(self, request, staff_id, hours_id):
         if request.user.role not in [
             User.Role.WORKSHOP_OWNER,
+            User.Role.BRANCH_MANAGER,
             User.Role.ADMIN,
         ]:
             return Response(
@@ -887,6 +928,7 @@ class StaffWorkingHoursDetailView(APIView):
     def delete(self, request, staff_id, hours_id):
         if request.user.role not in [
             User.Role.WORKSHOP_OWNER,
+            User.Role.BRANCH_MANAGER,
             User.Role.ADMIN,
         ]:
             return Response(

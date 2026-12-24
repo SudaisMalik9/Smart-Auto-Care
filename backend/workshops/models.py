@@ -1,4 +1,6 @@
 
+import uuid
+from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
@@ -7,6 +9,10 @@ from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
+
+
+def default_manager_invitation_expiry():
+    return timezone.now() + timedelta(days=7)
 
 
 def validate_business_document(file):
@@ -197,7 +203,15 @@ class WorkshopBranch(models.Model):
         on_delete=models.CASCADE,
         related_name="branches",
     )
+    manager = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="managed_branches",
+    )
     name = models.CharField(max_length=150)
+    description = models.TextField(blank=True)
     address = models.TextField()
     city = models.CharField(max_length=100)
     phone = models.CharField(max_length=30, blank=True)
@@ -419,3 +433,171 @@ class WorkshopOwnerApplication(models.Model):
 
     def __str__(self):
         return f"{self.business_name} - {self.status}"
+
+
+class BranchManagerInvitation(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        PENDING_ADMIN_APPROVAL = "PENDING_ADMIN_APPROVAL", "Pending Admin Approval"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+        EXPIRED = "EXPIRED", "Expired"
+        REVOKED = "REVOKED", "Revoked"
+
+    branch = models.ForeignKey(
+        WorkshopBranch,
+        on_delete=models.CASCADE,
+        related_name="manager_invitations",
+    )
+    email = models.EmailField()
+    phone = models.CharField(max_length=30, blank=True)
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="sent_branch_manager_invitations",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="branch_manager_invitations",
+    )
+    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    status = models.CharField(
+        max_length=30,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    expires_at = models.DateTimeField(default=default_manager_invitation_expiry)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    admin_note = models.TextField(blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_branch_manager_invitations",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["email", "status"], name="bm_inv_email_status_idx"),
+            models.Index(fields=["token", "status"], name="bm_inv_token_status_idx"),
+        ]
+
+    def __str__(self):
+        return f"Manager Invite: {self.email} -> {self.branch.name} ({self.status})"
+
+    def refresh_expiry(self, save=True):
+        if (
+            self.status == self.Status.PENDING
+            and self.expires_at is not None
+            and self.expires_at <= timezone.now()
+        ):
+            self.status = self.Status.EXPIRED
+            if save:
+                self.save(update_fields=["status", "updated_at"])
+            return True
+        return False
+
+
+class BranchRegistrationApplication(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+
+    class ManagerMode(models.TextChoices):
+        NEW = "new", "Create New Manager"
+        EXISTING = "existing", "Assign Existing User"
+        NONE = "none", "No Manager Assigned"
+
+    workshop = models.ForeignKey(
+        Workshop,
+        on_delete=models.CASCADE,
+        related_name="branch_applications",
+    )
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="branch_registration_applications",
+    )
+    name = models.CharField(max_length=150)
+    email = models.EmailField()
+    phone = models.CharField(max_length=30)
+    address = models.TextField()
+    city = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
+    is_primary = models.BooleanField(default=False)
+
+    branch_document = models.FileField(
+        upload_to="private/branch_applications/",
+        validators=[
+            FileExtensionValidator(
+                allowed_extensions=["pdf", "jpg", "jpeg", "png"]
+            ),
+            validate_business_document,
+        ],
+        blank=True,
+    )
+
+    manager_mode = models.CharField(
+        max_length=20,
+        choices=ManagerMode.choices,
+        default=ManagerMode.NONE,
+    )
+    existing_manager = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="pending_branch_registrations",
+    )
+    manager_first_name = models.CharField(max_length=150, blank=True)
+    manager_last_name = models.CharField(max_length=150, blank=True)
+    manager_username = models.CharField(max_length=150, blank=True)
+    manager_email = models.EmailField(blank=True)
+    manager_phone = models.CharField(max_length=30, blank=True)
+    manager_password_hash = models.CharField(max_length=255, blank=True)
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    admin_note = models.TextField(blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_branch_applications",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_branch = models.ForeignKey(
+        WorkshopBranch,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="registration_applications",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workshop", "name"],
+                condition=Q(status="PENDING"),
+                name="one_pending_branch_app_per_workshop_name",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Branch Application: {self.workshop.name} - {self.name} ({self.status})"

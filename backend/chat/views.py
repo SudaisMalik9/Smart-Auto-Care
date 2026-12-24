@@ -12,6 +12,7 @@ from customers.models import CustomerProfile
 from notifications.models import Notification
 from notifications.services import create_notification
 from staff.models import BranchStaff
+from workshops.access import managed_branches_for_user
 from workshops.models import WorkshopBranch
 
 from .models import Conversation
@@ -36,6 +37,14 @@ def get_user_conversations(user):
             "customer__user",
             "branch__workshop",
         )
+
+    if user.role == "BRANCH_MANAGER":
+        return Conversation.objects.filter(
+            branch__in=managed_branches_for_user(user)
+        ).select_related(
+            "customer__user",
+            "branch__workshop",
+        ).distinct()
 
     # Mechanics and other authorized branch staff.
     if BranchStaff.objects.filter(
@@ -69,6 +78,11 @@ def notify_chat_message_recipients(conversation, sender):
             conversation.branch.workshop.owner_id:
                 conversation.branch.workshop.owner,
         }
+
+        if conversation.branch.manager_id:
+            recipients[conversation.branch.manager_id] = (
+                conversation.branch.manager
+            )
 
         branch_staff = BranchStaff.objects.filter(
             branch=conversation.branch,
@@ -110,6 +124,9 @@ class ConversationListCreateView(APIView):
 
     def get(self, request):
         conversations = get_user_conversations(request.user)
+        branch_id = request.query_params.get("branch")
+        if branch_id:
+            conversations = conversations.filter(branch_id=branch_id)
         serializer = ConversationSerializer(
             conversations,
             many=True,
@@ -163,6 +180,18 @@ class ConversationListCreateView(APIView):
             ),
             related_url=f"/chat/conversations/{conversation.pk}/messages/",
         )
+
+        if branch.manager_id and branch.manager_id != branch.workshop.owner_id:
+            create_notification(
+                recipient=branch.manager,
+                notification_type=Notification.NotificationType.SYSTEM,
+                title="New customer conversation",
+                message=(
+                    f"{request.user.username} started a conversation with "
+                    f"{branch.workshop.name} - {branch.name}."
+                ),
+                related_url=f"/chat/conversations/{conversation.pk}/messages/",
+            )
 
         return Response(
             ConversationSerializer(conversation).data,

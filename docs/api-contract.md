@@ -24,7 +24,7 @@
 
 
 
-The system supports four roles:
+The system supports five roles:
 
 
 
@@ -36,6 +36,8 @@ The system supports four roles:
 
 | Workshop Owner | WORKSHOP_OWNER |
 
+| Branch Manager | BRANCH_MANAGER |
+
 | Customer | CUSTOMER |
 
 | Mechanic | MECHANIC |
@@ -46,7 +48,7 @@ Public registration creates CUSTOMER accounts only.
 
 
 
-Admin, Workshop Owner and Mechanic accounts must be created through authorized administrative processes.
+Admin, Workshop Owner, Branch Manager, and Mechanic accounts must be created or approved through authorized administrative/invitation workflows.
 
 
 
@@ -329,19 +331,23 @@ Flutter and Website developers must:
 - `POST /api/auth/register/` — Public customer registration (`CUSTOMER` role)
 - `POST /api/auth/login/` — Login by `username` or `email` (rate-limited)
 - `POST /api/auth/logout/` — Invalidate auth token
-- `GET /api/auth/profile/` — Authenticated user profile
+- `GET /api/auth/profile/` — Authenticated user profile (includes read-only `branch_id`, `assigned_branch`, `approval_status`, `is_approved` metadata for `BRANCH_MANAGER` accounts)
 - `GET /api/auth/admin/users/?role=&is_active=&search=` — Admin platform user directory (`ADMIN` only)
 - `POST /api/auth/website-pairing/generate/` — Generate logged-out website QR code (5-minute expiry, SHA-256 hashed)
 - `POST /api/auth/website-pairing/scan/` — Authenticated Workshop Owner scans QR code
 - `POST /api/auth/website-pairing/approve/` — Explicit Workshop Owner approve/reject
 - `POST /api/auth/website-pairing/exchange/` — Website polls/exchanges approved code for token
 
-### 6.2 Customer Profile & Vehicles (`/api/customers/`)
+### 6.2 Customer Profile, Vehicles & Maintenance Reminders (`/api/customers/`)
 
 - `GET, PATCH /api/customers/profile/`
-- `GET, POST /api/customers/vehicles/`
-- `GET, PATCH /api/customers/vehicles/<id>/`
+- `GET, POST /api/customers/vehicles/` — Supports `vehicle_type` (`CAR`, `SUV`, `TRUCK`, `VAN`, `MOTORCYCLE`, `OTHER`) and `current_mileage`
+- `GET, PATCH /api/customers/vehicles/<id>/` — Updating `current_mileage` automatically evaluates active maintenance reminders and dispatches deduplicated `MAINTENANCE_REMINDER` notifications when thresholds are reached
 - `DELETE /api/customers/vehicles/<id>/delete/`
+- `GET, POST /api/customers/reminders/?vehicle=&status=` — List/create mileage-based (`interval_km` / `due_mileage` / `warning_threshold_km`) or date-based (`due_date`) maintenance reminders
+- `GET, PATCH, DELETE /api/customers/reminders/<id>/` — Inspect, update/dismiss, or delete a maintenance reminder
+- `POST /api/customers/reminders/<id>/complete/` — Mark reminder completed (optional `completed_mileage` updates vehicle odometer if higher; `auto_schedule_next: true` schedules the next interval automatically)
+- `POST /api/customers/reminders/check/` — Evaluate active reminders across all customer vehicles (or a specific `vehicle`) and trigger due/overdue notifications
 
 ### 6.3 Public Workshop Discovery & Available Slots (`/api/workshops/public/`)
 
@@ -372,6 +378,21 @@ Accessible to any authenticated user (including `CUSTOMER`):
 - `GET, POST /api/workshops/branches/<branch_id>/operating-hours/`, `GET, PUT, PATCH, DELETE /api/workshops/operating-hours/<id>/`
 - `GET, POST /api/workshops/branches/<branch_id>/departments/`, `GET, PUT, PATCH, DELETE /api/workshops/departments/<id>/`
 - `GET, POST /api/workshops/branches/<branch_id>/services/`, `GET, PUT, PATCH, DELETE /api/workshops/services/<id>/`
+- **Branch Manager Portal & Invitations:**
+  - `GET /api/workshops/manager/branch/` — Approved `BRANCH_MANAGER` retrieves their assigned active branch (`404` if unapproved/unassigned)
+  - `GET, POST /api/workshops/branches/<branch_id>/manager-invitations/` — `WORKSHOP_OWNER` lists or sends a Branch Manager email invitation (returns `token` / `acceptance_token`)
+  - `POST /api/workshops/manager-invitations/<invitation_id>/revoke/` — `WORKSHOP_OWNER` revokes a pending invitation
+  - `GET /api/workshops/manager-invitations/verify/?token=<uuid>` — Public token verification (auto-expires stale invites; returns `account_exists` flag and invitation metadata)
+  - `POST /api/workshops/manager-invitations/accept/` — Authenticated existing user accepts invitation matching their email (`status` → `PENDING_ADMIN_APPROVAL`)
+  - `POST /api/workshops/manager-invitations/register/` — Public registration for invited new manager (`409 Conflict` if email already exists; creates unapproved `BRANCH_MANAGER` → `PENDING_ADMIN_APPROVAL`)
+  - `GET /api/workshops/admin/manager-invitations/?status=ALL` — `ADMIN` lists Branch Manager approval requests (defaults to `PENDING_ADMIN_APPROVAL`)
+  - `PATCH /api/workshops/admin/manager-invitations/<id>/review/` — `ADMIN` approves (assigns `branch.manager` + active `BRANCH_ADMIN` staff record, promotes role, notifies Owner & Manager) or rejects (requires `admin_note`)
+- **Branch Registration Applications:**
+  - `GET, POST /api/workshops/branch-applications/` and `GET, POST /api/workshops/<workshop_id>/branch-applications/` — `WORKSHOP_OWNER` submits multipart branch registration with optional PDF/JPG/PNG verification document (`branch_document`) and manager assignment (`manager_mode`: `new`, `existing`, or `none`)
+  - `GET /api/workshops/admin/branch-applications/?status=` — `ADMIN` lists branch registration applications
+  - `PATCH /api/workshops/admin/branch-applications/<id>/review/` — `ADMIN` approves (creates branch and optional `BRANCH_MANAGER` account/assignment) or rejects (requires `admin_note`)
+  - `GET /api/workshops/admin/branch-applications/<id>/document/` — `ADMIN` downloads uploaded branch verification document
+- **Branch Manager Scoping:** Approved `BRANCH_MANAGER` accounts can manage operating hours, departments, services, staff/mechanic invitations, appointments, repairs, invoices, chat conversations, and roadside assistance strictly for their assigned branch, while owner-only actions (workshop CRUD, branch creation/deletion/editing, moderation/re-approval, Branch Manager invitations, and branch registration applications) remain restricted to `WORKSHOP_OWNER`.
 
 ### 6.5 Staff & Mechanics (`/api/staff/`)
 
@@ -383,7 +404,7 @@ Accessible to any authenticated user (including `CUSTOMER`):
 ### 6.6 Appointments, Repairs, Billing, Chat & Roadside Assistance
 
 - **Appointments (`/api/appointments/`):** `GET, POST /`, `GET /<id>/`, `POST /<id>/confirm/`, `POST /<id>/reject/`, `POST /<id>/cancel/`, `GET, POST /<id>/alternatives/`, `POST /<id>/alternatives/<alt_id>/respond/`, `POST /<id>/assign-mechanic/`, `POST /<id>/start/`, `POST /<id>/complete/`
-- **Repairs (`/api/repairs/`):** `GET, POST /`, `GET /<id>/`, `POST /<id>/status/`, `GET, POST /<id>/inspections/`, `GET, POST /<id>/tasks/`, `PATCH /<id>/tasks/<task_id>/`, `POST /<id>/approvals/<approval_id>/respond/`
+- **Repairs (`/api/repairs/`):** `GET, POST /`, `GET /<id>/`, `POST /<id>/status/` (accepts optional `mileage` on `COMPLETED` to update vehicle odometer and auto-evaluate maintenance reminders), `GET, POST /<id>/inspections/`, `GET, POST /<id>/tasks/`, `PATCH /<id>/tasks/<task_id>/`, `POST /<id>/approvals/<approval_id>/respond/`
 - **Billing (`/api/billing/`):** `GET, POST /invoices/`, `GET /invoices/<id>/`, `GET, PATCH /invoices/<id>/bill-image/`, `GET, POST /invoices/<id>/payments/`
 - **Chat (`/api/chat/`):** `GET, POST /conversations/`, `GET, POST /conversations/<id>/messages/`
 - **Roadside Assistance (`/api/assistance/`):** `GET /categories/`, `GET, POST /requests/`, `GET /requests/<id>/`, `GET /mechanics/available/?branch=`, `POST /requests/<id>/request-mechanic/`, `POST /requests/<id>/accept/`, `POST /requests/<id>/resolve/`

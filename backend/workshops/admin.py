@@ -10,6 +10,8 @@ from .models import (
     WorkshopDepartment,
     WorkshopService,
     WorkshopOwnerApplication,
+    BranchManagerInvitation,
+    BranchRegistrationApplication,
 )
 
 
@@ -55,6 +57,7 @@ class WorkshopBranchAdmin(admin.ModelAdmin):
     list_display = (
         "name",
         "workshop",
+        "manager",
         "city",
         "is_primary",
         "is_active",
@@ -220,3 +223,57 @@ class WorkshopReapprovalRequestAdmin(admin.ModelAdmin):
         "message",
     )
     readonly_fields = ("created_at", "updated_at", "reviewed_at")
+
+
+@admin.register(BranchManagerInvitation)
+class BranchManagerInvitationAdmin(admin.ModelAdmin):
+    list_display = (
+        "email",
+        "branch",
+        "user",
+        "status",
+        "invited_by",
+        "reviewed_by",
+        "expires_at",
+        "created_at",
+    )
+    list_filter = ("status", "created_at")
+    search_fields = (
+        "email",
+        "branch__name",
+        "branch__workshop__name",
+        "user__username",
+        "invited_by__username",
+    )
+    readonly_fields = ("token", "accepted_at", "reviewed_at", "created_at", "updated_at")
+
+
+@admin.register(BranchRegistrationApplication)
+class BranchRegistrationApplicationAdmin(admin.ModelAdmin):
+    list_display = (
+        "name",
+        "workshop",
+        "city",
+        "manager_mode",
+        "status",
+        "submitted_by",
+        "reviewed_by",
+        "created_at",
+    )
+    list_filter = ("status", "manager_mode", "city", "created_at")
+    search_fields = (
+        "name",
+        "workshop__name",
+        "city",
+        "email",
+        "manager_email",
+        "manager_username",
+    )
+    readonly_fields = (
+        "created_branch",
+        "reviewed_by",
+        "reviewed_at",
+        "created_at",
+        "updated_at",
+    )
+    exclude = ("manager_password_hash",)

@@ -11,9 +11,14 @@ from rest_framework.views import APIView
 from accounts.models import User
 from appointments.models import Appointment, AppointmentStatusHistory
 from customers.models import CustomerProfile
+from customers.services import evaluate_vehicle_reminders
 from notifications.models import Notification
 from notifications.services import create_notification
 from staff.models import BranchStaff
+from workshops.access import (
+    can_manage_branch as can_user_manage_branch,
+    managed_branches_for_user,
+)
 
 from .models import (
     RepairJob,
@@ -54,12 +59,7 @@ def active_branch_staff(user, branch):
 
 
 def can_manage_branch(user, branch):
-    if is_admin(user) or is_workshop_owner(user, branch):
-        return True
-
-    return active_branch_staff(user, branch).exclude(
-        position=BranchStaff.Position.MECHANIC
-    ).exists()
+    return can_user_manage_branch(user, branch)
 
 
 def can_work_on_job(user, repair_job):
@@ -115,6 +115,11 @@ def repair_queryset_for_user(user):
             branch__workshop__is_active=True,
             branch__is_active=True,
         )
+
+    if user.role == User.Role.BRANCH_MANAGER:
+        return queryset.filter(
+            branch__in=managed_branches_for_user(user)
+        ).distinct()
 
     mechanic_memberships = BranchStaff.objects.filter(
         user=user,
@@ -456,6 +461,7 @@ class RepairJobStatusView(APIView):
                     "branch__workshop",
                     "customer",
                     "customer__user",
+                    "vehicle",
                     "assigned_mechanic",
                     "assigned_mechanic__user",
                 ),
@@ -506,6 +512,26 @@ class RepairJobStatusView(APIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
+            parsed_mileage = None
+            if new_status == RepairJob.Status.COMPLETED:
+                raw_mileage = request.data.get(
+                    "mileage",
+                    request.data.get("current_mileage"),
+                )
+                if raw_mileage not in (None, ""):
+                    try:
+                        parsed_mileage = int(raw_mileage)
+                    except (TypeError, ValueError):
+                        return Response(
+                            {"mileage": "Provide a valid non-negative integer mileage."},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    if parsed_mileage < 0:
+                        return Response(
+                            {"mileage": "Mileage cannot be negative."},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+
             record_repair_status(
                 repair_job,
                 new_status,
@@ -518,6 +544,17 @@ class RepairJobStatusView(APIView):
                 "Repair status updated",
                 f"Your vehicle repair status is now {repair_job.get_status_display()}.",
             )
+
+            if new_status == RepairJob.Status.COMPLETED:
+                if (
+                    parsed_mileage is not None
+                    and parsed_mileage > repair_job.vehicle.current_mileage
+                ):
+                    repair_job.vehicle.current_mileage = parsed_mileage
+                    repair_job.vehicle.save(
+                        update_fields=["current_mileage", "updated_at"]
+                    )
+                evaluate_vehicle_reminders(repair_job.vehicle, notify=True)
 
         return Response(RepairJobSerializer(repair_job, context={"request": request}).data)
 

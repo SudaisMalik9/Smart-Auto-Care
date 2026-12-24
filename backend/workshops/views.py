@@ -1,4 +1,5 @@
 
+import uuid
 from datetime import datetime, timedelta
 
 from django.db import transaction
@@ -8,17 +9,27 @@ from django.shortcuts import get_object_or_404
 from django.http import FileResponse
 
 from rest_framework import generics, status
-from rest_framework.exceptions import ValidationError
-from rest_framework.parsers import MultiPartParser, FormParser
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.parsers import JSONParser, MultiPartParser, FormParser
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.models import User
-from accounts.permissions import IsCustomer, IsAdmin, IsWorkshopOwner
+from accounts.permissions import (
+    IsCustomer,
+    IsAdmin,
+    IsWorkshopOwner,
+    IsBranchManager,
+    IsWorkshopOwnerOrBranchManager,
+)
+from accounts.serializers import UserProfileSerializer
 
+from notifications.email import send_branch_manager_invitation_email
 from notifications.models import Notification
 from notifications.services import create_notification
+
+from .access import managed_branches_for_user
 
 from .models import (
     Workshop,
@@ -29,6 +40,8 @@ from .models import (
     BranchOperatingHours,
     WorkshopDepartment,
     WorkshopService,
+    BranchManagerInvitation,
+    BranchRegistrationApplication,
 )
 
 from .serializers import (
@@ -49,6 +62,13 @@ from .serializers import (
     WorkshopModerationLogSerializer,
     WorkshopReapprovalRequestSerializer,
     WorkshopReapprovalReviewSerializer,
+    BranchManagerInvitationSerializer,
+    BranchManagerInvitationCreateSerializer,
+    BranchManagerInvitationAcceptSerializer,
+    BranchManagerInvitationRegisterSerializer,
+    BranchManagerInvitationReviewSerializer,
+    BranchRegistrationApplicationSerializer,
+    BranchRegistrationApplicationReviewSerializer,
 )
 
 
@@ -315,20 +335,22 @@ class WorkshopBranchListCreateView(generics.ListCreateAPIView):
 
 class WorkshopBranchDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = WorkshopBranchSerializer
-    permission_classes = [IsWorkshopOwner]
+    permission_classes = [IsWorkshopOwnerOrBranchManager]
     http_method_names = [
         "get", "put", "patch", "delete", "head", "options",
     ]
 
     def get_queryset(self):
-        return WorkshopBranch.objects.filter(
-            workshop__owner=self.request.user,
-            workshop__is_active=True,
-            is_active=True,
-        ).select_related("workshop")
+        return managed_branches_for_user(self.request.user).select_related(
+            "workshop", "manager"
+        )
 
     @transaction.atomic
     def perform_update(self, serializer):
+        if self.request.user.role != User.Role.WORKSHOP_OWNER:
+            raise PermissionDenied(
+                "Only the Workshop Owner can update branch details."
+            )
         branch = self.get_object()
         make_primary = serializer.validated_data.get(
             "is_primary", branch.is_primary
@@ -344,6 +366,10 @@ class WorkshopBranchDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     @transaction.atomic
     def perform_destroy(self, instance):
+        if self.request.user.role != User.Role.WORKSHOP_OWNER:
+            raise PermissionDenied(
+                "Only the Workshop Owner can delete a branch."
+            )
         was_primary = instance.is_primary
         workshop = instance.workshop
 
@@ -370,15 +396,12 @@ class WorkshopBranchDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 class BranchOperatingHoursListCreateView(generics.ListCreateAPIView):
     serializer_class = BranchOperatingHoursSerializer
-    permission_classes = [IsWorkshopOwner]
+    permission_classes = [IsWorkshopOwnerOrBranchManager]
 
     def get_branch(self):
         return get_object_or_404(
-            WorkshopBranch,
+            managed_branches_for_user(self.request.user),
             pk=self.kwargs["branch_pk"],
-            workshop__owner=self.request.user,
-            workshop__is_active=True,
-            is_active=True,
         )
 
     def get_queryset(self):
@@ -404,16 +427,14 @@ class BranchOperatingHoursDetailView(
     generics.RetrieveUpdateDestroyAPIView
 ):
     serializer_class = BranchOperatingHoursSerializer
-    permission_classes = [IsWorkshopOwner]
+    permission_classes = [IsWorkshopOwnerOrBranchManager]
     http_method_names = [
         "get", "put", "patch", "delete", "head", "options",
     ]
 
     def get_queryset(self):
         return BranchOperatingHours.objects.filter(
-            branch__workshop__owner=self.request.user,
-            branch__workshop__is_active=True,
-            branch__is_active=True,
+            branch__in=managed_branches_for_user(self.request.user)
         ).select_related("branch")
 
     def perform_update(self, serializer):
@@ -441,15 +462,12 @@ class BranchOperatingHoursDetailView(
 
 class WorkshopDepartmentListCreateView(generics.ListCreateAPIView):
     serializer_class = WorkshopDepartmentSerializer
-    permission_classes = [IsWorkshopOwner]
+    permission_classes = [IsWorkshopOwnerOrBranchManager]
 
     def get_branch(self):
         return get_object_or_404(
-            WorkshopBranch,
+            managed_branches_for_user(self.request.user),
             pk=self.kwargs["branch_pk"],
-            workshop__owner=self.request.user,
-            workshop__is_active=True,
-            is_active=True,
         )
 
     def get_queryset(self):
@@ -466,16 +484,14 @@ class WorkshopDepartmentDetailView(
     generics.RetrieveUpdateDestroyAPIView
 ):
     serializer_class = WorkshopDepartmentSerializer
-    permission_classes = [IsWorkshopOwner]
+    permission_classes = [IsWorkshopOwnerOrBranchManager]
     http_method_names = [
         "get", "put", "patch", "delete", "head", "options",
     ]
 
     def get_queryset(self):
         return WorkshopDepartment.objects.filter(
-            branch__workshop__owner=self.request.user,
-            branch__workshop__is_active=True,
-            branch__is_active=True,
+            branch__in=managed_branches_for_user(self.request.user),
             is_active=True,
         )
 
@@ -490,15 +506,12 @@ class WorkshopDepartmentDetailView(
 
 class WorkshopServiceListCreateView(generics.ListCreateAPIView):
     serializer_class = WorkshopServiceSerializer
-    permission_classes = [IsWorkshopOwner]
+    permission_classes = [IsWorkshopOwnerOrBranchManager]
 
     def get_branch(self):
         return get_object_or_404(
-            WorkshopBranch,
+            managed_branches_for_user(self.request.user),
             pk=self.kwargs["branch_pk"],
-            workshop__owner=self.request.user,
-            workshop__is_active=True,
-            is_active=True,
         )
 
     def get_queryset(self):
@@ -520,16 +533,14 @@ class WorkshopServiceDetailView(
     generics.RetrieveUpdateDestroyAPIView
 ):
     serializer_class = WorkshopServiceSerializer
-    permission_classes = [IsWorkshopOwner]
+    permission_classes = [IsWorkshopOwnerOrBranchManager]
     http_method_names = [
         "get", "put", "patch", "delete", "head", "options",
     ]
 
     def get_queryset(self):
         return WorkshopService.objects.filter(
-            branch__workshop__owner=self.request.user,
-            branch__workshop__is_active=True,
-            branch__is_active=True,
+            branch__in=managed_branches_for_user(self.request.user),
             is_active=True,
         ).select_related("department", "branch")
 
@@ -1281,3 +1292,998 @@ class AdminWorkshopReapprovalReviewView(generics.UpdateAPIView):
                 ),
                 related_url="/workshop-dashboard/",
             )
+
+
+# -------------------------------------------------
+# BRANCH MANAGER INVITATIONS & ADMIN APPROVAL
+# -------------------------------------------------
+
+def _parse_invitation_uuid(raw_token):
+    try:
+        return uuid.UUID(str(raw_token).strip())
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+def _refresh_expired_manager_invitations(branch=None):
+    qs = BranchManagerInvitation.objects.filter(
+        status=BranchManagerInvitation.Status.PENDING,
+        expires_at__lte=timezone.now(),
+    )
+    if branch is not None:
+        qs = qs.filter(branch=branch)
+    qs.update(
+        status=BranchManagerInvitation.Status.EXPIRED,
+        updated_at=timezone.now(),
+    )
+
+
+class BranchManagerAssignedBranchView(APIView):
+    permission_classes = [IsBranchManager]
+
+    def get(self, request):
+        from staff.models import BranchStaff
+
+        branch = (
+            WorkshopBranch.objects.select_related("workshop", "manager")
+            .filter(
+                manager=request.user,
+                is_active=True,
+                workshop__is_active=True,
+            )
+            .first()
+        )
+        if branch is None:
+            staff = (
+                BranchStaff.objects.select_related(
+                    "branch", "branch__workshop", "branch__manager"
+                )
+                .filter(
+                    user=request.user,
+                    position=BranchStaff.Position.BRANCH_ADMIN,
+                    is_active=True,
+                    branch__is_active=True,
+                    branch__workshop__is_active=True,
+                )
+                .first()
+            )
+            if staff is not None:
+                branch = staff.branch
+
+        if branch is None:
+            return Response(
+                {
+                    "detail": (
+                        "No approved active branch is currently assigned "
+                        "to your account."
+                    )
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        branch.workshop.refresh_suspension_status(save=True)
+        return Response(WorkshopBranchSerializer(branch).data)
+
+
+class BranchManagerInvitationListCreateView(APIView):
+    permission_classes = [IsWorkshopOwner]
+
+    def _get_branch(self, request, branch_id):
+        return get_object_or_404(
+            WorkshopBranch.objects.select_related("workshop", "manager"),
+            pk=branch_id,
+            workshop__owner=request.user,
+            workshop__is_active=True,
+            is_active=True,
+        )
+
+    def get(self, request, branch_id):
+        branch = self._get_branch(request, branch_id)
+        _refresh_expired_manager_invitations(branch=branch)
+        invitations = (
+            BranchManagerInvitation.objects.filter(branch=branch)
+            .select_related(
+                "branch", "branch__workshop", "user", "invited_by", "reviewed_by"
+            )
+            .order_by("-created_at")
+        )
+        return Response(
+            BranchManagerInvitationSerializer(invitations, many=True).data
+        )
+
+    @transaction.atomic
+    def post(self, request, branch_id):
+        branch = self._get_branch(request, branch_id)
+        branch.workshop.refresh_suspension_status(save=True)
+        if branch.workshop.is_suspended:
+            raise ValidationError(
+                "Cannot send Branch Manager invitations while the workshop is suspended."
+            )
+
+        _refresh_expired_manager_invitations(branch=branch)
+
+        serializer = BranchManagerInvitationCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+
+        if BranchManagerInvitation.objects.filter(
+            branch=branch,
+            email__iexact=email,
+            status__in=[
+                BranchManagerInvitation.Status.PENDING,
+                BranchManagerInvitation.Status.PENDING_ADMIN_APPROVAL,
+            ],
+        ).exists():
+            raise ValidationError(
+                {
+                    "email": (
+                        "An active Branch Manager invitation already exists "
+                        "for this email at this branch."
+                    )
+                }
+            )
+
+        invitation = BranchManagerInvitation.objects.create(
+            branch=branch,
+            email=email,
+            invited_by=request.user,
+        )
+
+        invited_by_name = (
+            request.user.get_full_name().strip() or request.user.username
+        )
+        transaction.on_commit(
+            lambda: send_branch_manager_invitation_email(
+                recipient_email=invitation.email,
+                workshop_name=branch.workshop.name,
+                branch_name=branch.name,
+                invited_by_name=invited_by_name,
+                acceptance_token=str(invitation.token),
+                expires_at=invitation.expires_at,
+            )
+        )
+
+        existing_user = User.objects.filter(
+            email__iexact=email, is_active=True
+        ).first()
+        if existing_user is not None:
+            create_notification(
+                recipient=existing_user,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Branch Manager invitation received",
+                message=(
+                    f"{invited_by_name} invited you to manage {branch.name} "
+                    f"at {branch.workshop.name}. Open your invitation email to accept."
+                ),
+                related_url=f"/branch-manager-invite/{invitation.token}/",
+            )
+
+        serialized = BranchManagerInvitationSerializer(invitation).data
+        return Response(
+            {
+                "message": "Branch Manager invitation sent successfully.",
+                "token": str(invitation.token),
+                "acceptance_token": str(invitation.token),
+                "invitation": serialized,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class BranchManagerInvitationRevokeView(APIView):
+    permission_classes = [IsWorkshopOwner]
+
+    @transaction.atomic
+    def post(self, request, invitation_id):
+        invitation = get_object_or_404(
+            BranchManagerInvitation.objects.select_for_update(
+                of=("self",)
+            ).select_related(
+                "branch", "branch__workshop", "user", "invited_by", "reviewed_by"
+            ),
+            pk=invitation_id,
+            branch__workshop__owner=request.user,
+        )
+        invitation.refresh_expiry(save=True)
+
+        if invitation.status not in (
+            BranchManagerInvitation.Status.PENDING,
+            BranchManagerInvitation.Status.PENDING_ADMIN_APPROVAL,
+        ):
+            raise ValidationError(
+                "Only pending Branch Manager invitations can be revoked."
+            )
+
+        invitation.status = BranchManagerInvitation.Status.REVOKED
+        invitation.save(update_fields=["status", "updated_at"])
+
+        return Response(
+            {
+                "message": "Branch Manager invitation revoked successfully.",
+                "invitation": BranchManagerInvitationSerializer(invitation).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class BranchManagerInvitationVerifyView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        raw_token = (request.query_params.get("token") or "").strip()
+        parsed_uuid = _parse_invitation_uuid(raw_token)
+        if parsed_uuid is None:
+            return Response(
+                {"detail": "This Branch Manager invitation link is invalid."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        invitation = (
+            BranchManagerInvitation.objects.select_related(
+                "branch", "branch__workshop", "user", "invited_by", "reviewed_by"
+            )
+            .filter(token=parsed_uuid)
+            .first()
+        )
+        if invitation is None:
+            return Response(
+                {"detail": "This Branch Manager invitation link is invalid."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        invitation.refresh_expiry(save=True)
+        account_exists = User.objects.filter(
+            email__iexact=invitation.email
+        ).exists()
+        inv_data = BranchManagerInvitationSerializer(invitation).data
+        inv_data["account_exists"] = account_exists
+
+        return Response(
+            {
+                **inv_data,
+                "account_exists": account_exists,
+                "invitation": inv_data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class BranchManagerInvitationAcceptView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request):
+        serializer = BranchManagerInvitationAcceptSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        parsed_uuid = _parse_invitation_uuid(serializer.validated_data["token"])
+        if parsed_uuid is None:
+            return Response(
+                {"detail": "Invalid Branch Manager invitation token."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        invitation = (
+            BranchManagerInvitation.objects.select_for_update(of=("self",))
+            .select_related(
+                "branch",
+                "branch__workshop",
+                "branch__workshop__owner",
+                "invited_by",
+            )
+            .filter(token=parsed_uuid)
+            .first()
+        )
+        if invitation is None:
+            return Response(
+                {"detail": "Invalid Branch Manager invitation token."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        invitation.refresh_expiry(save=True)
+
+        if invitation.status == BranchManagerInvitation.Status.EXPIRED:
+            raise ValidationError(
+                "This Branch Manager invitation has expired."
+            )
+        if invitation.status != BranchManagerInvitation.Status.PENDING:
+            raise ValidationError(
+                f"This invitation can no longer be accepted (status: {invitation.status})."
+            )
+
+        if request.user.role in (User.Role.ADMIN, User.Role.WORKSHOP_OWNER):
+            raise ValidationError(
+                "Admin and Workshop Owner accounts cannot accept Branch Manager invitations."
+            )
+
+        if (request.user.email or "").strip().lower() != invitation.email.strip().lower():
+            raise ValidationError(
+                "Signed-in account email does not match the invited email address."
+            )
+
+        if not invitation.branch.is_active or not invitation.branch.workshop.is_active:
+            raise ValidationError(
+                "The target branch or workshop is no longer active."
+            )
+
+        invitation.user = request.user
+        invitation.status = BranchManagerInvitation.Status.PENDING_ADMIN_APPROVAL
+        invitation.accepted_at = timezone.now()
+        invitation.save(
+            update_fields=["user", "status", "accepted_at", "updated_at"]
+        )
+
+        applicant_label = (
+            request.user.get_full_name().strip() or request.user.username
+        )
+        for admin in User.objects.filter(role=User.Role.ADMIN, is_active=True):
+            create_notification(
+                recipient=admin,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Branch Manager approval requested",
+                message=(
+                    f"{applicant_label} ({invitation.email}) accepted a Branch Manager "
+                    f"invitation for {invitation.branch.name} at "
+                    f"{invitation.branch.workshop.name} and awaits your approval."
+                ),
+                related_url="/admin-dashboard/",
+            )
+
+        create_notification(
+            recipient=invitation.branch.workshop.owner,
+            notification_type=Notification.NotificationType.WORKSHOP,
+            title="Branch Manager invitation accepted",
+            message=(
+                f"{applicant_label} accepted your Branch Manager invitation for "
+                f"{invitation.branch.name}. The request has been sent to Admin for approval."
+            ),
+            related_url="/workshop-dashboard/",
+        )
+
+        return Response(
+            {
+                "status": invitation.status,
+                "message": (
+                    "Your account has been verified and linked to the assigned branch. "
+                    "Your Branch Manager request has been forwarded for Admin approval."
+                ),
+                "invitation": BranchManagerInvitationSerializer(invitation).data,
+                "user": UserProfileSerializer(request.user).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class BranchManagerInvitationRegisterView(APIView):
+    permission_classes = [AllowAny]
+
+    @transaction.atomic
+    def post(self, request):
+        raw_token = (request.data.get("token") or "").strip()
+        parsed_uuid = _parse_invitation_uuid(raw_token)
+        if parsed_uuid is None:
+            return Response(
+                {"detail": "Invalid Branch Manager invitation token."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        invitation = (
+            BranchManagerInvitation.objects.select_for_update(of=("self",))
+            .select_related(
+                "branch",
+                "branch__workshop",
+                "branch__workshop__owner",
+                "invited_by",
+            )
+            .filter(token=parsed_uuid)
+            .first()
+        )
+        if invitation is None:
+            return Response(
+                {"detail": "Invalid Branch Manager invitation token."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        invitation.refresh_expiry(save=True)
+        if invitation.status == BranchManagerInvitation.Status.EXPIRED:
+            raise ValidationError("This Branch Manager invitation has expired.")
+        if invitation.status != BranchManagerInvitation.Status.PENDING:
+            raise ValidationError(
+                f"This invitation can no longer be used (status: {invitation.status})."
+            )
+
+        submitted_email = (request.data.get("email") or "").strip().lower()
+        if submitted_email and submitted_email != invitation.email.strip().lower():
+            raise ValidationError(
+                {"email": "Email must match the invited email address."}
+            )
+
+        if User.objects.filter(email__iexact=invitation.email).exists():
+            return Response(
+                {
+                    "detail": (
+                        "An account already exists for this email. "
+                        "Please sign in with your existing credentials instead."
+                    )
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        serializer = BranchManagerInvitationRegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        if data["email"] != invitation.email.strip().lower():
+            raise ValidationError(
+                {"email": "Email must match the invited email address."}
+            )
+
+        if User.objects.filter(username__iexact=data["username"]).exists():
+            raise ValidationError(
+                {"username": "A user with that username already exists."}
+            )
+
+        if not invitation.branch.is_active or not invitation.branch.workshop.is_active:
+            raise ValidationError(
+                "The target branch or workshop is no longer active."
+            )
+
+        user = User.objects.create_user(
+            username=data["username"],
+            email=invitation.email.strip().lower(),
+            first_name=data["first_name"],
+            last_name=data["last_name"],
+            password=data["password"],
+            role=User.Role.BRANCH_MANAGER,
+        )
+
+        invitation.user = user
+        invitation.phone = (data.get("phone") or "").strip()
+        invitation.status = BranchManagerInvitation.Status.PENDING_ADMIN_APPROVAL
+        invitation.accepted_at = timezone.now()
+        invitation.save(
+            update_fields=[
+                "user",
+                "phone",
+                "status",
+                "accepted_at",
+                "updated_at",
+            ]
+        )
+
+        applicant_label = user.get_full_name().strip() or user.username
+        for admin in User.objects.filter(role=User.Role.ADMIN, is_active=True):
+            create_notification(
+                recipient=admin,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Branch Manager approval requested",
+                message=(
+                    f"{applicant_label} ({invitation.email}) registered via a Branch Manager "
+                    f"invitation for {invitation.branch.name} at "
+                    f"{invitation.branch.workshop.name} and awaits your approval."
+                ),
+                related_url="/admin-dashboard/",
+            )
+
+        create_notification(
+            recipient=invitation.branch.workshop.owner,
+            notification_type=Notification.NotificationType.WORKSHOP,
+            title="Branch Manager registered — awaiting approval",
+            message=(
+                f"{applicant_label} created their Branch Manager account for "
+                f"{invitation.branch.name}. The request has been sent to Admin for approval."
+            ),
+            related_url="/workshop-dashboard/",
+        )
+
+        return Response(
+            {
+                "status": invitation.status,
+                "message": (
+                    "Your Branch Manager account has been created, verified, and forwarded "
+                    "to the Administrator for approval."
+                ),
+                "invitation": BranchManagerInvitationSerializer(invitation).data,
+                "user": UserProfileSerializer(user).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class AdminBranchManagerInvitationListView(generics.ListAPIView):
+    serializer_class = BranchManagerInvitationSerializer
+    permission_classes = [IsAdmin]
+
+    def get_queryset(self):
+        _refresh_expired_manager_invitations()
+        queryset = BranchManagerInvitation.objects.select_related(
+            "branch",
+            "branch__workshop",
+            "user",
+            "invited_by",
+            "reviewed_by",
+        ).all()
+
+        req_status = (self.request.query_params.get("status") or "").strip().upper()
+        if req_status and req_status != "ALL":
+            queryset = queryset.filter(status=req_status)
+        elif not req_status:
+            queryset = queryset.filter(
+                status=BranchManagerInvitation.Status.PENDING_ADMIN_APPROVAL
+            )
+
+        return queryset.order_by("-created_at")
+
+
+class AdminBranchManagerInvitationReviewView(generics.UpdateAPIView):
+    serializer_class = BranchManagerInvitationReviewSerializer
+    permission_classes = [IsAdmin]
+    http_method_names = ["patch", "options", "head"]
+
+    def get_queryset(self):
+        return BranchManagerInvitation.objects.select_related(
+            "branch",
+            "branch__workshop",
+            "branch__workshop__owner",
+            "user",
+            "invited_by",
+            "reviewed_by",
+        )
+
+    @transaction.atomic
+    def patch(self, request, *args, **kwargs):
+        from staff.models import BranchStaff
+
+        invitation = get_object_or_404(
+            BranchManagerInvitation.objects.select_for_update(
+                of=("self",)
+            ).select_related(
+                "branch",
+                "branch__workshop",
+                "branch__workshop__owner",
+                "user",
+                "invited_by",
+                "reviewed_by",
+            ),
+            pk=kwargs["pk"],
+        )
+
+        if invitation.status != BranchManagerInvitation.Status.PENDING_ADMIN_APPROVAL:
+            raise ValidationError(
+                "Only invitations awaiting Admin approval can be reviewed."
+            )
+
+        if invitation.user is None:
+            raise ValidationError(
+                "No user account is linked to this Branch Manager invitation."
+            )
+
+        serializer = self.get_serializer(
+            invitation, data=request.data, partial=True
+        )
+        serializer.is_valid(raise_exception=True)
+
+        new_status = serializer.validated_data["status"]
+        admin_note = (serializer.validated_data.get("admin_note") or "").strip()
+
+        manager_user = invitation.user
+        branch = invitation.branch
+
+        if new_status == BranchManagerInvitation.Status.APPROVED:
+            if manager_user.role in (
+                User.Role.ADMIN,
+                User.Role.WORKSHOP_OWNER,
+            ):
+                raise ValidationError(
+                    "Admin and Workshop Owner accounts cannot be converted to Branch Managers."
+                )
+
+            if not branch.is_active or not branch.workshop.is_active:
+                raise ValidationError(
+                    "The target branch or workshop is inactive."
+                )
+
+            if manager_user.role != User.Role.BRANCH_MANAGER:
+                manager_user.role = User.Role.BRANCH_MANAGER
+                manager_user.save(update_fields=["role"])
+
+            branch.manager = manager_user
+            branch.save(update_fields=["manager", "updated_at"])
+
+            BranchStaff.objects.update_or_create(
+                branch=branch,
+                user=manager_user,
+                defaults={
+                    "position": BranchStaff.Position.BRANCH_ADMIN,
+                    "is_active": True,
+                },
+            )
+
+        invitation.status = new_status
+        invitation.admin_note = admin_note
+        invitation.reviewed_by = request.user
+        invitation.reviewed_at = timezone.now()
+        invitation.save(
+            update_fields=[
+                "status",
+                "admin_note",
+                "reviewed_by",
+                "reviewed_at",
+                "updated_at",
+            ]
+        )
+
+        manager_label = (
+            manager_user.get_full_name().strip() or manager_user.username
+        )
+        if new_status == BranchManagerInvitation.Status.APPROVED:
+            create_notification(
+                recipient=manager_user,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Branch Manager account approved",
+                message=(
+                    f"Your Branch Manager assignment for {branch.name} at "
+                    f"{branch.workshop.name} has been approved. You can now sign in "
+                    "to open your Branch Manager Dashboard."
+                ),
+                related_url="/branch-manager-dashboard/",
+            )
+            create_notification(
+                recipient=branch.workshop.owner,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Branch Manager approved",
+                message=(
+                    f"{manager_label} has been approved by Admin and linked as "
+                    f"Branch Manager for {branch.name}."
+                ),
+                related_url="/workshop-dashboard/",
+            )
+        else:
+            create_notification(
+                recipient=manager_user,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Branch Manager request rejected",
+                message=(
+                    f"Your Branch Manager request for {branch.name} at "
+                    f"{branch.workshop.name} was rejected. Reason: {admin_note}"
+                ),
+                related_url="/login/",
+            )
+            create_notification(
+                recipient=branch.workshop.owner,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Branch Manager request rejected",
+                message=(
+                    f"Admin rejected the Branch Manager request for {manager_label} "
+                    f"at {branch.name}. Reason: {admin_note}"
+                ),
+                related_url="/workshop-dashboard/",
+            )
+
+        return Response(
+            BranchManagerInvitationSerializer(invitation).data,
+            status=status.HTTP_200_OK,
+        )
+
+
+# -------------------------------------------------
+# BRANCH REGISTRATION APPLICATIONS & ADMIN REVIEW
+# -------------------------------------------------
+
+class BranchRegistrationApplicationListCreateView(generics.ListCreateAPIView):
+    serializer_class = BranchRegistrationApplicationSerializer
+    permission_classes = [IsWorkshopOwner]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def _get_scoped_workshop(self):
+        workshop_pk = self.kwargs.get("workshop_pk")
+        if workshop_pk is None:
+            return None
+        return get_object_or_404(
+            Workshop,
+            pk=workshop_pk,
+            owner=self.request.user,
+            is_active=True,
+        )
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        workshop = self._get_scoped_workshop()
+        if workshop is not None:
+            context["workshop"] = workshop
+        return context
+
+    def get_queryset(self):
+        queryset = (
+            BranchRegistrationApplication.objects.filter(
+                workshop__owner=self.request.user
+            )
+            .select_related(
+                "workshop",
+                "submitted_by",
+                "existing_manager",
+                "reviewed_by",
+                "created_branch",
+            )
+            .order_by("-created_at")
+        )
+        workshop = self._get_scoped_workshop()
+        if workshop is not None:
+            queryset = queryset.filter(workshop=workshop)
+        return queryset
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        application = serializer.save(submitted_by=self.request.user)
+
+        for admin in User.objects.filter(role=User.Role.ADMIN, is_active=True):
+            create_notification(
+                recipient=admin,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="New branch registration application",
+                message=(
+                    f"{self.request.user.username} submitted a branch registration "
+                    f"application for '{application.name}' ({application.city}) "
+                    f"under {application.workshop.name}."
+                ),
+                related_url="/admin-dashboard/",
+            )
+
+
+class AdminBranchRegistrationListView(generics.ListAPIView):
+    serializer_class = BranchRegistrationApplicationSerializer
+    permission_classes = [IsAdmin]
+
+    def get_queryset(self):
+        queryset = BranchRegistrationApplication.objects.select_related(
+            "workshop",
+            "submitted_by",
+            "existing_manager",
+            "reviewed_by",
+            "created_branch",
+        ).all()
+
+        req_status = (self.request.query_params.get("status") or "").strip().upper()
+        if req_status and req_status != "ALL":
+            queryset = queryset.filter(status=req_status)
+        elif not req_status:
+            queryset = queryset.filter(
+                status=BranchRegistrationApplication.Status.PENDING
+            )
+
+        return queryset.order_by("-created_at")
+
+
+class AdminBranchRegistrationReviewView(generics.UpdateAPIView):
+    serializer_class = BranchRegistrationApplicationReviewSerializer
+    permission_classes = [IsAdmin]
+    http_method_names = ["patch", "options", "head"]
+
+    def get_queryset(self):
+        return BranchRegistrationApplication.objects.select_related(
+            "workshop",
+            "workshop__owner",
+            "submitted_by",
+            "existing_manager",
+            "reviewed_by",
+            "created_branch",
+        )
+
+    @transaction.atomic
+    def patch(self, request, *args, **kwargs):
+        from staff.models import BranchStaff
+
+        application = get_object_or_404(
+            BranchRegistrationApplication.objects.select_for_update(
+                of=("self",)
+            ).select_related(
+                "workshop",
+                "workshop__owner",
+                "submitted_by",
+                "existing_manager",
+                "reviewed_by",
+                "created_branch",
+            ),
+            pk=kwargs["pk"],
+        )
+
+        if application.status != BranchRegistrationApplication.Status.PENDING:
+            raise ValidationError(
+                "This branch registration application has already been reviewed."
+            )
+
+        serializer = self.get_serializer(
+            application, data=request.data, partial=True
+        )
+        serializer.is_valid(raise_exception=True)
+
+        new_status = serializer.validated_data["status"]
+        admin_note = (serializer.validated_data.get("admin_note") or "").strip()
+
+        created_branch = None
+        assigned_manager = None
+
+        if new_status == BranchRegistrationApplication.Status.APPROVED:
+            workshop = Workshop.objects.select_for_update().get(
+                pk=application.workshop_id
+            )
+            if not workshop.is_active:
+                raise ValidationError("The parent workshop is inactive.")
+
+            if WorkshopBranch.objects.filter(
+                workshop=workshop,
+                name__iexact=application.name,
+            ).exists():
+                raise ValidationError(
+                    "A branch with this name already exists in the workshop."
+                )
+
+            if (
+                application.manager_mode
+                == BranchRegistrationApplication.ManagerMode.EXISTING
+                and application.existing_manager is not None
+            ):
+                candidate = application.existing_manager
+                if candidate.role in (
+                    User.Role.ADMIN,
+                    User.Role.WORKSHOP_OWNER,
+                ):
+                    raise ValidationError(
+                        "Admin and Workshop Owner accounts cannot be assigned as Branch Managers."
+                    )
+                if candidate.role != User.Role.BRANCH_MANAGER:
+                    candidate.role = User.Role.BRANCH_MANAGER
+                    candidate.save(update_fields=["role"])
+                assigned_manager = candidate
+
+            elif (
+                application.manager_mode
+                == BranchRegistrationApplication.ManagerMode.NEW
+            ):
+                if User.objects.filter(
+                    username__iexact=application.manager_username
+                ).exists():
+                    raise ValidationError(
+                        "Requested Branch Manager username is already taken."
+                    )
+                if User.objects.filter(
+                    email__iexact=application.manager_email
+                ).exists():
+                    raise ValidationError(
+                        "Requested Branch Manager email is already registered."
+                    )
+                if not application.manager_password_hash:
+                    raise ValidationError(
+                        "Branch Manager credentials are missing from this application."
+                    )
+                assigned_manager = User(
+                    username=application.manager_username,
+                    email=application.manager_email.strip().lower(),
+                    first_name=application.manager_first_name,
+                    last_name=application.manager_last_name,
+                    role=User.Role.BRANCH_MANAGER,
+                    password=application.manager_password_hash,
+                    is_active=True,
+                )
+                assigned_manager.save()
+
+            first_branch = not WorkshopBranch.objects.filter(
+                workshop=workshop
+            ).exists()
+            make_primary = first_branch or application.is_primary
+            if make_primary:
+                WorkshopBranch.objects.filter(
+                    workshop=workshop,
+                    is_primary=True,
+                ).update(is_primary=False)
+
+            created_branch = WorkshopBranch.objects.create(
+                workshop=workshop,
+                manager=assigned_manager,
+                name=application.name,
+                description=application.description,
+                address=application.address,
+                city=application.city,
+                phone=application.phone,
+                email=application.email,
+                is_primary=make_primary,
+                is_active=True,
+            )
+
+            if assigned_manager is not None:
+                BranchStaff.objects.update_or_create(
+                    branch=created_branch,
+                    user=assigned_manager,
+                    defaults={
+                        "position": BranchStaff.Position.BRANCH_ADMIN,
+                        "is_active": True,
+                    },
+                )
+
+        application.status = new_status
+        application.admin_note = admin_note
+        application.reviewed_by = request.user
+        application.reviewed_at = timezone.now()
+        application.created_branch = created_branch
+        application.manager_password_hash = ""
+        application.save(
+            update_fields=[
+                "status",
+                "admin_note",
+                "reviewed_by",
+                "reviewed_at",
+                "created_branch",
+                "manager_password_hash",
+                "updated_at",
+            ]
+        )
+
+        if new_status == BranchRegistrationApplication.Status.APPROVED:
+            create_notification(
+                recipient=application.workshop.owner,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Branch registration approved",
+                message=(
+                    f"Your branch '{application.name}' ({application.city}) under "
+                    f"{application.workshop.name} has been approved and activated."
+                ),
+                related_url="/workshop-dashboard/",
+            )
+            if assigned_manager is not None:
+                create_notification(
+                    recipient=assigned_manager,
+                    notification_type=Notification.NotificationType.WORKSHOP,
+                    title="Assigned as Branch Manager",
+                    message=(
+                        f"You have been assigned as Branch Manager for "
+                        f"'{created_branch.name}' at {application.workshop.name}. "
+                        "Sign in to open your Branch Manager Dashboard."
+                    ),
+                    related_url="/branch-manager-dashboard/",
+                )
+        else:
+            create_notification(
+                recipient=application.workshop.owner,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="Branch registration rejected",
+                message=(
+                    f"Your branch registration for '{application.name}' was rejected. "
+                    f"Reason: {admin_note}"
+                ),
+                related_url="/workshop-dashboard/",
+            )
+
+        return Response(
+            BranchRegistrationApplicationSerializer(application).data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminBranchRegistrationDocumentView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request, pk):
+        application = get_object_or_404(
+            BranchRegistrationApplication,
+            pk=pk,
+        )
+
+        if not application.branch_document:
+            return Response(
+                {"detail": "No document was uploaded."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            file_handle = application.branch_document.open("rb")
+        except (FileNotFoundError, OSError):
+            return Response(
+                {"detail": "Document file could not be found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        return FileResponse(
+            file_handle,
+            as_attachment=True,
+            filename=application.branch_document.name.split("/")[-1],
+        )

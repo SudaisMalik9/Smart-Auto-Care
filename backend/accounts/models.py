@@ -45,6 +45,7 @@ class User(AbstractUser):
     class Role(models.TextChoices):
         ADMIN = "ADMIN", "Admin"
         WORKSHOP_OWNER = "WORKSHOP_OWNER", "Workshop Owner"
+        BRANCH_MANAGER = "BRANCH_MANAGER", "Branch Manager"
         CUSTOMER = "CUSTOMER", "Customer"
         MECHANIC = "MECHANIC", "Mechanic"
 

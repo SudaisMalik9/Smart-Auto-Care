@@ -21,6 +21,18 @@ class IsWorkshopOwner(RolePermission):
     allowed_roles = ["WORKSHOP_OWNER"]
 
 
+class IsBranchManager(RolePermission):
+    allowed_roles = ["BRANCH_MANAGER"]
+
+
+class IsWorkshopOwnerOrBranchManager(RolePermission):
+    allowed_roles = ["WORKSHOP_OWNER", "BRANCH_MANAGER"]
+
+
+class IsWorkshopOperator(RolePermission):
+    allowed_roles = ["ADMIN", "WORKSHOP_OWNER", "BRANCH_MANAGER"]
+
+
 class IsCustomer(RolePermission):
     allowed_roles = ["CUSTOMER"]
 

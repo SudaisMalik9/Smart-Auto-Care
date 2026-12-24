@@ -12,6 +12,7 @@ class Notification(models.Model):
         INVOICE = "INVOICE", "Invoice"
         PAYMENT = "PAYMENT", "Payment"
         WORKSHOP = "WORKSHOP", "Workshop"
+        MAINTENANCE_REMINDER = "MAINTENANCE_REMINDER", "Maintenance Reminder"
         SYSTEM = "SYSTEM", "System"
 
     recipient = models.ForeignKey(
