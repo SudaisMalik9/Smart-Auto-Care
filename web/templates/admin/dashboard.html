@@ -3370,6 +3370,232 @@
             });
         });
 
+        function renderBranchApplications() {
+            const container = document.getElementById("branchRequestList");
+            if (!container) return;
+
+            const pendingCount = branchApplications.filter(function(item) {
+                return normalizeStatus(item.status) === "PENDING";
+            }).length;
+            setText("branchReqCountBadge", String(pendingCount));
+            const pill = document.getElementById("branchReqPendingPill");
+            if (pill) {
+                pill.textContent = pendingCount + " Pending";
+                pill.className = "status " + (pendingCount > 0 ? "status-pending" : "status-approved");
+            }
+
+            if (branchApplicationsError) {
+                container.innerHTML = `<div class="notice notice-warning">${escapeHtml(branchApplicationsError)}</div>`;
+                return;
+            }
+            if (branchApplicationsApiPending && !branchApplications.length) {
+                container.innerHTML = `<div class="notice notice-warning">Branch registration API is currently unavailable on the backend.</div>`;
+                return;
+            }
+
+            const query = ((document.getElementById("branchRequestSearch") || {}).value || "").trim().toLowerCase();
+            const statusFilter = ((document.getElementById("branchRequestStatusFilter") || {}).value || "PENDING").toUpperCase();
+
+            const filtered = branchApplications.filter(function(item) {
+                const st = normalizeStatus(item.status);
+                if (statusFilter !== "ALL" && st !== statusFilter) return false;
+                if (!query) return true;
+                const haystack = [
+                    item.name,
+                    item.workshop_name,
+                    item.owner_username,
+                    item.email,
+                    item.city,
+                    item.manager_email,
+                    item.manager_username,
+                    item.existing_manager_name
+                ].join(" ").toLowerCase();
+                return haystack.includes(query);
+            });
+
+            if (!filtered.length) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <strong>No Branch Registration Requests</strong>
+                        No branch applications match your current filter.
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(function(item) {
+                const st = normalizeStatus(item.status);
+                const isPending = st === "PENDING";
+                const statusClass = st === "APPROVED" ? "status-approved" : (st === "REJECTED" ? "status-rejected" : "status-pending");
+                let managerLine = "Assign later (no manager attached yet)";
+                if (item.manager_mode === "new") {
+                    const mgrName = [item.manager_first_name, item.manager_last_name].filter(Boolean).join(" ").trim() || item.manager_username || "New Manager";
+                    managerLine = mgrName + (item.manager_email ? " (" + item.manager_email + ")" : "");
+                } else if (item.manager_mode === "existing") {
+                    managerLine = item.existing_manager_name || item.manager_email || ("User #" + (item.existing_manager_id || ""));
+                }
+                const hasDoc = Boolean(item.has_document || item.branch_document);
+                return `
+                    <article class="application-card">
+                        <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;">
+                            <div>
+                                <div style="margin-bottom:6px;">
+                                    <span class="request-type-badge branch">Branch Request</span>
+                                    ${item.is_primary ? '<span class="status status-approved" style="margin-left:6px;">Primary</span>' : ''}
+                                </div>
+                                <h3>${escapeHtml(item.name || "Unnamed Branch")}</h3>
+                                <div class="application-meta">
+                                    <strong>Parent Workshop:</strong> ${escapeHtml(item.workshop_name || ("Workshop #" + (item.workshop_id || "")))}
+                                    ${item.owner_username ? " &middot; Owner: @" + escapeHtml(item.owner_username) : ""}<br>
+                                    <strong>Branch Contact:</strong> ${escapeHtml(item.email || "—")} &middot; ${escapeHtml(item.phone || "—")} &middot; ${escapeHtml(item.city || "—")}<br>
+                                    <strong>Address:</strong> ${escapeHtml(item.address || "—")}<br>
+                                    <strong>Assigned Branch Manager:</strong> ${escapeHtml(managerLine)}
+                                </div>
+                            </div>
+                            <span class="status ${statusClass}">${escapeHtml(st)}</span>
+                        </div>
+                        ${item.description ? `<div class="application-description">${escapeHtml(item.description)}</div>` : ""}
+                        ${item.admin_note ? `<div class="application-meta" style="margin-top:8px;"><strong>Admin Note:</strong> ${escapeHtml(item.admin_note)}</div>` : ""}
+                        <div class="application-actions">
+                            ${hasDoc ? `<button type="button" class="btn btn-light" data-branch-doc="${escapeHtml(item.id)}">📄 View Document</button>` : ""}
+                            ${isPending ? `
+                                <button type="button" class="btn btn-success" data-branch-review="APPROVED" data-id="${escapeHtml(item.id)}">✓ Approve &amp; Create Branch</button>
+                                <button type="button" class="btn btn-danger" data-branch-review="REJECTED" data-id="${escapeHtml(item.id)}">✕ Reject</button>
+                            ` : ""}
+                        </div>
+                    </article>`;
+            }).join("");
+        }
+
+        async function openBranchDocumentViewer(applicationId) {
+            const item = branchApplications.find(function(b) { return String(b.id) === String(applicationId); });
+            if (!item) {
+                showToast("Branch application not found.");
+                return;
+            }
+            currentDocAppId = null;
+            setText("docModalTitle", (item.name || "Branch") + " — Verification Document");
+            setText("docModalSubtitle", "Parent Workshop: " + (item.workshop_name || "—") + " · Status: " + normalizeStatus(item.status));
+            document.getElementById("docModalMeta").innerHTML =
+                "<strong>Email:</strong> " + escapeHtml(item.email || "—") +
+                " &middot; <strong>Phone:</strong> " + escapeHtml(item.phone || "—") +
+                " &middot; <strong>City:</strong> " + escapeHtml(item.city || "—") +
+                "<br><strong>Address:</strong> " + escapeHtml(item.address || "—");
+            docModalDecisionBtns.style.display = "none";
+            docModalRejectBox.style.display = "none";
+            docModalError.textContent = "";
+            docModalError.classList.remove("show");
+            docModalOpenTabLink.style.display = "none";
+            docModalDownloadLink.style.display = "none";
+            docPreviewFrame.innerHTML = "<span>Loading branch verification document...</span>";
+            docModal.classList.add("open");
+
+            const baseDocUrl = branchDocumentUrlTemplate.replace(
+                "/0/document/",
+                "/" + encodeURIComponent(String(item.id)) + "/document/"
+            );
+            try {
+                const resp = await fetch(baseDocUrl + "?mode=inline", {
+                    credentials: "same-origin",
+                    headers: { "X-Requested-With": "XMLHttpRequest" }
+                });
+                if (resp.status === 401) {
+                    window.location.href = adminLoginUrl;
+                    return;
+                }
+                if (!resp.ok) {
+                    const errText = await resp.text().catch(function() { return ""; });
+                    docPreviewFrame.innerHTML = `<div class="empty-state" style="padding:20px;"><strong>No Document Found</strong>${escapeHtml(errText || "Unable to load branch document.")}</div>`;
+                    return;
+                }
+                const contentType = (resp.headers.get("Content-Type") || "").toLowerCase();
+                const blob = await resp.blob();
+                if (currentDocBlobUrl) URL.revokeObjectURL(currentDocBlobUrl);
+                currentDocBlobUrl = URL.createObjectURL(blob);
+                docModalOpenTabLink.href = baseDocUrl + "?mode=inline";
+                docModalOpenTabLink.style.display = "inline-flex";
+                docModalDownloadLink.href = baseDocUrl + "?mode=download";
+                docModalDownloadLink.style.display = "inline-flex";
+                if (contentType.startsWith("image/")) {
+                    docPreviewFrame.innerHTML = "";
+                    const img = document.createElement("img");
+                    img.src = currentDocBlobUrl;
+                    img.alt = "Uploaded branch verification document";
+                    docPreviewFrame.appendChild(img);
+                } else if (contentType.includes("pdf")) {
+                    docPreviewFrame.innerHTML = "";
+                    const iframe = document.createElement("iframe");
+                    iframe.src = currentDocBlobUrl;
+                    iframe.title = "Uploaded branch PDF document";
+                    docPreviewFrame.appendChild(iframe);
+                } else {
+                    docPreviewFrame.innerHTML = `<div class="empty-state" style="padding:20px;"><strong>Document Ready</strong>Use Open in New Tab or Download below.</div>`;
+                }
+            } catch (err) {
+                docPreviewFrame.innerHTML = `<div class="empty-state" style="padding:20px;"><strong>Error</strong>Could not load branch document.</div>`;
+            }
+        }
+
+        async function reviewBranchApplication(applicationId, status) {
+            const id = String(applicationId || "").trim();
+            if (!id) return;
+            let adminNote = "";
+            if (status === "REJECTED") {
+                const entered = window.prompt("Enter rejection reason for this branch application (required):");
+                if (entered === null) return;
+                adminNote = entered.trim();
+                if (!adminNote) {
+                    showToast("Rejection reason is required.");
+                    return;
+                }
+            } else {
+                if (!window.confirm("Approve this branch registration application and create the branch?")) return;
+            }
+            const reviewUrl = branchReviewUrlTemplate.replace("/0/review/", "/" + encodeURIComponent(id) + "/review/");
+            try {
+                const resp = await fetch(reviewUrl, {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": getCookie("csrftoken"),
+                        "X-Requested-With": "XMLHttpRequest"
+                    },
+                    body: JSON.stringify({ status: status, admin_note: adminNote })
+                });
+                if (resp.status === 401) {
+                    window.location.href = adminLoginUrl;
+                    return;
+                }
+                const data = await resp.json().catch(function() { return {}; });
+                if (!resp.ok || !data.success) {
+                    throw new Error(data.message || "Unable to review branch application.");
+                }
+                showToast(data.message || "Branch application reviewed.");
+                await syncAdminLiveData(true);
+            } catch (err) {
+                showToast(err.message || "Branch application review failed.");
+            }
+        }
+
+        const brSearchEl = document.getElementById("branchRequestSearch");
+        if (brSearchEl) brSearchEl.addEventListener("input", renderBranchApplications);
+        const brFilterEl = document.getElementById("branchRequestStatusFilter");
+        if (brFilterEl) brFilterEl.addEventListener("change", renderBranchApplications);
+        const brListEl = document.getElementById("branchRequestList");
+        if (brListEl) {
+            brListEl.addEventListener("click", function(event) {
+                const docBtn = event.target.closest("[data-branch-doc]");
+                if (docBtn) {
+                    openBranchDocumentViewer(docBtn.dataset.branchDoc);
+                    return;
+                }
+                const reviewBtn = event.target.closest("[data-branch-review]");
+                if (reviewBtn) {
+                    reviewBranchApplication(reviewBtn.dataset.id, reviewBtn.dataset.branchReview);
+                }
+            });
+        }
+
         const bmSearchEl = document.getElementById("managerRequestSearch");
         if (bmSearchEl) bmSearchEl.addEventListener("input", renderBranchManagerRequests);
         const bmFilterEl = document.getElementById("managerRequestStatusFilter");
@@ -3425,6 +3651,14 @@
             branchManagerRequests = Array.isArray(parsedBm) ? parsedBm : [];
         } catch (error) {
             branchManagerRequests = [];
+        }
+
+        try {
+            const brDataElement = document.getElementById("branch-applications-data");
+            const parsedBr = JSON.parse((brDataElement && brDataElement.textContent) || "[]");
+            branchApplications = Array.isArray(parsedBr) ? parsedBr : [];
+        } catch (error) {
+            branchApplications = [];
         }
 
         const moderationDataElement = document.getElementById("workshop-moderation-data");
