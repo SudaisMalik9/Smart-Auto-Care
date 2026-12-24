@@ -856,11 +856,14 @@
                 }
 
                 const mode = (document.querySelector('input[name="manager_mode"]:checked') || {}).value || "new";
+                if (mode === "none") {
+                    return;
+                }
                 if (mode === "existing") {
                     const existingVal = (document.getElementById("existing-manager-select").value || "").trim();
                     if (!existingVal) {
                         event.preventDefault();
-                        showClientError("Please select an existing Branch Manager or switch to Assign New Branch Manager.");
+                        showClientError("Please select an existing Branch Manager or switch to Assign New Branch Manager / Assign Later.");
                         return;
                     }
                 } else {
