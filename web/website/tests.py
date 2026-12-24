@@ -3140,7 +3140,7 @@ class BranchRegistrationAndManagerFrontendTests(TestCase):
         self.assertContains(get_res, "Register a New Branch")
         self.assertContains(get_res, "Apex Auto")
         self.assertContains(get_res, "Branch Manager Selection")
-        self.assertContains(get_res, "Backend Implementation Pending")
+        self.assertNotContains(get_res, "Backend Implementation Pending")
 
         # Invalid password mismatch rejected
         bad_res = self.client.post(
@@ -3163,28 +3163,35 @@ class BranchRegistrationAndManagerFrontendTests(TestCase):
         self.assertEqual(bad_res.status_code, 200)
         self.assertContains(bad_res, "passwords do not match")
 
-        # Valid submission shows honest pending-backend notice without faking creation
+        # Valid submission posts to backend branch-applications endpoint
         ok_doc = SimpleUploadedFile("branch_proof.png", b"\x89PNG\r\n\x1a\nok", content_type="image/png")
-        ok_res = self.client.post(
-            reverse("workshop_branch_register", args=[5]),
-            {
-                "name": "Model Town Branch",
-                "email": "mt@apex.com",
-                "phone": "03001234567",
-                "address": "123 Model Town",
-                "city": "Lahore",
-                "manager_mode": "new",
-                "manager_first_name": "Ali",
-                "manager_last_name": "Raza",
-                "manager_username": "ali_mgr",
-                "manager_email": "ali@apex.com",
-                "manager_password": "Password123",
-                "manager_password_confirm": "Password123",
-                "branch_document": ok_doc,
-            },
-        )
-        self.assertEqual(ok_res.status_code, 200)
-        self.assertContains(ok_res, "Backend API integration is currently pending")
+        with patch("website.views.backend_authenticated_request") as mock_req:
+            mock_req.return_value = (201, {"id": 99, "name": "Model Town Branch", "status": "PENDING"})
+            ok_res = self.client.post(
+                reverse("workshop_branch_register", args=[5]),
+                {
+                    "name": "Model Town Branch",
+                    "email": "mt@apex.com",
+                    "phone": "03001234567",
+                    "address": "123 Model Town",
+                    "city": "Lahore",
+                    "manager_mode": "new",
+                    "manager_first_name": "Ali",
+                    "manager_last_name": "Raza",
+                    "manager_username": "ali_mgr",
+                    "manager_email": "ali@apex.com",
+                    "manager_password": "Password123",
+                    "manager_password_confirm": "Password123",
+                    "branch_document": ok_doc,
+                },
+            )
+            self.assertRedirects(
+                ok_res,
+                reverse("workshop_dashboard") + "#workshop-management",
+                fetch_redirect_response=False,
+            )
+            mock_req.assert_called_once()
+            self.assertEqual(mock_req.call_args[0][0], "workshops/5/branch-applications/")
 
     @patch("website.views.backend_authenticated_request")
     def test_branch_assign_manager_endpoint_validates_and_marks_backend_pending(self, mock_req):
