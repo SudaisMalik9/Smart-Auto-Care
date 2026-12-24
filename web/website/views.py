@@ -6008,15 +6008,60 @@ def workshop_branch_register(request, workshop_id):
                         error_message = "Branch Manager passwords do not match."
 
         if not error_message:
-            # TODO(backend): Replace this pending notice with a real multipart
-            # POST to the backend Branch Registration Application API once built.
-            backend_pending_notice = (
-                f"Branch registration details for \"{form_data['name']}\" under "
-                f"\"{parent_workshop.get('name', 'your workshop')}\" passed validation. "
-                "Backend API integration is currently pending: once the backend Branch Registration, "
-                "Admin Approval, and Branch Manager Email Notification endpoints are implemented, "
-                "this form will submit directly to Admin for review."
+            submit_payload = {
+                "name": form_data["name"],
+                "email": form_data["email"],
+                "phone": form_data["phone"],
+                "address": form_data["address"],
+                "city": form_data["city"],
+                "description": form_data["description"],
+                "is_primary": "true" if form_data["is_primary"] else "false",
+                "manager_mode": form_data["manager_mode"],
+            }
+            if form_data["manager_mode"] == "existing":
+                submit_payload["existing_manager_id"] = form_data["existing_manager_id"]
+            elif form_data["manager_mode"] == "new":
+                submit_payload.update({
+                    "manager_first_name": form_data["manager_first_name"],
+                    "manager_last_name": form_data["manager_last_name"],
+                    "manager_username": form_data["manager_username"],
+                    "manager_email": form_data["manager_email"],
+                    "manager_phone": form_data["manager_phone"],
+                    "manager_password": manager_password,
+                    "manager_password_confirm": manager_password_confirm,
+                })
+            if branch_document is not None:
+                submit_payload["branch_document"] = branch_document
+
+            app_status, app_data = backend_authenticated_request(
+                f"workshops/{workshop_id}/branch-applications/",
+                token,
+                "POST",
+                submit_payload,
             )
+
+            if app_status == 401:
+                _clear_website_session(request)
+                return redirect("unified_login")
+
+            if 200 <= app_status < 300:
+                messages.success(
+                    request,
+                    f"Branch registration application for \"{form_data['name']}\" submitted successfully and is pending Admin approval.",
+                )
+                return redirect(reverse("workshop_dashboard") + "#workshop-management")
+
+            if _is_backend_endpoint_missing(app_status, app_data):
+                backend_pending_notice = (
+                    f"Branch registration details for \"{form_data['name']}\" under "
+                    f"\"{parent_workshop.get('name', 'your workshop')}\" passed validation. "
+                    "Backend branch registration endpoint is not available on the currently running local backend."
+                )
+            else:
+                error_message = backend_error_message(
+                    app_data,
+                    "Unable to submit branch registration application. Please check your details and try again.",
+                )
 
     return render(
         request,
