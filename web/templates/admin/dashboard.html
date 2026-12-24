@@ -1398,7 +1398,7 @@
                         </button>
                         <button type="button" class="request-type-tab" data-req-tab="branches" role="tab" aria-selected="false">
                             <span class="request-type-badge branch">Branch</span>
-                            Branch Requests <span class="status status-pending" style="font-size:9px;padding:3px 7px;">Pending API</span>
+                            Branch Requests (<span id="branchReqCountBadge">{{ pending_branch_applications_count|default:0 }}</span>)
                         </button>
                         <button type="button" class="request-type-tab" data-req-tab="managers" role="tab" aria-selected="false">
                             <span class="request-type-badge manager">Manager</span>
