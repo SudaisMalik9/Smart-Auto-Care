@@ -46,6 +46,16 @@ urlpatterns = [
         name="admin_workshop_application_document",
     ),
     path(
+        "admin-branch-applications/<int:application_id>/review/",
+        views.admin_branch_application_review,
+        name="admin_branch_application_review",
+    ),
+    path(
+        "admin-branch-applications/<int:application_id>/document/",
+        views.admin_branch_application_document,
+        name="admin_branch_application_document",
+    ),
+    path(
         "admin-notifications/<int:notification_id>/read/",
         views.admin_notification_mark_read,
         name="admin_notification_mark_read",

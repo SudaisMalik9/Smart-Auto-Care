@@ -1153,6 +1153,32 @@ def _fetch_admin_dashboard_data(token, user_filters=None):
         in ("PENDING_ADMIN_APPROVAL", "AWAITING_APPROVAL", "PENDING_APPROVAL")
     )
 
+    ba_status, ba_data = backend_get(
+        "workshops/admin/branch-applications/?status=ALL",
+        token,
+    )
+    if ba_status == 200:
+        branch_applications = extract_api_items(ba_data)
+        branch_applications_error = ""
+        branch_applications_api_pending = False
+    else:
+        branch_applications = []
+        branch_applications_api_pending = ba_status == 404
+        branch_applications_error = (
+            ""
+            if ba_status == 404
+            else backend_error_message(
+                ba_data,
+                "Unable to load branch registration applications.",
+            )
+        )
+    pending_branch_applications_count = sum(
+        1
+        for app in branch_applications
+        if isinstance(app, dict)
+        and str(app.get("status", "")).strip().upper() == "PENDING"
+    )
+
     platform_users = _enrich_platform_users(
         raw_platform_users,
         workshop_applications,
