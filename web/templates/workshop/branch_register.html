@@ -651,9 +651,22 @@
                             <span>Pick an existing team member from your workshop to manage this branch.</span>
                         </div>
                     </label>
+
+                    <label class="mode-card {% if form_data.manager_mode == 'none' %}active{% endif %}" id="modeCardNone">
+                        <input
+                            type="radio"
+                            name="manager_mode"
+                            value="none"
+                            {% if form_data.manager_mode == 'none' %}checked{% endif %}
+                        >
+                        <div>
+                            <strong>Assign Branch Manager Later</strong>
+                            <span>Submit without a manager now and send an email invitation after approval.</span>
+                        </div>
+                    </label>
                 </div>
 
-                <div id="newManagerFields" class="manager-panel {% if form_data.manager_mode != 'existing' %}active{% endif %}">
+                <div id="newManagerFields" class="manager-panel {% if form_data.manager_mode != 'existing' and form_data.manager_mode != 'none' %}active{% endif %}">
                     <div class="form-grid">
                         <div class="field-group">
                             <label for="manager-first-name">Manager First Name *</label>
@@ -756,9 +769,9 @@
                             </select>
                             <span class="field-hint">
                                 {% if not existing_staff %}
-                                    No existing staff members found across your branches yet. Switch to "Assign New Branch Manager" above or add eligible manager accounts once the backend Branch Manager directory API is ready.
+                                    No existing staff members found across your branches yet. Switch to "Assign New Branch Manager" or "Assign Branch Manager Later" above.
                                 {% else %}
-                                    Backend endpoint needed to list all eligible unassigned <code>BRANCH_MANAGER</code> accounts.
+                                    Select an existing staff member to promote and assign as Branch Manager upon Admin approval.
                                 {% endif %}
                             </span>
                         </div>
