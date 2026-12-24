@@ -1476,6 +1476,10 @@ def admin_live_status(request):
             "branch_manager_requests_error": data["branch_manager_requests_error"],
             "branch_manager_requests_api_pending": data["branch_manager_requests_api_pending"],
             "pending_manager_requests_count": data["pending_manager_requests_count"],
+            "branch_applications": data["branch_applications"],
+            "branch_applications_error": data["branch_applications_error"],
+            "branch_applications_api_pending": data["branch_applications_api_pending"],
+            "pending_branch_applications_count": data["pending_branch_applications_count"],
             "platform_users": data["platform_users"],
             "users_error": data["users_error"],
             "notifications": data["admin_notifications"],
@@ -1840,6 +1844,149 @@ def admin_branch_manager_request_review(request, request_id):
         },
         status=backend_status if 400 <= backend_status <= 599 else 502,
     )
+
+
+@require_POST
+def admin_branch_application_review(request, application_id):
+    token = request.session.get("admin_access_token")
+    if not request.session.get("admin_authenticated") or not token:
+        return JsonResponse(
+            {"success": False, "message": "Admin session expired. Please login again."},
+            status=401,
+        )
+
+    try:
+        payload = json.loads(request.body.decode("utf-8") or "{}")
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse(
+            {"success": False, "message": "Invalid request data."},
+            status=400,
+        )
+
+    if not isinstance(payload, dict):
+        return JsonResponse(
+            {"success": False, "message": "Invalid request data."},
+            status=400,
+        )
+
+    review_status = str(payload.get("status", "")).strip().upper()
+    admin_note = str(payload.get("admin_note", "")).strip()
+
+    if review_status not in ("APPROVED", "REJECTED"):
+        return JsonResponse(
+            {"success": False, "message": "Invalid branch application review status."},
+            status=400,
+        )
+
+    if review_status == "REJECTED" and not admin_note:
+        return JsonResponse(
+            {"success": False, "message": "Please provide a rejection reason."},
+            status=400,
+        )
+
+    if len(admin_note) > 2000:
+        return JsonResponse(
+            {"success": False, "message": "Admin note must not exceed 2000 characters."},
+            status=400,
+        )
+
+    backend_status, response_data = backend_authenticated_request(
+        f"workshops/admin/branch-applications/{application_id}/review/",
+        token,
+        "PATCH",
+        {
+            "status": review_status,
+            "admin_note": admin_note,
+        },
+    )
+
+    if backend_status == 401:
+        _clear_admin_session(request)
+        return JsonResponse(
+            {"success": False, "message": "Admin session expired. Please login again."},
+            status=401,
+        )
+
+    if 200 <= backend_status < 300:
+        return JsonResponse(
+            {
+                "success": True,
+                "message": (
+                    "Branch registration approved, branch created, and notifications sent."
+                    if review_status == "APPROVED"
+                    else "Branch registration application rejected."
+                ),
+                "branch_application": (
+                    response_data if isinstance(response_data, dict) else {}
+                ),
+            }
+        )
+
+    return JsonResponse(
+        {
+            "success": False,
+            "message": backend_error_message(
+                response_data,
+                "Unable to review this branch registration application.",
+            ),
+        },
+        status=backend_status if 400 <= backend_status <= 599 else 502,
+    )
+
+
+def admin_branch_application_document(request, application_id):
+    token = request.session.get("admin_access_token")
+    mode = request.GET.get("mode", "download").strip().lower()
+    is_inline = mode in ("inline", "view")
+
+    if not request.session.get("admin_authenticated") or not token:
+        if is_inline or request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse(
+                {"success": False, "message": "Admin session expired. Please login again."},
+                status=401,
+            )
+        return redirect("unified_login")
+
+    status_code, content, content_type, content_disposition, error_msg = (
+        backend_get_binary(
+            f"workshops/admin/branch-applications/{application_id}/document/",
+            token,
+        )
+    )
+
+    if status_code == 401:
+        _clear_admin_session(request)
+        if is_inline or request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse(
+                {"success": False, "message": "Admin session expired. Please login again."},
+                status=401,
+            )
+        return redirect("unified_login")
+
+    if status_code != 200 or not content:
+        return HttpResponse(
+            error_msg or "No verification document is available for this branch application.",
+            status=404 if status_code in (404, 503) else (status_code if 400 <= status_code <= 599 else 404),
+            content_type="text/plain; charset=utf-8",
+        )
+
+    filename = f"branch_application_{application_id}_document"
+    if content_disposition:
+        match = re.search(r'filename="?([^";]+)"?', content_disposition)
+        if match:
+            filename = match.group(1).strip()
+
+    safe_filename = re.sub(r'["\r\n\\]+', "_", filename) or f"branch_application_{application_id}_document"
+    response = HttpResponse(
+        content,
+        content_type=content_type or "application/octet-stream",
+    )
+    if is_inline:
+        response["Content-Disposition"] = f'inline; filename="{safe_filename}"'
+        response["X-Frame-Options"] = "SAMEORIGIN"
+    else:
+        response["Content-Disposition"] = f'attachment; filename="{safe_filename}"'
+    return response
 
 
 # ---------------------------------------------------------
