@@ -12,6 +12,7 @@ from .models import (
     MechanicSkill,
     StaffWorkingHours,
 )
+from workshops.access import managed_branches_for_user
 from workshops.models import WorkshopBranch, WorkshopDepartment
 
 
@@ -220,11 +221,8 @@ class MechanicInvitationCreateSerializer(serializers.Serializer):
     def validate_branch_id(self, value):
         request = self.context["request"]
 
-        branch = WorkshopBranch.objects.filter(
+        branch = managed_branches_for_user(request.user).filter(
             id=value,
-            workshop__owner=request.user,
-            workshop__is_active=True,
-            is_active=True,
         ).first()
 
         if branch is None:

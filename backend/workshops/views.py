@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404
 from django.http import FileResponse
 
 from rest_framework import generics, status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import JSONParser, MultiPartParser, FormParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -21,12 +21,15 @@ from accounts.permissions import (
     IsAdmin,
     IsWorkshopOwner,
     IsBranchManager,
+    IsWorkshopOwnerOrBranchManager,
 )
 from accounts.serializers import UserProfileSerializer
 
 from notifications.email import send_branch_manager_invitation_email
 from notifications.models import Notification
 from notifications.services import create_notification
+
+from .access import managed_branches_for_user
 
 from .models import (
     Workshop,
@@ -332,20 +335,22 @@ class WorkshopBranchListCreateView(generics.ListCreateAPIView):
 
 class WorkshopBranchDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = WorkshopBranchSerializer
-    permission_classes = [IsWorkshopOwner]
+    permission_classes = [IsWorkshopOwnerOrBranchManager]
     http_method_names = [
         "get", "put", "patch", "delete", "head", "options",
     ]
 
     def get_queryset(self):
-        return WorkshopBranch.objects.filter(
-            workshop__owner=self.request.user,
-            workshop__is_active=True,
-            is_active=True,
-        ).select_related("workshop")
+        return managed_branches_for_user(self.request.user).select_related(
+            "workshop", "manager"
+        )
 
     @transaction.atomic
     def perform_update(self, serializer):
+        if self.request.user.role != User.Role.WORKSHOP_OWNER:
+            raise PermissionDenied(
+                "Only the Workshop Owner can update branch details."
+            )
         branch = self.get_object()
         make_primary = serializer.validated_data.get(
             "is_primary", branch.is_primary
@@ -361,6 +366,10 @@ class WorkshopBranchDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     @transaction.atomic
     def perform_destroy(self, instance):
+        if self.request.user.role != User.Role.WORKSHOP_OWNER:
+            raise PermissionDenied(
+                "Only the Workshop Owner can delete a branch."
+            )
         was_primary = instance.is_primary
         workshop = instance.workshop
 
@@ -387,15 +396,12 @@ class WorkshopBranchDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 class BranchOperatingHoursListCreateView(generics.ListCreateAPIView):
     serializer_class = BranchOperatingHoursSerializer
-    permission_classes = [IsWorkshopOwner]
+    permission_classes = [IsWorkshopOwnerOrBranchManager]
 
     def get_branch(self):
         return get_object_or_404(
-            WorkshopBranch,
+            managed_branches_for_user(self.request.user),
             pk=self.kwargs["branch_pk"],
-            workshop__owner=self.request.user,
-            workshop__is_active=True,
-            is_active=True,
         )
 
     def get_queryset(self):
@@ -421,16 +427,14 @@ class BranchOperatingHoursDetailView(
     generics.RetrieveUpdateDestroyAPIView
 ):
     serializer_class = BranchOperatingHoursSerializer
-    permission_classes = [IsWorkshopOwner]
+    permission_classes = [IsWorkshopOwnerOrBranchManager]
     http_method_names = [
         "get", "put", "patch", "delete", "head", "options",
     ]
 
     def get_queryset(self):
         return BranchOperatingHours.objects.filter(
-            branch__workshop__owner=self.request.user,
-            branch__workshop__is_active=True,
-            branch__is_active=True,
+            branch__in=managed_branches_for_user(self.request.user)
         ).select_related("branch")
 
     def perform_update(self, serializer):
@@ -458,15 +462,12 @@ class BranchOperatingHoursDetailView(
 
 class WorkshopDepartmentListCreateView(generics.ListCreateAPIView):
     serializer_class = WorkshopDepartmentSerializer
-    permission_classes = [IsWorkshopOwner]
+    permission_classes = [IsWorkshopOwnerOrBranchManager]
 
     def get_branch(self):
         return get_object_or_404(
-            WorkshopBranch,
+            managed_branches_for_user(self.request.user),
             pk=self.kwargs["branch_pk"],
-            workshop__owner=self.request.user,
-            workshop__is_active=True,
-            is_active=True,
         )
 
     def get_queryset(self):
@@ -483,16 +484,14 @@ class WorkshopDepartmentDetailView(
     generics.RetrieveUpdateDestroyAPIView
 ):
     serializer_class = WorkshopDepartmentSerializer
-    permission_classes = [IsWorkshopOwner]
+    permission_classes = [IsWorkshopOwnerOrBranchManager]
     http_method_names = [
         "get", "put", "patch", "delete", "head", "options",
     ]
 
     def get_queryset(self):
         return WorkshopDepartment.objects.filter(
-            branch__workshop__owner=self.request.user,
-            branch__workshop__is_active=True,
-            branch__is_active=True,
+            branch__in=managed_branches_for_user(self.request.user),
             is_active=True,
         )
 
@@ -507,15 +506,12 @@ class WorkshopDepartmentDetailView(
 
 class WorkshopServiceListCreateView(generics.ListCreateAPIView):
     serializer_class = WorkshopServiceSerializer
-    permission_classes = [IsWorkshopOwner]
+    permission_classes = [IsWorkshopOwnerOrBranchManager]
 
     def get_branch(self):
         return get_object_or_404(
-            WorkshopBranch,
+            managed_branches_for_user(self.request.user),
             pk=self.kwargs["branch_pk"],
-            workshop__owner=self.request.user,
-            workshop__is_active=True,
-            is_active=True,
         )
 
     def get_queryset(self):
@@ -537,16 +533,14 @@ class WorkshopServiceDetailView(
     generics.RetrieveUpdateDestroyAPIView
 ):
     serializer_class = WorkshopServiceSerializer
-    permission_classes = [IsWorkshopOwner]
+    permission_classes = [IsWorkshopOwnerOrBranchManager]
     http_method_names = [
         "get", "put", "patch", "delete", "head", "options",
     ]
 
     def get_queryset(self):
         return WorkshopService.objects.filter(
-            branch__workshop__owner=self.request.user,
-            branch__workshop__is_active=True,
-            branch__is_active=True,
+            branch__in=managed_branches_for_user(self.request.user),
             is_active=True,
         ).select_related("department", "branch")
 

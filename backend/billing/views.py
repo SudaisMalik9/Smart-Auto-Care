@@ -16,6 +16,10 @@ from notifications.models import Notification
 from notifications.services import create_notification
 from repairs.models import RepairJob
 from staff.models import BranchStaff
+from workshops.access import (
+    can_manage_branch as can_user_manage_branch,
+    managed_branches_for_user,
+)
 
 from .models import Invoice, InvoiceItem, PaymentRecord
 from .serializers import InvoiceSerializer, PaymentRecordSerializer
@@ -44,12 +48,7 @@ def active_branch_staff(user, branch):
 
 
 def can_manage_branch(user, branch):
-    if is_admin(user) or is_workshop_owner(user, branch):
-        return True
-
-    return active_branch_staff(user, branch).exclude(
-        position=BranchStaff.Position.MECHANIC
-    ).exists()
+    return can_user_manage_branch(user, branch)
 
 
 def invoice_queryset():
@@ -77,6 +76,11 @@ def invoice_queryset_for_user(user):
             branch__workshop__is_active=True,
             branch__is_active=True,
         )
+
+    if user.role == User.Role.BRANCH_MANAGER:
+        return queryset.filter(
+            branch__in=managed_branches_for_user(user)
+        ).distinct()
 
     customer_profile = CustomerProfile.objects.filter(
         user=user

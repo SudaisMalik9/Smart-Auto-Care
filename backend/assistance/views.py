@@ -14,6 +14,7 @@ from customers.models import CustomerProfile
 from notifications.models import Notification
 from notifications.services import create_notification
 from staff.models import BranchStaff, MechanicProfile
+from workshops.access import managed_branches_for_user
 from workshops.models import WorkshopBranch
 
 from .models import AssistanceCategory, AssistanceRequest
@@ -51,8 +52,18 @@ class AssistanceRequestListCreateView(APIView):
             requests = AssistanceRequest.objects.filter(
                 branch__workshop__owner=request.user
             )
+        elif request.user.role == Role.BRANCH_MANAGER:
+            requests = AssistanceRequest.objects.filter(
+                branch__in=managed_branches_for_user(request.user)
+            )
+        elif request.user.role == Role.ADMIN:
+            requests = AssistanceRequest.objects.all()
         else:
             requests = AssistanceRequest.objects.none()
+
+        branch_id = request.query_params.get("branch")
+        if branch_id:
+            requests = requests.filter(branch_id=branch_id)
 
         serializer = AssistanceRequestSerializer(requests, many=True)
         return Response(serializer.data)
@@ -99,6 +110,12 @@ class AssistanceRequestDetailView(APIView):
             queryset = AssistanceRequest.objects.filter(
                 branch__workshop__owner=request.user
             )
+        elif request.user.role == Role.BRANCH_MANAGER:
+            queryset = AssistanceRequest.objects.filter(
+                branch__in=managed_branches_for_user(request.user)
+            )
+        elif request.user.role == Role.ADMIN:
+            queryset = AssistanceRequest.objects.all()
         else:
             queryset = AssistanceRequest.objects.none()
 
@@ -201,6 +218,18 @@ class RequestMechanicView(APIView):
                 related_url="/assistance/requests/",
             )
 
+            if branch.manager_id and branch.manager_id != branch.workshop.owner_id:
+                create_notification(
+                    recipient=branch.manager,
+                    notification_type=Notification.NotificationType.WORKSHOP,
+                    title="New roadside assistance request",
+                    message=(
+                        f"{request.user.username} requested roadside assistance "
+                        f"at {branch.workshop.name} - {branch.name}."
+                    ),
+                    related_url="/assistance/requests/",
+                )
+
             available_mechanics = MechanicProfile.objects.filter(
                 is_available=True,
                 user__role=Role.MECHANIC,
@@ -299,6 +328,23 @@ class AcceptAssistanceRequestView(APIView):
                 related_url="/assistance/requests/",
             )
 
+            if (
+                assistance_request.branch.manager_id
+                and assistance_request.branch.manager_id
+                != assistance_request.branch.workshop.owner_id
+            ):
+                create_notification(
+                    recipient=assistance_request.branch.manager,
+                    notification_type=Notification.NotificationType.WORKSHOP,
+                    title="Roadside assistance request accepted",
+                    message=(
+                        f"{request.user.username} accepted assistance request "
+                        f"#{assistance_request.id} at "
+                        f"{assistance_request.branch.name}."
+                    ),
+                    related_url="/assistance/requests/",
+                )
+
         return Response(AssistanceRequestSerializer(assistance_request).data)
 
 
@@ -346,5 +392,17 @@ class ResolveAssistanceRequestView(APIView):
                 ),
                 related_url="/assistance/requests/",
             )
+
+            if branch.manager_id and branch.manager_id != branch.workshop.owner_id:
+                create_notification(
+                    recipient=branch.manager,
+                    notification_type=Notification.NotificationType.WORKSHOP,
+                    title="Roadside assistance request resolved",
+                    message=(
+                        f"{request.user.username} resolved assistance request "
+                        f"#{assistance_request.id} at {branch.name}."
+                    ),
+                    related_url="/assistance/requests/",
+                )
 
         return Response(AssistanceRequestSerializer(assistance_request).data)
