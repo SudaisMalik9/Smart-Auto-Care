@@ -4111,6 +4111,9 @@
                     renderApplicationList();
                     renderReports();
                 }
+                if (branchAppsChanged) {
+                    renderBranchApplications();
+                }
                 if (bmRequestsChanged) {
                     renderBranchManagerRequests();
                 }
@@ -4135,6 +4138,7 @@
             showPage(initialHashPage, false);
         }
         renderAll();
+        renderBranchApplications();
 
         setInterval(function() {
             if (!document.hidden) syncAdminLiveData(false);
