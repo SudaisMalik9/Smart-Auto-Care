@@ -325,7 +325,7 @@
 
         .mode-selector {
             display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+            grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: 12px;
             margin-bottom: 16px;
         }
@@ -494,36 +494,18 @@
                 <a href="{% url 'workshop_dashboard' %}#workshop-management" class="back-link">
                     &larr; Back to Workshop Dashboard
                 </a>
-                <span class="backend-pending-badge">Backend API Implementation Pending</span>
             </div>
 
             <div class="panel-header">
                 <h2>Branch Registration Form</h2>
                 <p>
-                    Complete the branch details and assign a Branch Manager. This registration will be linked to
+                    Complete the branch details and assign a Branch Manager (or invite one later). This registration will be linked to
                     <strong>{{ parent_workshop.name }}</strong> and submitted for Admin approval.
                 </p>
             </div>
 
-            <!-- BACKEND REQUIRED: POST /api/workshops/<workshop_id>/branch-applications/
-                 Handles branch registration application creation (multipart/form-data),
-                 parent workshop link, assigned Branch Manager details, Admin review queue,
-                 and automated email notification to the Branch Manager upon Admin approval. -->
-            <div class="notice-box notice-pending" role="note">
-                <strong>Backend Implementation Pending:</strong>
-                This registration form collects all required branch, document, and Branch Manager information.
-                Submitting to Admin review (<code>POST /api/workshops/{{ parent_workshop.id }}/branch-applications/</code>)
-                and sending the approval email to the assigned Branch Manager will activate once backend endpoints are added.
-            </div>
-
             {% if error_message %}
                 <div class="notice-box notice-error" role="alert">{{ error_message }}</div>
-            {% endif %}
-
-            {% if backend_pending_notice %}
-                <div class="notice-box notice-info" role="status">
-                    <strong>Form Validated (Awaiting Backend API):</strong> {{ backend_pending_notice }}
-                </div>
             {% endif %}
 
             <form method="POST" enctype="multipart/form-data" id="branchRegisterForm" novalidate>
