@@ -4090,6 +4090,20 @@
                     }
                 }
 
+                let branchAppsChanged = Boolean(forceRender);
+                if (Array.isArray(data.branch_applications)) {
+                    const nextBrErr = data.branch_applications_error || "";
+                    const nextBrPendingApi = Boolean(data.branch_applications_api_pending);
+                    const newBrSig = JSON.stringify({ items: data.branch_applications, err: nextBrErr, pendingApi: nextBrPendingApi });
+                    if (forceRender || newBrSig !== lastBranchAppsSignature) {
+                        branchApplications = data.branch_applications;
+                        branchApplicationsError = nextBrErr;
+                        branchApplicationsApiPending = nextBrPendingApi;
+                        lastBranchAppsSignature = newBrSig;
+                        branchAppsChanged = true;
+                    }
+                }
+
                 const unread = Number(data.unread_notification_count || 0);
                 setText("navNotificationsLabel", unread > 0 ? ("Notifications (" + unread + ")") : "Notifications");
                 if (appsChanged) {
