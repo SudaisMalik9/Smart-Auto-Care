@@ -5983,9 +5983,11 @@ def workshop_branch_register(request, workshop_id):
                 error_message = "Branch verification document must be under 5 MB."
 
         if not error_message:
-            if form_data["manager_mode"] == "existing":
+            if form_data["manager_mode"] == "none":
+                pass
+            elif form_data["manager_mode"] == "existing":
                 if not form_data["existing_manager_id"]:
-                    error_message = "Please select an existing Branch Manager or switch to assigning a new Branch Manager."
+                    error_message = "Please select an existing Branch Manager or switch to another manager option."
             else:
                 if not form_data["manager_first_name"] or not form_data["manager_last_name"]:
                     error_message = "Branch Manager first name and last name are required."
