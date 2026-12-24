@@ -852,6 +852,7 @@ class BranchRegistrationApplicationSerializer(serializers.ModelSerializer):
     workshop = serializers.PrimaryKeyRelatedField(
         queryset=Workshop.objects.all(),
         required=False,
+        allow_null=True,
     )
     workshop_name = serializers.CharField(source="workshop.name", read_only=True)
     submitted_by_username = serializers.CharField(
@@ -863,7 +864,6 @@ class BranchRegistrationApplicationSerializer(serializers.ModelSerializer):
         read_only=True,
         allow_null=True,
     )
-    branch_document = serializers.FileField(write_only=True, required=False)
     has_branch_document = serializers.SerializerMethodField()
     existing_manager_id = serializers.IntegerField(
         write_only=True,
@@ -888,6 +888,13 @@ class BranchRegistrationApplicationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = BranchRegistrationApplication
+        validators = []
+        extra_kwargs = {
+            "branch_document": {
+                "write_only": True,
+                "required": False,
+            },
+        }
         fields = [
             "id",
             "workshop",
