@@ -15,6 +15,7 @@ import 'screens/vehicle_owner_dashboard.dart';
 import 'screens/workshop_dashboard.dart';
 import 'services/auth_service.dart';
 import 'services/branch_manager_service.dart';
+import 'services/push_notification_service.dart';
 
 void main() {
   runApp(const SmartAutoCareApp());
@@ -26,6 +27,7 @@ class SmartAutoCareApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      scaffoldMessengerKey: PushNotificationService.scaffoldMessengerKey,
       debugShowCheckedModeBanner: false,
       title: 'Smart Auto Care',
       localizationsDelegates: const [
