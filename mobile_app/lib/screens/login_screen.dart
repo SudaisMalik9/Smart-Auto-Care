@@ -5,6 +5,8 @@ import 'vehicle_owner_dashboard.dart';
 import 'driver_dashboard.dart';
 import 'workshop_dashboard.dart';
 import 'admin_dashboard.dart';
+import 'branch_manager_dashboard.dart';
+import 'branch_manager_invite_screen.dart';
 import 'mechanic_dashboard.dart';
 import 'registration_screen.dart';
 import 'forgot_password_screen.dart';
@@ -89,6 +91,20 @@ class _LoginScreenState extends State<LoginScreen> {
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(builder: (context) => const MechanicDashboard()),
+          );
+          break;
+
+        case 'BRANCH_MANAGER':
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => BranchManagerDashboard(
+                initialProfile: user,
+                initialBranch: user['assigned_branch'] is Map
+                    ? Map<String, dynamic>.from(user['assigned_branch'] as Map)
+                    : null,
+              ),
+            ),
           );
           break;
 
@@ -351,6 +367,22 @@ class _LoginScreenState extends State<LoginScreen> {
                           child: const Text('Create Account'),
                         ),
                       ],
+                    ),
+
+                    TextButton.icon(
+                      onPressed: _isLoading
+                          ? null
+                          : () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) =>
+                                      const BranchManagerInviteScreen(),
+                                ),
+                              );
+                            },
+                      icon: const Icon(Icons.link_rounded, size: 18),
+                      label: const Text('Accept Branch Manager Invite'),
                     ),
 
                     const SizedBox(height: 12),
