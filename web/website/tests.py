@@ -4328,3 +4328,18 @@ class Issue56QAVerificationTests(TestCase):
         session.save()
         res = self.client.get(reverse("workshop_branch_register", args=[1]))
         self.assertRedirects(res, reverse("unified_login"), fetch_redirect_response=False)
+
+    def test_qa_admin_branch_review_rejects_invalid_status(self):
+        import json as _json
+
+        session = self.client.session
+        session["admin_authenticated"] = True
+        session["admin_access_token"] = "admin-tok"
+        session["admin_user"] = {"id": 1, "username": "admin", "role": "ADMIN"}
+        session.save()
+        res = self.client.post(
+            reverse("admin_branch_application_review", args=[5]),
+            data=_json.dumps({"status": "INVALID", "admin_note": ""}),
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 400)
