@@ -170,16 +170,97 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
     return Colors.blueGrey;
   }
 
+  Future<Map<String, dynamic>?> _promptCompletionDetails() async {
+    final mileageController = TextEditingController();
+    final noteController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Complete Repair Job'),
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: mileageController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Vehicle Odometer Mileage (km, optional)',
+                    hintText: 'e.g. 50500',
+                  ),
+                  validator: (v) {
+                    final raw = v?.trim() ?? '';
+                    if (raw.isEmpty) return null;
+                    final parsed = int.tryParse(raw);
+                    if (parsed == null || parsed < 0) {
+                      return 'Enter a valid non-negative mileage';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: noteController,
+                  decoration: const InputDecoration(
+                    labelText: 'Completion Note (optional)',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                if (!formKey.currentState!.validate()) return;
+                final rawKm = mileageController.text.trim();
+                Navigator.pop(dialogContext, {
+                  'mileage': rawKm.isEmpty ? null : int.parse(rawKm),
+                  'note': noteController.text.trim(),
+                });
+              },
+              child: const Text('Confirm Complete'),
+            ),
+          ],
+        );
+      },
+    );
+
+    mileageController.dispose();
+    noteController.dispose();
+    return result;
+  }
+
   Future<void> _updateStatus(String newStatus) async {
     if (newStatus.toUpperCase() == _status.toUpperCase() || _isUpdating) {
       return;
+    }
+
+    int? mileage;
+    String note = '';
+    if (newStatus.toUpperCase() == 'COMPLETED') {
+      final details = await _promptCompletionDetails();
+      if (details == null || !mounted) return;
+      mileage = details['mileage'] as int?;
+      note = (details['note'] as String?) ?? '';
     }
 
     if (widget.repairId == null) {
       setState(() => _status = newStatus);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Status updated to ${_statusLabel(newStatus)}.'),
+          content: Text(
+            mileage != null
+                ? 'Status updated to ${_statusLabel(newStatus)} ($mileage km).'
+                : 'Status updated to ${_statusLabel(newStatus)}.',
+          ),
         ),
       );
       return;
@@ -190,6 +271,8 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
       await RepairService.updateRepairStatus(
         repairId: widget.repairId!,
         status: newStatus,
+        note: note,
+        mileage: mileage,
       );
       if (!mounted) return;
       setState(() {

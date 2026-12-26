@@ -80,11 +80,14 @@ class RepairService {
     required int repairId,
     required String status,
     String note = '',
+    int? mileage,
   }) async {
-    final response = await ApiService.post('$_base$repairId/status/', {
+    final payload = <String, dynamic>{
       'status': status,
       'note': note,
-    });
+      'mileage': ?mileage,
+    };
+    final response = await ApiService.post('$_base$repairId/status/', payload);
 
     return _asMap(response);
   }

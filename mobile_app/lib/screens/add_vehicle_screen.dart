@@ -63,12 +63,28 @@ class _AddVehicleScreenState extends State<AddVehicleScreen> {
     });
 
     try {
+      final rawMileage = _mileageController.text.trim();
+      final parsedMileage = rawMileage.isEmpty
+          ? 0
+          : (int.tryParse(rawMileage) ?? -1);
+      if (parsedMileage < 0) {
+        setState(() => _isSaving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please enter a valid non-negative mileage (km).'),
+          ),
+        );
+        return;
+      }
+
       // Save the vehicle through the Django customer API.
       final vehicle = await CustomerService.addVehicle(
         make: _makeController.text.trim(),
         model: _modelController.text.trim(),
         year: _selectedYear!,
         registrationNumber: _registrationController.text.trim().toUpperCase(),
+        vehicleType: _vehicleType.toUpperCase(),
+        currentMileage: parsedMileage,
         color: _colorController.text.trim(),
         fuelType: _fuelType,
         transmission: _transmission,
@@ -242,7 +258,7 @@ class _AddVehicleScreenState extends State<AddVehicleScreen> {
                             items: const [
                               'Car',
                               'SUV',
-                              'Pickup',
+                              'Truck',
                               'Van',
                               'Motorcycle',
                               'Other',

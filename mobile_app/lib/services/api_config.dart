@@ -13,6 +13,7 @@ class ApiConfig {
 
   static const String customerProfile = '${baseUrl}customers/profile/';
   static const String customerVehicles = '${baseUrl}customers/vehicles/';
+  static const String customerReminders = '${baseUrl}customers/reminders/';
   // Chat
   static const String chatConversations = '${baseUrl}chat/conversations/';
 
@@ -20,6 +21,12 @@ class ApiConfig {
   static const String publicWorkshops = '${baseUrl}workshops/public/';
   static const String customerWorkshopBranches =
       '${baseUrl}workshops/public/branches/';
+
+  // Branch manager portal & invitations
+  static const String branchManagerBranch =
+      '${baseUrl}workshops/manager/branch/';
+  static const String branchManagerInvitations =
+      '${baseUrl}workshops/manager-invitations/';
 
   // Appointments, repairs, billing, assistance, notifications
   static const String appointments = '${baseUrl}appointments/';

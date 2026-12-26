@@ -5,6 +5,7 @@ import 'add_vehicle_screen.dart';
 import 'find_workshop_screen.dart';
 import 'book_service_screen.dart';
 import 'invoices_screen.dart';
+import 'maintenance_reminders_screen.dart';
 import 'notifications_screen.dart';
 import 'roadside_assistance_screen.dart';
 import 'service_history_screen.dart';
@@ -41,7 +42,6 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
   int _unreadNotificationCount = 0;
 
   bool _bookingNotifications = true;
-  bool _serviceReminders = true;
   bool _promotionalNotifications = false;
 
   List<Map<String, dynamic>> _vehicles = [];
@@ -186,6 +186,8 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
           return {
             'id': vehicle['id'],
             'registrationNumber': vehicle['registration_number'] ?? '',
+            'vehicleType': vehicle['vehicle_type'] ?? 'CAR',
+            'currentMileage': vehicle['current_mileage'] ?? 0,
             'make': vehicle['make'] ?? '',
             'model': vehicle['model'] ?? '',
             'year': vehicle['year'] ?? '',
@@ -253,6 +255,19 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
       context,
       MaterialPageRoute(builder: (context) => const InvoicesScreen()),
     );
+  }
+
+  Future<void> _openMaintenanceReminders() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const MaintenanceRemindersScreen(),
+      ),
+    );
+    if (mounted) {
+      _loadCustomerVehicles();
+      _loadUnreadNotifications();
+    }
   }
 
   Future<void> _openRoadsideAssistance() async {
@@ -718,6 +733,11 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
                         title: 'Roadside Help',
                         onTap: _openRoadsideAssistance,
                       ),
+                      _QuickAction(
+                        icon: Icons.alarm_on_rounded,
+                        title: 'Reminders',
+                        onTap: _openMaintenanceReminders,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 28),
@@ -1121,6 +1141,11 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
             onTap: _openPersonalInformation,
           ),
           _profileOption(
+            icon: Icons.alarm_on_rounded,
+            title: 'Maintenance Reminders',
+            onTap: _openMaintenanceReminders,
+          ),
+          _profileOption(
             icon: Icons.notifications_outlined,
             title: 'Notifications',
             onTap: _openNotificationSettings,
@@ -1184,8 +1209,8 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
       MaterialPageRoute(
         builder: (context) => _NotificationSettingsPage(
           bookingNotifications: _bookingNotifications,
-          serviceReminders: _serviceReminders,
           promotionalNotifications: _promotionalNotifications,
+          onOpenReminders: _openMaintenanceReminders,
         ),
       ),
     );
@@ -1195,7 +1220,6 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
     setState(() {
       _bookingNotifications =
           result['bookingNotifications'] ?? _bookingNotifications;
-      _serviceReminders = result['serviceReminders'] ?? _serviceReminders;
       _promotionalNotifications =
           result['promotionalNotifications'] ?? _promotionalNotifications;
     });
@@ -1736,13 +1760,13 @@ class _PersonalInformationPageState extends State<_PersonalInformationPage> {
 
 class _NotificationSettingsPage extends StatefulWidget {
   final bool bookingNotifications;
-  final bool serviceReminders;
   final bool promotionalNotifications;
+  final VoidCallback onOpenReminders;
 
   const _NotificationSettingsPage({
     required this.bookingNotifications,
-    required this.serviceReminders,
     required this.promotionalNotifications,
+    required this.onOpenReminders,
   });
 
   @override
@@ -1752,7 +1776,6 @@ class _NotificationSettingsPage extends StatefulWidget {
 
 class _NotificationSettingsPageState extends State<_NotificationSettingsPage> {
   late bool _bookingNotifications;
-  late bool _serviceReminders;
   late bool _promotionalNotifications;
 
   @override
@@ -1760,14 +1783,12 @@ class _NotificationSettingsPageState extends State<_NotificationSettingsPage> {
     super.initState();
 
     _bookingNotifications = widget.bookingNotifications;
-    _serviceReminders = widget.serviceReminders;
     _promotionalNotifications = widget.promotionalNotifications;
   }
 
   void _save() {
     Navigator.pop(context, <String, bool>{
       'bookingNotifications': _bookingNotifications,
-      'serviceReminders': _serviceReminders,
       'promotionalNotifications': _promotionalNotifications,
     });
   }
@@ -1806,12 +1827,26 @@ class _NotificationSettingsPageState extends State<_NotificationSettingsPage> {
             _bookingNotifications,
             (value) => setState(() => _bookingNotifications = value),
           ),
-          _switchTile(
-            'Service Reminders',
-            'Reminders for upcoming vehicle maintenance.',
-            Icons.build_circle_outlined,
-            _serviceReminders,
-            (value) => setState(() => _serviceReminders = value),
+          Card(
+            color: Colors.white,
+            elevation: 0,
+            margin: const EdgeInsets.only(bottom: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: const BorderSide(color: Color(0xFFE5EAF0)),
+            ),
+            child: ListTile(
+              leading: const Icon(Icons.alarm_on_rounded, color: dashboardBlue),
+              title: const Text(
+                'Mileage Maintenance Reminders',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text(
+                'Manage real backend-synced vehicle mileage reminders.',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: widget.onOpenReminders,
+            ),
           ),
           _switchTile(
             'Promotions and Offers',

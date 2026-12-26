@@ -1718,18 +1718,37 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
     }
 
     final noteController = TextEditingController();
+    final mileageController = TextEditingController();
+    final isCompleting = nextStatus.toUpperCase() == 'COMPLETED';
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('Update Job: ${_repairStatusLabel(nextStatus)}'),
-        content: TextField(
-          controller: noteController,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'Update note (optional)',
-            border: OutlineInputBorder(),
-          ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isCompleting) ...[
+              TextField(
+                controller: mileageController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Vehicle Odometer Mileage (km, optional)',
+                  hintText: 'e.g. 50500',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            TextField(
+              controller: noteController,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Update note (optional)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -1746,7 +1765,19 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
 
     if (confirmed != true) {
       noteController.dispose();
+      mileageController.dispose();
       return;
+    }
+
+    int? parsedMileage;
+    if (isCompleting && mileageController.text.trim().isNotEmpty) {
+      parsedMileage = int.tryParse(mileageController.text.trim());
+      if (parsedMileage == null || parsedMileage < 0) {
+        noteController.dispose();
+        mileageController.dispose();
+        _message('Please enter a valid non-negative mileage (km).');
+        return;
+      }
     }
 
     try {
@@ -1754,6 +1785,7 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
         repairId: repairId,
         status: nextStatus,
         note: noteController.text.trim(),
+        mileage: parsedMileage,
       );
 
       if (!mounted) return;
@@ -1766,6 +1798,7 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
       }
     } finally {
       noteController.dispose();
+      mileageController.dispose();
     }
   }
 

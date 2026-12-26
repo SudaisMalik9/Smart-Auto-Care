@@ -3,6 +3,8 @@ import 'package:flutter_localizations/flutter_localizations.dart'
     hide GlobalCupertinoLocalizations, GlobalMaterialLocalizations;
 
 import 'screens/admin_dashboard.dart';
+import 'screens/branch_manager_dashboard.dart';
+import 'screens/branch_manager_invite_screen.dart';
 import 'screens/driver_dashboard.dart';
 import 'screens/login_screen.dart';
 import 'screens/add_vehicle_screen.dart';
@@ -12,6 +14,7 @@ import 'screens/find_workshop_screen.dart';
 import 'screens/vehicle_owner_dashboard.dart';
 import 'screens/workshop_dashboard.dart';
 import 'services/auth_service.dart';
+import 'services/branch_manager_service.dart';
 
 void main() {
   runApp(const SmartAutoCareApp());
@@ -44,6 +47,20 @@ class SmartAutoCareApp extends StatelessWidget {
         '/add-vehicle': (context) => const AddVehicleScreen(),
         '/my-vehicles': (context) => const MyVehiclesScreen(),
         '/find-workshop': (context) => const FindWorkshopScreen(),
+        '/branch-manager-invite': (context) =>
+            const BranchManagerInviteScreen(),
+      },
+      onGenerateRoute: (settings) {
+        final name = settings.name ?? '';
+        if (name.contains('branch-manager-invite')) {
+          final token = BranchManagerService.extractInviteToken(name);
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (context) =>
+                BranchManagerInviteScreen(initialToken: token),
+          );
+        }
+        return null;
       },
     );
   }
@@ -87,6 +104,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           break;
         case 'MECHANIC':
           destination = const MechanicDashboard();
+          break;
+        case 'BRANCH_MANAGER':
+          destination = BranchManagerDashboard(
+            initialProfile: user,
+            initialBranch: user['assigned_branch'] is Map
+                ? Map<String, dynamic>.from(user['assigned_branch'] as Map)
+                : null,
+          );
           break;
         case 'DRIVER':
           destination = const DriverDashboard();
