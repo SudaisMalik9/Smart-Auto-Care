@@ -1153,6 +1153,32 @@ def _fetch_admin_dashboard_data(token, user_filters=None):
         in ("PENDING_ADMIN_APPROVAL", "AWAITING_APPROVAL", "PENDING_APPROVAL")
     )
 
+    ba_status, ba_data = backend_get(
+        "workshops/admin/branch-applications/?status=ALL",
+        token,
+    )
+    if ba_status == 200:
+        branch_applications = extract_api_items(ba_data)
+        branch_applications_error = ""
+        branch_applications_api_pending = False
+    else:
+        branch_applications = []
+        branch_applications_api_pending = ba_status == 404
+        branch_applications_error = (
+            ""
+            if ba_status == 404
+            else backend_error_message(
+                ba_data,
+                "Unable to load branch registration applications.",
+            )
+        )
+    pending_branch_applications_count = sum(
+        1
+        for app in branch_applications
+        if isinstance(app, dict)
+        and str(app.get("status", "")).strip().upper() == "PENDING"
+    )
+
     platform_users = _enrich_platform_users(
         raw_platform_users,
         workshop_applications,
@@ -1247,6 +1273,7 @@ def _fetch_admin_dashboard_data(token, user_filters=None):
         ),
         "pending_reapproval_requests": pending_reapproval_count,
         "pending_manager_requests": pending_manager_requests_count,
+        "pending_branch_applications": pending_branch_applications_count,
         "total_staff": len(platform_staff),
         "total_appointments": len(platform_appointments),
         "completed_appointments": completed_appointments,
@@ -1273,6 +1300,10 @@ def _fetch_admin_dashboard_data(token, user_filters=None):
         "branch_manager_requests_error": branch_manager_requests_error,
         "branch_manager_requests_api_pending": branch_manager_requests_api_pending,
         "pending_manager_requests_count": pending_manager_requests_count,
+        "branch_applications": branch_applications,
+        "branch_applications_error": branch_applications_error,
+        "branch_applications_api_pending": branch_applications_api_pending,
+        "pending_branch_applications_count": pending_branch_applications_count,
         "admin_notifications": admin_notifications,
         "admin_notifications_error": admin_notifications_error,
         "admin_unread_notification_count": admin_unread_notification_count,
@@ -1445,6 +1476,10 @@ def admin_live_status(request):
             "branch_manager_requests_error": data["branch_manager_requests_error"],
             "branch_manager_requests_api_pending": data["branch_manager_requests_api_pending"],
             "pending_manager_requests_count": data["pending_manager_requests_count"],
+            "branch_applications": data["branch_applications"],
+            "branch_applications_error": data["branch_applications_error"],
+            "branch_applications_api_pending": data["branch_applications_api_pending"],
+            "pending_branch_applications_count": data["pending_branch_applications_count"],
             "platform_users": data["platform_users"],
             "users_error": data["users_error"],
             "notifications": data["admin_notifications"],
@@ -1809,6 +1844,149 @@ def admin_branch_manager_request_review(request, request_id):
         },
         status=backend_status if 400 <= backend_status <= 599 else 502,
     )
+
+
+@require_POST
+def admin_branch_application_review(request, application_id):
+    token = request.session.get("admin_access_token")
+    if not request.session.get("admin_authenticated") or not token:
+        return JsonResponse(
+            {"success": False, "message": "Admin session expired. Please login again."},
+            status=401,
+        )
+
+    try:
+        payload = json.loads(request.body.decode("utf-8") or "{}")
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse(
+            {"success": False, "message": "Invalid request data."},
+            status=400,
+        )
+
+    if not isinstance(payload, dict):
+        return JsonResponse(
+            {"success": False, "message": "Invalid request data."},
+            status=400,
+        )
+
+    review_status = str(payload.get("status", "")).strip().upper()
+    admin_note = str(payload.get("admin_note", "")).strip()
+
+    if review_status not in ("APPROVED", "REJECTED"):
+        return JsonResponse(
+            {"success": False, "message": "Invalid branch application review status."},
+            status=400,
+        )
+
+    if review_status == "REJECTED" and not admin_note:
+        return JsonResponse(
+            {"success": False, "message": "Please provide a rejection reason."},
+            status=400,
+        )
+
+    if len(admin_note) > 2000:
+        return JsonResponse(
+            {"success": False, "message": "Admin note must not exceed 2000 characters."},
+            status=400,
+        )
+
+    backend_status, response_data = backend_authenticated_request(
+        f"workshops/admin/branch-applications/{application_id}/review/",
+        token,
+        "PATCH",
+        {
+            "status": review_status,
+            "admin_note": admin_note,
+        },
+    )
+
+    if backend_status == 401:
+        _clear_admin_session(request)
+        return JsonResponse(
+            {"success": False, "message": "Admin session expired. Please login again."},
+            status=401,
+        )
+
+    if 200 <= backend_status < 300:
+        return JsonResponse(
+            {
+                "success": True,
+                "message": (
+                    "Branch registration approved, branch created, and notifications sent."
+                    if review_status == "APPROVED"
+                    else "Branch registration application rejected."
+                ),
+                "branch_application": (
+                    response_data if isinstance(response_data, dict) else {}
+                ),
+            }
+        )
+
+    return JsonResponse(
+        {
+            "success": False,
+            "message": backend_error_message(
+                response_data,
+                "Unable to review this branch registration application.",
+            ),
+        },
+        status=backend_status if 400 <= backend_status <= 599 else 502,
+    )
+
+
+def admin_branch_application_document(request, application_id):
+    token = request.session.get("admin_access_token")
+    mode = request.GET.get("mode", "download").strip().lower()
+    is_inline = mode in ("inline", "view")
+
+    if not request.session.get("admin_authenticated") or not token:
+        if is_inline or request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse(
+                {"success": False, "message": "Admin session expired. Please login again."},
+                status=401,
+            )
+        return redirect("unified_login")
+
+    status_code, content, content_type, content_disposition, error_msg = (
+        backend_get_binary(
+            f"workshops/admin/branch-applications/{application_id}/document/",
+            token,
+        )
+    )
+
+    if status_code == 401:
+        _clear_admin_session(request)
+        if is_inline or request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse(
+                {"success": False, "message": "Admin session expired. Please login again."},
+                status=401,
+            )
+        return redirect("unified_login")
+
+    if status_code != 200 or not content:
+        return HttpResponse(
+            error_msg or "No verification document is available for this branch application.",
+            status=404 if status_code in (404, 503) else (status_code if 400 <= status_code <= 599 else 404),
+            content_type="text/plain; charset=utf-8",
+        )
+
+    filename = f"branch_application_{application_id}_document"
+    if content_disposition:
+        match = re.search(r'filename="?([^";]+)"?', content_disposition)
+        if match:
+            filename = match.group(1).strip()
+
+    safe_filename = re.sub(r'["\r\n\\]+', "_", filename) or f"branch_application_{application_id}_document"
+    response = HttpResponse(
+        content,
+        content_type=content_type or "application/octet-stream",
+    )
+    if is_inline:
+        response["Content-Disposition"] = f'inline; filename="{safe_filename}"'
+        response["X-Frame-Options"] = "SAMEORIGIN"
+    else:
+        response["Content-Disposition"] = f'attachment; filename="{safe_filename}"'
+    return response
 
 
 # ---------------------------------------------------------
@@ -2265,6 +2443,7 @@ def _render_portal_dashboard(request, token, user, is_branch_manager=False):
     invitations_error = ""
     manager_invitations_error = ""
     manager_invitations_api_pending = False
+    branch_applications_api_pending = False
     billing_error = ""
     all_branches_flat = []
     all_staff_overview = []
@@ -2326,6 +2505,23 @@ def _render_portal_dashboard(request, token, user, is_branch_manager=False):
 
         workshop["branches"] = branches
         total_branches += len(branches)
+
+        # Fetch submitted branch registration applications for this workshop (Owner only).
+        if not is_branch_manager and workshop_id:
+            bapp_status, bapp_data = backend_get(
+                f"workshops/{workshop_id}/branch-applications/",
+                token,
+            )
+            if bapp_status == 401:
+                return _unauthorized_redirect()
+            if bapp_status == 200:
+                workshop["branch_applications"] = extract_api_items(bapp_data)
+            else:
+                workshop["branch_applications"] = []
+                if bapp_status == 404:
+                    branch_applications_api_pending = True
+        else:
+            workshop["branch_applications"] = []
 
         for branch in branches:
             branch_id = branch.get("id")
@@ -2945,6 +3141,7 @@ def _render_portal_dashboard(request, token, user, is_branch_manager=False):
         "invitations_error": invitations_error,
         "manager_invitations_error": manager_invitations_error,
         "manager_invitations_api_pending": manager_invitations_api_pending,
+        "branch_applications_api_pending": branch_applications_api_pending,
         "billing_error": billing_error,
         "chat_conversations": chat_conversations,
         "total_chat_conversations": len(chat_conversations),
@@ -5049,16 +5246,28 @@ def workshop_repair_status_update(request, repair_id):
 
     new_status = request.POST.get("status", "").strip().upper()
     note = request.POST.get("note", "").strip()
+    raw_mileage = request.POST.get("mileage", "").strip()
 
     if new_status not in REPAIR_STATUS_LABELS:
         messages.error(request, "Select a valid repair status.")
         return _dashboard_section_redirect("jobs", request)
 
+    payload = {"status": new_status, "note": note}
+    if raw_mileage:
+        try:
+            mileage_val = int(raw_mileage)
+            if mileage_val < 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            messages.error(request, "Enter a valid non-negative vehicle mileage in km.")
+            return _dashboard_section_redirect("jobs", request)
+        payload["mileage"] = mileage_val
+
     status_code, data = backend_authenticated_request(
         f"repairs/{repair_id}/status/",
         token,
         "POST",
-        {"status": new_status, "note": note},
+        payload,
     )
 
     return _handle_owner_api_response(
@@ -5774,9 +5983,11 @@ def workshop_branch_register(request, workshop_id):
                 error_message = "Branch verification document must be under 5 MB."
 
         if not error_message:
-            if form_data["manager_mode"] == "existing":
+            if form_data["manager_mode"] == "none":
+                pass
+            elif form_data["manager_mode"] == "existing":
                 if not form_data["existing_manager_id"]:
-                    error_message = "Please select an existing Branch Manager or switch to assigning a new Branch Manager."
+                    error_message = "Please select an existing Branch Manager or switch to another manager option."
             else:
                 if not form_data["manager_first_name"] or not form_data["manager_last_name"]:
                     error_message = "Branch Manager first name and last name are required."
@@ -5797,15 +6008,60 @@ def workshop_branch_register(request, workshop_id):
                         error_message = "Branch Manager passwords do not match."
 
         if not error_message:
-            # TODO(backend): Replace this pending notice with a real multipart
-            # POST to the backend Branch Registration Application API once built.
-            backend_pending_notice = (
-                f"Branch registration details for \"{form_data['name']}\" under "
-                f"\"{parent_workshop.get('name', 'your workshop')}\" passed validation. "
-                "Backend API integration is currently pending: once the backend Branch Registration, "
-                "Admin Approval, and Branch Manager Email Notification endpoints are implemented, "
-                "this form will submit directly to Admin for review."
+            submit_payload = {
+                "name": form_data["name"],
+                "email": form_data["email"],
+                "phone": form_data["phone"],
+                "address": form_data["address"],
+                "city": form_data["city"],
+                "description": form_data["description"],
+                "is_primary": "true" if form_data["is_primary"] else "false",
+                "manager_mode": form_data["manager_mode"],
+            }
+            if form_data["manager_mode"] == "existing":
+                submit_payload["existing_manager_id"] = form_data["existing_manager_id"]
+            elif form_data["manager_mode"] == "new":
+                submit_payload.update({
+                    "manager_first_name": form_data["manager_first_name"],
+                    "manager_last_name": form_data["manager_last_name"],
+                    "manager_username": form_data["manager_username"],
+                    "manager_email": form_data["manager_email"],
+                    "manager_phone": form_data["manager_phone"],
+                    "manager_password": manager_password,
+                    "manager_password_confirm": manager_password_confirm,
+                })
+            if branch_document is not None:
+                submit_payload["branch_document"] = branch_document
+
+            app_status, app_data = backend_authenticated_request(
+                f"workshops/{workshop_id}/branch-applications/",
+                token,
+                "POST",
+                submit_payload,
             )
+
+            if app_status == 401:
+                _clear_website_session(request)
+                return redirect("unified_login")
+
+            if 200 <= app_status < 300:
+                messages.success(
+                    request,
+                    f"Branch registration application for \"{form_data['name']}\" submitted successfully and is pending Admin approval.",
+                )
+                return redirect(reverse("workshop_dashboard") + "#workshop-management")
+
+            if _is_backend_endpoint_missing(app_status, app_data):
+                backend_pending_notice = (
+                    f"Branch registration details for \"{form_data['name']}\" under "
+                    f"\"{parent_workshop.get('name', 'your workshop')}\" passed validation. "
+                    "Backend branch registration endpoint is not available on the currently running local backend."
+                )
+            else:
+                error_message = backend_error_message(
+                    app_data,
+                    "Unable to submit branch registration application. Please check your details and try again.",
+                )
 
     return render(
         request,

@@ -1398,7 +1398,7 @@
                         </button>
                         <button type="button" class="request-type-tab" data-req-tab="branches" role="tab" aria-selected="false">
                             <span class="request-type-badge branch">Branch</span>
-                            Branch Requests <span class="status status-pending" style="font-size:9px;padding:3px 7px;">Pending API</span>
+                            Branch Requests (<span id="branchReqCountBadge">{{ pending_branch_applications_count|default:0 }}</span>)
                         </button>
                         <button type="button" class="request-type-tab" data-req-tab="managers" role="tab" aria-selected="false">
                             <span class="request-type-badge manager">Manager</span>
@@ -1426,23 +1426,18 @@
                         </div>
                     </div>
 
-                    <!-- SECTION 2: BRANCH REGISTRATION REQUESTS (FRONTEND UI — BACKEND IMPLEMENTATION PENDING) -->
-                    <!-- BACKEND REQUIRED:
-                         1. GET   /api/workshops/admin/branch-applications/?status=PENDING|APPROVED|REJECTED
-                         2. GET   /api/workshops/admin/branch-applications/<id>/document/
-                         3. PATCH /api/workshops/admin/branch-applications/<id>/review/
-                            -> On APPROVED: creates/activates branch linked to parent workshop,
-                               activates/links assigned Branch Manager, and sends email notification to Branch Manager.
-                            -> On REJECTED: stores admin_note and notifies parent Workshop Owner. -->
+                    <!-- SECTION 2: BRANCH REGISTRATION REQUESTS -->
                     <div class="panel" id="branchRequestsSection" style="border-top:4px solid #0f766e;">
                         <div class="panel-header">
                             <div>
                                 <div class="panel-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                                     <span>Branch Requests</span>
                                     <span class="request-type-badge branch">New Branch Under Existing Workshop</span>
-                                    <span class="status status-pending">Backend API Pending</span>
+                                    <span class="status {% if pending_branch_applications_count %}status-pending{% else %}status-approved{% endif %}" id="branchReqPendingPill">
+                                        {{ pending_branch_applications_count|default:0 }} Pending
+                                    </span>
                                 </div>
-                                <div class="panel-description">New branches submitted by existing Workshop Owners with an assigned Branch Manager. Approving registers the branch and emails the assigned Branch Manager.</div>
+                                <div class="panel-description">New branches submitted by existing Workshop Owners. Approving creates the branch under that workshop and assigns the Branch Manager if specified.</div>
                             </div>
                             <div class="toolbar">
                                 <input class="search-input" type="search" id="branchRequestSearch"
@@ -1456,44 +1451,7 @@
                             </div>
                         </div>
                         <div class="panel-body">
-                            <div class="notice notice-warning" role="note" style="margin-bottom:16px;">
-                                <strong>Backend Implementation Pending:</strong>
-                                Branch registration approval and automatic Branch Manager email notifications will activate once backend support is added.
-                            </div>
-
-                            <div id="branchRequestList" class="application-grid">
-                                <article class="application-card" style="border-style:dashed;border-color:#99e2d8;background:#f9fefd;">
-                                    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;">
-                                        <div>
-                                            <div style="margin-bottom:6px;">
-                                                <span class="request-type-badge branch">Branch Request</span>
-                                            </div>
-                                            <h3>Branch Registration Card Preview</h3>
-                                            <div class="application-meta">
-                                                <strong>Parent Workshop:</strong> Linked Parent Workshop Name &middot; Owner: @workshop_owner<br>
-                                                <strong>Branch Contact:</strong> branch@workshop.com &middot; +92 300 0000000 &middot; City<br>
-                                                <strong>Assigned Branch Manager:</strong> Manager Name (manager@workshop.com)
-                                            </div>
-                                        </div>
-                                        <span class="status status-pending">PENDING API</span>
-                                    </div>
-                                    <div class="application-description" style="background:#ffffff;border:1px solid #d1efe9;border-radius:8px;padding:12px;">
-                                        <strong style="display:block;font-size:11px;color:#0f766e;margin-bottom:4px;">How Branch Requests Differ From Workshop Owner Requests</strong>
-                                        Unlike a new Workshop Owner Request, a <strong>Branch Request</strong> is linked to an already approved parent Workshop Owner account and includes an assigned <strong>Branch Manager</strong>. Approving registers the branch under that workshop and sends an email notification to the assigned Branch Manager.
-                                    </div>
-                                    <div class="application-actions">
-                                        <button type="button" class="btn btn-light" disabled title="Waiting for backend document endpoint">
-                                            📄 View Document
-                                        </button>
-                                        <button type="button" class="btn btn-success" disabled title="Waiting for backend review endpoint">
-                                            ✓ Approve &amp; Email Branch Manager
-                                        </button>
-                                        <button type="button" class="btn btn-danger" disabled title="Waiting for backend review endpoint">
-                                            ✕ Reject
-                                        </button>
-                                    </div>
-                                </article>
-                            </div>
+                            <div id="branchRequestList" class="application-grid"></div>
                         </div>
                     </div>
 
@@ -2214,6 +2172,7 @@
         </div>
     </div>
 
+    {{ branch_applications|json_script:"branch-applications-data" }}
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script>
         "use strict";
@@ -2231,11 +2190,14 @@
         let reapprovalError = "{{ reapproval_error|default:''|escapejs }}";
         let branchManagerRequestsError = "{{ branch_manager_requests_error|default:''|escapejs }}";
         let branchManagerRequestsApiPending = {% if branch_manager_requests_api_pending %}true{% else %}false{% endif %};
+        let branchApplicationsError = "{{ branch_applications_error|default:''|escapejs }}";
+        let branchApplicationsApiPending = {% if branch_applications_api_pending %}true{% else %}false{% endif %};
 
         let applications = [];
         let platformUsers = [];
         let reapprovalRequests = [];
         let branchManagerRequests = [];
+        let branchApplications = [];
         let toastTimer = null;
         let currentDocAppId = null;
         let currentDocBlobUrl = null;
@@ -2250,6 +2212,8 @@
         const documentUrlTemplate = "{% url 'admin_workshop_application_document' 0 %}";
         const reapprovalReviewUrlTemplate = "{% url 'admin_reapproval_request_review' 0 %}";
         const branchManagerReviewUrlTemplate = "{% url 'admin_branch_manager_request_review' 0 %}";
+        const branchReviewUrlTemplate = "{% url 'admin_branch_application_review' 0 %}";
+        const branchDocumentUrlTemplate = "{% url 'admin_branch_application_document' 0 %}";
         const adminLiveStatusUrl = "{% url 'admin_live_status' %}";
         const adminLoginUrl = "{% url 'unified_login' %}";
 
@@ -3406,6 +3370,232 @@
             });
         });
 
+        function renderBranchApplications() {
+            const container = document.getElementById("branchRequestList");
+            if (!container) return;
+
+            const pendingCount = branchApplications.filter(function(item) {
+                return normalizeStatus(item.status) === "PENDING";
+            }).length;
+            setText("branchReqCountBadge", String(pendingCount));
+            const pill = document.getElementById("branchReqPendingPill");
+            if (pill) {
+                pill.textContent = pendingCount + " Pending";
+                pill.className = "status " + (pendingCount > 0 ? "status-pending" : "status-approved");
+            }
+
+            if (branchApplicationsError) {
+                container.innerHTML = `<div class="notice notice-warning">${escapeHtml(branchApplicationsError)}</div>`;
+                return;
+            }
+            if (branchApplicationsApiPending && !branchApplications.length) {
+                container.innerHTML = `<div class="notice notice-warning">Branch registration API is currently unavailable on the backend.</div>`;
+                return;
+            }
+
+            const query = ((document.getElementById("branchRequestSearch") || {}).value || "").trim().toLowerCase();
+            const statusFilter = ((document.getElementById("branchRequestStatusFilter") || {}).value || "PENDING").toUpperCase();
+
+            const filtered = branchApplications.filter(function(item) {
+                const st = normalizeStatus(item.status);
+                if (statusFilter !== "ALL" && st !== statusFilter) return false;
+                if (!query) return true;
+                const haystack = [
+                    item.name,
+                    item.workshop_name,
+                    item.owner_username,
+                    item.email,
+                    item.city,
+                    item.manager_email,
+                    item.manager_username,
+                    item.existing_manager_name
+                ].join(" ").toLowerCase();
+                return haystack.includes(query);
+            });
+
+            if (!filtered.length) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <strong>No Branch Registration Requests</strong>
+                        No branch applications match your current filter.
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(function(item) {
+                const st = normalizeStatus(item.status);
+                const isPending = st === "PENDING";
+                const statusClass = st === "APPROVED" ? "status-approved" : (st === "REJECTED" ? "status-rejected" : "status-pending");
+                let managerLine = "Assign later (no manager attached yet)";
+                if (item.manager_mode === "new") {
+                    const mgrName = [item.manager_first_name, item.manager_last_name].filter(Boolean).join(" ").trim() || item.manager_username || "New Manager";
+                    managerLine = mgrName + (item.manager_email ? " (" + item.manager_email + ")" : "");
+                } else if (item.manager_mode === "existing") {
+                    managerLine = item.existing_manager_name || item.manager_email || ("User #" + (item.existing_manager_id || ""));
+                }
+                const hasDoc = Boolean(item.has_document || item.branch_document);
+                return `
+                    <article class="application-card">
+                        <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;">
+                            <div>
+                                <div style="margin-bottom:6px;">
+                                    <span class="request-type-badge branch">Branch Request</span>
+                                    ${item.is_primary ? '<span class="status status-approved" style="margin-left:6px;">Primary</span>' : ''}
+                                </div>
+                                <h3>${escapeHtml(item.name || "Unnamed Branch")}</h3>
+                                <div class="application-meta">
+                                    <strong>Parent Workshop:</strong> ${escapeHtml(item.workshop_name || ("Workshop #" + (item.workshop_id || "")))}
+                                    ${item.owner_username ? " &middot; Owner: @" + escapeHtml(item.owner_username) : ""}<br>
+                                    <strong>Branch Contact:</strong> ${escapeHtml(item.email || "—")} &middot; ${escapeHtml(item.phone || "—")} &middot; ${escapeHtml(item.city || "—")}<br>
+                                    <strong>Address:</strong> ${escapeHtml(item.address || "—")}<br>
+                                    <strong>Assigned Branch Manager:</strong> ${escapeHtml(managerLine)}
+                                </div>
+                            </div>
+                            <span class="status ${statusClass}">${escapeHtml(st)}</span>
+                        </div>
+                        ${item.description ? `<div class="application-description">${escapeHtml(item.description)}</div>` : ""}
+                        ${item.admin_note ? `<div class="application-meta" style="margin-top:8px;"><strong>Admin Note:</strong> ${escapeHtml(item.admin_note)}</div>` : ""}
+                        <div class="application-actions">
+                            ${hasDoc ? `<button type="button" class="btn btn-light" data-branch-doc="${escapeHtml(item.id)}">📄 View Document</button>` : ""}
+                            ${isPending ? `
+                                <button type="button" class="btn btn-success" data-branch-review="APPROVED" data-id="${escapeHtml(item.id)}">✓ Approve &amp; Create Branch</button>
+                                <button type="button" class="btn btn-danger" data-branch-review="REJECTED" data-id="${escapeHtml(item.id)}">✕ Reject</button>
+                            ` : ""}
+                        </div>
+                    </article>`;
+            }).join("");
+        }
+
+        async function openBranchDocumentViewer(applicationId) {
+            const item = branchApplications.find(function(b) { return String(b.id) === String(applicationId); });
+            if (!item) {
+                showToast("Branch application not found.");
+                return;
+            }
+            currentDocAppId = null;
+            setText("docModalTitle", (item.name || "Branch") + " — Verification Document");
+            setText("docModalSubtitle", "Parent Workshop: " + (item.workshop_name || "—") + " · Status: " + normalizeStatus(item.status));
+            document.getElementById("docModalMeta").innerHTML =
+                "<strong>Email:</strong> " + escapeHtml(item.email || "—") +
+                " &middot; <strong>Phone:</strong> " + escapeHtml(item.phone || "—") +
+                " &middot; <strong>City:</strong> " + escapeHtml(item.city || "—") +
+                "<br><strong>Address:</strong> " + escapeHtml(item.address || "—");
+            docModalDecisionBtns.style.display = "none";
+            docModalRejectBox.style.display = "none";
+            docModalError.textContent = "";
+            docModalError.classList.remove("show");
+            docModalOpenTabLink.style.display = "none";
+            docModalDownloadLink.style.display = "none";
+            docPreviewFrame.innerHTML = "<span>Loading branch verification document...</span>";
+            docModal.classList.add("open");
+
+            const baseDocUrl = branchDocumentUrlTemplate.replace(
+                "/0/document/",
+                "/" + encodeURIComponent(String(item.id)) + "/document/"
+            );
+            try {
+                const resp = await fetch(baseDocUrl + "?mode=inline", {
+                    credentials: "same-origin",
+                    headers: { "X-Requested-With": "XMLHttpRequest" }
+                });
+                if (resp.status === 401) {
+                    window.location.href = adminLoginUrl;
+                    return;
+                }
+                if (!resp.ok) {
+                    const errText = await resp.text().catch(function() { return ""; });
+                    docPreviewFrame.innerHTML = `<div class="empty-state" style="padding:20px;"><strong>No Document Found</strong>${escapeHtml(errText || "Unable to load branch document.")}</div>`;
+                    return;
+                }
+                const contentType = (resp.headers.get("Content-Type") || "").toLowerCase();
+                const blob = await resp.blob();
+                if (currentDocBlobUrl) URL.revokeObjectURL(currentDocBlobUrl);
+                currentDocBlobUrl = URL.createObjectURL(blob);
+                docModalOpenTabLink.href = baseDocUrl + "?mode=inline";
+                docModalOpenTabLink.style.display = "inline-flex";
+                docModalDownloadLink.href = baseDocUrl + "?mode=download";
+                docModalDownloadLink.style.display = "inline-flex";
+                if (contentType.startsWith("image/")) {
+                    docPreviewFrame.innerHTML = "";
+                    const img = document.createElement("img");
+                    img.src = currentDocBlobUrl;
+                    img.alt = "Uploaded branch verification document";
+                    docPreviewFrame.appendChild(img);
+                } else if (contentType.includes("pdf")) {
+                    docPreviewFrame.innerHTML = "";
+                    const iframe = document.createElement("iframe");
+                    iframe.src = currentDocBlobUrl;
+                    iframe.title = "Uploaded branch PDF document";
+                    docPreviewFrame.appendChild(iframe);
+                } else {
+                    docPreviewFrame.innerHTML = `<div class="empty-state" style="padding:20px;"><strong>Document Ready</strong>Use Open in New Tab or Download below.</div>`;
+                }
+            } catch (err) {
+                docPreviewFrame.innerHTML = `<div class="empty-state" style="padding:20px;"><strong>Error</strong>Could not load branch document.</div>`;
+            }
+        }
+
+        async function reviewBranchApplication(applicationId, status) {
+            const id = String(applicationId || "").trim();
+            if (!id) return;
+            let adminNote = "";
+            if (status === "REJECTED") {
+                const entered = window.prompt("Enter rejection reason for this branch application (required):");
+                if (entered === null) return;
+                adminNote = entered.trim();
+                if (!adminNote) {
+                    showToast("Rejection reason is required.");
+                    return;
+                }
+            } else {
+                if (!window.confirm("Approve this branch registration application and create the branch?")) return;
+            }
+            const reviewUrl = branchReviewUrlTemplate.replace("/0/review/", "/" + encodeURIComponent(id) + "/review/");
+            try {
+                const resp = await fetch(reviewUrl, {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "X-CSRFToken": getCookie("csrftoken"),
+                        "X-Requested-With": "XMLHttpRequest"
+                    },
+                    body: JSON.stringify({ status: status, admin_note: adminNote })
+                });
+                if (resp.status === 401) {
+                    window.location.href = adminLoginUrl;
+                    return;
+                }
+                const data = await resp.json().catch(function() { return {}; });
+                if (!resp.ok || !data.success) {
+                    throw new Error(data.message || "Unable to review branch application.");
+                }
+                showToast(data.message || "Branch application reviewed.");
+                await syncAdminLiveData(true);
+            } catch (err) {
+                showToast(err.message || "Branch application review failed.");
+            }
+        }
+
+        const brSearchEl = document.getElementById("branchRequestSearch");
+        if (brSearchEl) brSearchEl.addEventListener("input", renderBranchApplications);
+        const brFilterEl = document.getElementById("branchRequestStatusFilter");
+        if (brFilterEl) brFilterEl.addEventListener("change", renderBranchApplications);
+        const brListEl = document.getElementById("branchRequestList");
+        if (brListEl) {
+            brListEl.addEventListener("click", function(event) {
+                const docBtn = event.target.closest("[data-branch-doc]");
+                if (docBtn) {
+                    openBranchDocumentViewer(docBtn.dataset.branchDoc);
+                    return;
+                }
+                const reviewBtn = event.target.closest("[data-branch-review]");
+                if (reviewBtn) {
+                    reviewBranchApplication(reviewBtn.dataset.id, reviewBtn.dataset.branchReview);
+                }
+            });
+        }
+
         const bmSearchEl = document.getElementById("managerRequestSearch");
         if (bmSearchEl) bmSearchEl.addEventListener("input", renderBranchManagerRequests);
         const bmFilterEl = document.getElementById("managerRequestStatusFilter");
@@ -3461,6 +3651,14 @@
             branchManagerRequests = Array.isArray(parsedBm) ? parsedBm : [];
         } catch (error) {
             branchManagerRequests = [];
+        }
+
+        try {
+            const brDataElement = document.getElementById("branch-applications-data");
+            const parsedBr = JSON.parse((brDataElement && brDataElement.textContent) || "[]");
+            branchApplications = Array.isArray(parsedBr) ? parsedBr : [];
+        } catch (error) {
+            branchApplications = [];
         }
 
         const moderationDataElement = document.getElementById("workshop-moderation-data");
@@ -3807,6 +4005,7 @@
         let lastUsersSignature = JSON.stringify({ users: platformUsers, err: usersError });
         let lastReapprovalSignature = JSON.stringify({ reapprovals: reapprovalRequests, err: reapprovalError });
         let lastBmSignature = JSON.stringify({ items: branchManagerRequests, err: branchManagerRequestsError, pendingApi: branchManagerRequestsApiPending });
+        let lastBranchAppsSignature = JSON.stringify({ items: branchApplications, err: branchApplicationsError, pendingApi: branchApplicationsApiPending });
 
         async function syncAdminLiveData(forceRender) {
             if (adminLiveSyncInFlight) return;
@@ -3891,12 +4090,29 @@
                     }
                 }
 
+                let branchAppsChanged = Boolean(forceRender);
+                if (Array.isArray(data.branch_applications)) {
+                    const nextBrErr = data.branch_applications_error || "";
+                    const nextBrPendingApi = Boolean(data.branch_applications_api_pending);
+                    const newBrSig = JSON.stringify({ items: data.branch_applications, err: nextBrErr, pendingApi: nextBrPendingApi });
+                    if (forceRender || newBrSig !== lastBranchAppsSignature) {
+                        branchApplications = data.branch_applications;
+                        branchApplicationsError = nextBrErr;
+                        branchApplicationsApiPending = nextBrPendingApi;
+                        lastBranchAppsSignature = newBrSig;
+                        branchAppsChanged = true;
+                    }
+                }
+
                 const unread = Number(data.unread_notification_count || 0);
                 setText("navNotificationsLabel", unread > 0 ? ("Notifications (" + unread + ")") : "Notifications");
                 if (appsChanged) {
                     renderOverview();
                     renderApplicationList();
                     renderReports();
+                }
+                if (branchAppsChanged) {
+                    renderBranchApplications();
                 }
                 if (bmRequestsChanged) {
                     renderBranchManagerRequests();
@@ -3922,6 +4138,7 @@
             showPage(initialHashPage, false);
         }
         renderAll();
+        renderBranchApplications();
 
         setInterval(function() {
             if (!document.hidden) syncAdminLiveData(false);

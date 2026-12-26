@@ -210,6 +210,7 @@ class AdminAuthenticationTests(TestCase):
             (200, []),
             (200, []),
             (200, []),
+            (200, []),
         ]
 
         response = self.client.get(reverse("admin_dashboard"))
@@ -258,7 +259,7 @@ class AdminAuthenticationTests(TestCase):
             "admin-test-token",
         )
 
-        self.assertEqual(mock_backend.call_count, 14)
+        self.assertEqual(mock_backend.call_count, 15)
 
     @patch("website.views.backend_get")
     def test_dashboard_rejects_non_admin_profile(self, mock_backend):
@@ -3139,7 +3140,7 @@ class BranchRegistrationAndManagerFrontendTests(TestCase):
         self.assertContains(get_res, "Register a New Branch")
         self.assertContains(get_res, "Apex Auto")
         self.assertContains(get_res, "Branch Manager Selection")
-        self.assertContains(get_res, "Backend Implementation Pending")
+        self.assertNotContains(get_res, "Backend Implementation Pending")
 
         # Invalid password mismatch rejected
         bad_res = self.client.post(
@@ -3162,28 +3163,35 @@ class BranchRegistrationAndManagerFrontendTests(TestCase):
         self.assertEqual(bad_res.status_code, 200)
         self.assertContains(bad_res, "passwords do not match")
 
-        # Valid submission shows honest pending-backend notice without faking creation
+        # Valid submission posts to backend branch-applications endpoint
         ok_doc = SimpleUploadedFile("branch_proof.png", b"\x89PNG\r\n\x1a\nok", content_type="image/png")
-        ok_res = self.client.post(
-            reverse("workshop_branch_register", args=[5]),
-            {
-                "name": "Model Town Branch",
-                "email": "mt@apex.com",
-                "phone": "03001234567",
-                "address": "123 Model Town",
-                "city": "Lahore",
-                "manager_mode": "new",
-                "manager_first_name": "Ali",
-                "manager_last_name": "Raza",
-                "manager_username": "ali_mgr",
-                "manager_email": "ali@apex.com",
-                "manager_password": "Password123",
-                "manager_password_confirm": "Password123",
-                "branch_document": ok_doc,
-            },
-        )
-        self.assertEqual(ok_res.status_code, 200)
-        self.assertContains(ok_res, "Backend API integration is currently pending")
+        with patch("website.views.backend_authenticated_request") as mock_req:
+            mock_req.return_value = (201, {"id": 99, "name": "Model Town Branch", "status": "PENDING"})
+            ok_res = self.client.post(
+                reverse("workshop_branch_register", args=[5]),
+                {
+                    "name": "Model Town Branch",
+                    "email": "mt@apex.com",
+                    "phone": "03001234567",
+                    "address": "123 Model Town",
+                    "city": "Lahore",
+                    "manager_mode": "new",
+                    "manager_first_name": "Ali",
+                    "manager_last_name": "Raza",
+                    "manager_username": "ali_mgr",
+                    "manager_email": "ali@apex.com",
+                    "manager_password": "Password123",
+                    "manager_password_confirm": "Password123",
+                    "branch_document": ok_doc,
+                },
+            )
+            self.assertRedirects(
+                ok_res,
+                reverse("workshop_dashboard") + "#workshop-management",
+                fetch_redirect_response=False,
+            )
+            mock_req.assert_called_once()
+            self.assertEqual(mock_req.call_args[0][0], "workshops/5/branch-applications/")
 
     @patch("website.views.backend_authenticated_request")
     def test_branch_assign_manager_endpoint_validates_and_marks_backend_pending(self, mock_req):
@@ -3226,9 +3234,8 @@ class BranchRegistrationAndManagerFrontendTests(TestCase):
         self.assertNotContains(res, 'id="navBranchRequestsBtn"')
         self.assertContains(res, "Workshop Owner Requests")
         self.assertContains(res, "Branch Requests")
-        self.assertContains(res, "Workshop Owner Request")
-        self.assertContains(res, "Branch Request")
-        self.assertContains(res, "Approve &amp; Email Branch Manager")
+        self.assertContains(res, "branch-applications-data")
+        self.assertContains(res, "Approve &amp; Create Branch")
 
     @patch("website.views.backend_get")
     def test_branch_manager_login_and_dashboard_preview_pages_load(self, mock_get):
@@ -4159,3 +4166,125 @@ class BranchManagerInvitationFlowTests(TestCase):
         )
         self.assertRedirects(ok, reverse("branch_manager_dashboard"), fetch_redirect_response=False)
         self.assertTrue(self.client.session.get("branch_manager_authenticated"))
+
+
+class Issue51LiveIntegrationTests(TestCase):
+    def _login_owner(self):
+        session = self.client.session
+        session["website_authenticated"] = True
+        session["website_access_token"] = "owner-token"
+        session["website_user"] = {"id": 10, "username": "owner1", "role": "WORKSHOP_OWNER"}
+        session.save()
+
+    def _login_admin(self):
+        session = self.client.session
+        session["admin_authenticated"] = True
+        session["admin_access_token"] = "admin-token"
+        session["admin_user"] = {"id": 1, "username": "admin", "role": "ADMIN"}
+        session.save()
+
+    @patch("website.views.backend_authenticated_request")
+    @patch("website.views.backend_get")
+    def test_branch_register_supports_manager_mode_none(self, mock_get, mock_req):
+        self._login_owner()
+        mock_get.side_effect = [
+            (200, [{"id": 5, "name": "Apex Auto", "branches": []}]),
+            (200, []),
+        ]
+        mock_req.return_value = (201, {"id": 42, "name": "DHA Branch", "status": "PENDING"})
+        res = self.client.post(
+            reverse("workshop_branch_register", args=[5]),
+            {
+                "name": "DHA Branch",
+                "email": "dha@apex.com",
+                "phone": "03009998888",
+                "address": "Phase 6 DHA",
+                "city": "Lahore",
+                "manager_mode": "none",
+            },
+        )
+        self.assertRedirects(
+            res,
+            reverse("workshop_dashboard") + "#workshop-management",
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(mock_req.call_args[0][0], "workshops/5/branch-applications/")
+        self.assertEqual(mock_req.call_args[0][3]["manager_mode"], "none")
+
+    @patch("website.views.backend_authenticated_request")
+    def test_admin_branch_application_review_approve_and_reject(self, mock_req):
+        import json as _json
+
+        self._login_admin()
+        mock_req.return_value = (200, {"id": 12, "status": "APPROVED"})
+        res = self.client.post(
+            reverse("admin_branch_application_review", args=[12]),
+            data=_json.dumps({"status": "APPROVED", "admin_note": "Looks good"}),
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json()["success"])
+        mock_req.assert_called_once_with(
+            "workshops/admin/branch-applications/12/review/",
+            "admin-token",
+            "PATCH",
+            {"status": "APPROVED", "admin_note": "Looks good"},
+        )
+
+        # Reject without admin_note returns 400
+        bad_res = self.client.post(
+            reverse("admin_branch_application_review", args=[12]),
+            data=_json.dumps({"status": "REJECTED", "admin_note": ""}),
+            content_type="application/json",
+        )
+        self.assertEqual(bad_res.status_code, 400)
+
+    @patch("website.views.backend_get_binary")
+    def test_admin_branch_application_document_inline_and_download(self, mock_bin):
+        self._login_admin()
+        mock_bin.return_value = (200, b"%PDF-1.4", "application/pdf", 'inline; filename="proof.pdf"', "")
+        res = self.client.get(reverse("admin_branch_application_document", args=[12]) + "?mode=inline")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res["Content-Type"], "application/pdf")
+        self.assertEqual(res["X-Frame-Options"], "SAMEORIGIN")
+
+        dl = self.client.get(reverse("admin_branch_application_document", args=[12]) + "?mode=download")
+        self.assertEqual(dl.status_code, 200)
+        self.assertIn("attachment", dl["Content-Disposition"])
+
+    @patch("website.views.backend_authenticated_request")
+    def test_repair_status_update_forwards_optional_mileage(self, mock_req):
+        self._login_owner()
+        mock_req.return_value = (200, {"id": 77, "status": "COMPLETED"})
+        res = self.client.post(
+            reverse("workshop_repair_status_update", args=[77]),
+            {"status": "COMPLETED", "note": "Service done", "mileage": "52400"},
+        )
+        self.assertRedirects(res, reverse("workshop_dashboard") + "#jobs", fetch_redirect_response=False)
+        mock_req.assert_called_once_with(
+            "repairs/77/status/",
+            "owner-token",
+            "POST",
+            {"status": "COMPLETED", "note": "Service done", "mileage": 52400},
+        )
+
+        # Blank mileage is omitted
+        mock_req.reset_mock()
+        self.client.post(
+            reverse("workshop_repair_status_update", args=[77]),
+            {"status": "COMPLETED", "note": "No odometer", "mileage": ""},
+        )
+        mock_req.assert_called_once_with(
+            "repairs/77/status/",
+            "owner-token",
+            "POST",
+            {"status": "COMPLETED", "note": "No odometer"},
+        )
+
+        # Negative mileage is rejected before calling backend
+        mock_req.reset_mock()
+        self.client.post(
+            reverse("workshop_repair_status_update", args=[77]),
+            {"status": "COMPLETED", "mileage": "-5"},
+        )
+        mock_req.assert_not_called()

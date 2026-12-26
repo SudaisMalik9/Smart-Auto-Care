@@ -1768,16 +1768,64 @@
                                 </a>
                             </div>
 
-                            <!-- Pending Branch Registrations Tracker (Backend API Pending) -->
+                            <!-- Branch Registration Applications -->
                             <div class="subpanel-box" style="margin-bottom: 16px;">
-                                <div class="branch-heading" style="margin-bottom: 8px;">
-                                    <h4 style="margin:0;">Branch Registration Applications (Pending Admin Approval)</h4>
-                                    <span class="backend-pending-tag">Backend API Pending</span>
+                                <div class="branch-heading" style="margin-bottom: 10px;">
+                                    <h4 style="margin:0;">Branch Registration Applications</h4>
+                                    {% if branch_applications_api_pending and not workshop.branch_applications %}
+                                        <span class="backend-pending-tag">Backend API Pending</span>
+                                    {% elif workshop.branch_applications %}
+                                        <span class="status status-primary">{{ workshop.branch_applications|length }} Application{% if workshop.branch_applications|length != 1 %}s{% endif %}</span>
+                                    {% endif %}
                                 </div>
-                                <p style="font-size: 13px; color: var(--muted); margin: 0;">
-                                    New branch registrations submitted for <strong>{{ workshop.name }}</strong> and their Admin approval / Branch Manager email status will appear here once
-                                    <code>GET /api/workshops/{{ workshop.id }}/branch-applications/</code> is implemented on the backend.
-                                </p>
+                                {% if workshop.branch_applications %}
+                                    <div class="table-wrap" style="margin-top: 4px;">
+                                        <table>
+                                            <thead>
+                                                <tr>
+                                                    <th>Branch Name</th>
+                                                    <th>City</th>
+                                                    <th>Manager</th>
+                                                    <th>Status</th>
+                                                    <th>Admin Note</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {% for bapp in workshop.branch_applications %}
+                                                    <tr>
+                                                        <td><strong>{{ bapp.name }}</strong></td>
+                                                        <td>{{ bapp.city|default:"—" }}</td>
+                                                        <td>
+                                                            {% if bapp.manager_mode == "none" %}
+                                                                <span style="color:var(--muted);">Assign later</span>
+                                                            {% elif bapp.manager_email %}
+                                                                {{ bapp.manager_email }}
+                                                            {% elif bapp.existing_manager_name %}
+                                                                {{ bapp.existing_manager_name }}
+                                                            {% else %}
+                                                                {{ bapp.manager_mode|default:"—" }}
+                                                            {% endif %}
+                                                        </td>
+                                                        <td>
+                                                            <span class="status {% if bapp.status == 'APPROVED' %}status-active{% elif bapp.status == 'REJECTED' %}status-inactive{% else %}status-primary{% endif %}">
+                                                                {{ bapp.status|default:"PENDING" }}
+                                                            </span>
+                                                        </td>
+                                                        <td>{{ bapp.admin_note|default:"—" }}</td>
+                                                    </tr>
+                                                {% endfor %}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                {% elif branch_applications_api_pending %}
+                                    <p style="font-size: 13px; color: var(--muted); margin: 0;">
+                                        Branch registration applications for <strong>{{ workshop.name }}</strong> will appear here once the backend endpoint is available.
+                                    </p>
+                                {% else %}
+                                    <p style="font-size: 13px; color: var(--muted); margin: 0;">
+                                        No branch registration applications submitted yet for <strong>{{ workshop.name }}</strong>. Click <strong>+ Register a New Branch</strong> above to submit one for Admin approval.
+                                    </p>
+                                {% endif %}
                             </div>
                             {% endif %}
 
@@ -2760,6 +2808,10 @@
                                                         <div class="service-form-field">
                                                             <label for="repair-note-{{ job.id }}">Update Note (Optional)</label>
                                                             <input type="text" id="repair-note-{{ job.id }}" name="note" placeholder="Optional status update note">
+                                                        </div>
+                                                        <div class="service-form-field">
+                                                            <label for="repair-mileage-{{ job.id }}">Current Vehicle Mileage (km) (Optional — updates vehicle odometer on completion)</label>
+                                                            <input type="number" id="repair-mileage-{{ job.id }}" name="mileage" min="0" step="1" placeholder="e.g. 52400">
                                                         </div>
                                                     </div>
                                                     <div class="service-form-actions">

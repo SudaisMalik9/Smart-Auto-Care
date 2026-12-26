@@ -325,7 +325,7 @@
 
         .mode-selector {
             display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+            grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: 12px;
             margin-bottom: 16px;
         }
@@ -494,36 +494,18 @@
                 <a href="{% url 'workshop_dashboard' %}#workshop-management" class="back-link">
                     &larr; Back to Workshop Dashboard
                 </a>
-                <span class="backend-pending-badge">Backend API Implementation Pending</span>
             </div>
 
             <div class="panel-header">
                 <h2>Branch Registration Form</h2>
                 <p>
-                    Complete the branch details and assign a Branch Manager. This registration will be linked to
+                    Complete the branch details and assign a Branch Manager (or invite one later). This registration will be linked to
                     <strong>{{ parent_workshop.name }}</strong> and submitted for Admin approval.
                 </p>
             </div>
 
-            <!-- BACKEND REQUIRED: POST /api/workshops/<workshop_id>/branch-applications/
-                 Handles branch registration application creation (multipart/form-data),
-                 parent workshop link, assigned Branch Manager details, Admin review queue,
-                 and automated email notification to the Branch Manager upon Admin approval. -->
-            <div class="notice-box notice-pending" role="note">
-                <strong>Backend Implementation Pending:</strong>
-                This registration form collects all required branch, document, and Branch Manager information.
-                Submitting to Admin review (<code>POST /api/workshops/{{ parent_workshop.id }}/branch-applications/</code>)
-                and sending the approval email to the assigned Branch Manager will activate once backend endpoints are added.
-            </div>
-
             {% if error_message %}
                 <div class="notice-box notice-error" role="alert">{{ error_message }}</div>
-            {% endif %}
-
-            {% if backend_pending_notice %}
-                <div class="notice-box notice-info" role="status">
-                    <strong>Form Validated (Awaiting Backend API):</strong> {{ backend_pending_notice }}
-                </div>
             {% endif %}
 
             <form method="POST" enctype="multipart/form-data" id="branchRegisterForm" novalidate>
@@ -619,7 +601,6 @@
                         >
                         <span class="field-hint">
                             Admin will review this document alongside your branch details before approval.
-                            <em>(Requires backend FileField support on Branch Application model.)</em>
                         </span>
                     </div>
 
@@ -636,23 +617,21 @@
                     </div>
                 </div>
 
-                <!-- BACKEND REQUIRED: Branch Manager Assignment & Email Notification on Approval -->
                 <div class="form-section-title" style="margin-top: 26px;">
                     <span>2. Branch Manager Selection &amp; Assignment</span>
-                    <span class="backend-pending-badge" style="text-transform:none;letter-spacing:0;">Backend Role &amp; Email Pending</span>
                 </div>
 
                 <p class="field-hint" style="margin-bottom: 12px;">
-                    Assign a Branch Manager to this branch. Once Admin approves the branch registration, an email notification will be sent to the Branch Manager so they can add and manage mechanics &amp; staff for this branch only.
+                    Assign a Branch Manager to this branch now, or leave it unassigned and invite a Branch Manager by email after Admin approves the branch.
                 </p>
 
                 <div class="mode-selector" role="radiogroup" aria-label="Branch Manager selection method">
-                    <label class="mode-card {% if form_data.manager_mode != 'existing' %}active{% endif %}" id="modeCardNew">
+                    <label class="mode-card {% if form_data.manager_mode != 'existing' and form_data.manager_mode != 'none' %}active{% endif %}" id="modeCardNew">
                         <input
                             type="radio"
                             name="manager_mode"
                             value="new"
-                            {% if form_data.manager_mode != 'existing' %}checked{% endif %}
+                            {% if form_data.manager_mode != 'existing' and form_data.manager_mode != 'none' %}checked{% endif %}
                         >
                         <div>
                             <strong>Assign New Branch Manager</strong>
@@ -672,9 +651,22 @@
                             <span>Pick an existing team member from your workshop to manage this branch.</span>
                         </div>
                     </label>
+
+                    <label class="mode-card {% if form_data.manager_mode == 'none' %}active{% endif %}" id="modeCardNone">
+                        <input
+                            type="radio"
+                            name="manager_mode"
+                            value="none"
+                            {% if form_data.manager_mode == 'none' %}checked{% endif %}
+                        >
+                        <div>
+                            <strong>Assign Branch Manager Later</strong>
+                            <span>Submit without a manager now and send an email invitation after approval.</span>
+                        </div>
+                    </label>
                 </div>
 
-                <div id="newManagerFields" class="manager-panel {% if form_data.manager_mode != 'existing' %}active{% endif %}">
+                <div id="newManagerFields" class="manager-panel {% if form_data.manager_mode != 'existing' and form_data.manager_mode != 'none' %}active{% endif %}">
                     <div class="form-grid">
                         <div class="field-group">
                             <label for="manager-first-name">Manager First Name *</label>
@@ -777,9 +769,9 @@
                             </select>
                             <span class="field-hint">
                                 {% if not existing_staff %}
-                                    No existing staff members found across your branches yet. Switch to "Assign New Branch Manager" above or add eligible manager accounts once the backend Branch Manager directory API is ready.
+                                    No existing staff members found across your branches yet. Switch to "Assign New Branch Manager" or "Assign Branch Manager Later" above.
                                 {% else %}
-                                    Backend endpoint needed to list all eligible unassigned <code>BRANCH_MANAGER</code> accounts.
+                                    Select an existing staff member to promote and assign as Branch Manager upon Admin approval.
                                 {% endif %}
                             </span>
                         </div>
@@ -806,15 +798,19 @@
             const existingPanel = document.getElementById("existingManagerFields");
             const cardNew = document.getElementById("modeCardNew");
             const cardExisting = document.getElementById("modeCardExisting");
+            const cardNone = document.getElementById("modeCardNone");
             const clientErr = document.getElementById("branchRegisterClientError");
 
             function syncManagerMode() {
                 const selected = document.querySelector('input[name="manager_mode"]:checked');
-                const isExisting = selected && selected.value === "existing";
-                newPanel.classList.toggle("active", !isExisting);
-                existingPanel.classList.toggle("active", isExisting);
-                cardNew.classList.toggle("active", !isExisting);
-                cardExisting.classList.toggle("active", isExisting);
+                const mode = selected ? selected.value : "new";
+                newPanel.classList.toggle("active", mode === "new");
+                existingPanel.classList.toggle("active", mode === "existing");
+                cardNew.classList.toggle("active", mode === "new");
+                cardExisting.classList.toggle("active", mode === "existing");
+                if (cardNone) {
+                    cardNone.classList.toggle("active", mode === "none");
+                }
             }
 
             modeRadios.forEach(function (radio) {
@@ -860,11 +856,14 @@
                 }
 
                 const mode = (document.querySelector('input[name="manager_mode"]:checked') || {}).value || "new";
+                if (mode === "none") {
+                    return;
+                }
                 if (mode === "existing") {
                     const existingVal = (document.getElementById("existing-manager-select").value || "").trim();
                     if (!existingVal) {
                         event.preventDefault();
-                        showClientError("Please select an existing Branch Manager or switch to Assign New Branch Manager.");
+                        showClientError("Please select an existing Branch Manager or switch to Assign New Branch Manager / Assign Later.");
                         return;
                     }
                 } else {
