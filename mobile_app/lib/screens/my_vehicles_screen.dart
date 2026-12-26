@@ -109,9 +109,21 @@ class _MyVehiclesScreenState extends State<MyVehiclesScreen> {
     final colorController = TextEditingController(
       text: vehicle['color']?.toString() ?? '',
     );
+    final mileageController = TextEditingController(
+      text: (vehicle['current_mileage'] ?? vehicle['mileage'] ?? 0).toString(),
+    );
     final nicknameController = TextEditingController(
       text: vehicle['nickname']?.toString() ?? '',
     );
+    const vehicleTypes = ['CAR', 'SUV', 'TRUCK', 'VAN', 'MOTORCYCLE', 'OTHER'];
+    final existingType =
+        (vehicle['vehicle_type']?.toString() ??
+                vehicle['type']?.toString() ??
+                'CAR')
+            .toUpperCase();
+    String selectedVehicleType = vehicleTypes.contains(existingType)
+        ? existingType
+        : 'CAR';
     final formKey = GlobalKey<FormState>();
 
     final saved = await showDialog<bool>(
@@ -156,6 +168,36 @@ class _MyVehiclesScreenState extends State<MyVehiclesScreen> {
                         validator: (v) =>
                             v == null || v.trim().isEmpty ? 'Required' : null,
                       ),
+                      DropdownButtonFormField<String>(
+                        initialValue: selectedVehicleType,
+                        decoration: const InputDecoration(
+                          labelText: 'Vehicle Type',
+                        ),
+                        items: vehicleTypes
+                            .map(
+                              (t) => DropdownMenuItem(value: t, child: Text(t)),
+                            )
+                            .toList(),
+                        onChanged: (value) {
+                          if (value != null) {
+                            setDialogState(() => selectedVehicleType = value);
+                          }
+                        },
+                      ),
+                      TextFormField(
+                        controller: mileageController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Current Mileage (km)',
+                        ),
+                        validator: (v) {
+                          final parsed = int.tryParse(v?.trim() ?? '');
+                          if (parsed == null || parsed < 0) {
+                            return 'Enter non-negative km';
+                          }
+                          return null;
+                        },
+                      ),
                       TextFormField(
                         controller: colorController,
                         decoration: const InputDecoration(labelText: 'Color'),
@@ -185,12 +227,17 @@ class _MyVehiclesScreenState extends State<MyVehiclesScreen> {
                           final parsedYear = int.parse(
                             yearController.text.trim(),
                           );
+                          final parsedMileage = int.parse(
+                            mileageController.text.trim(),
+                          );
                           if (widget.initialVehicles != null || id == null) {
                             vehicle['make'] = makeController.text.trim();
                             vehicle['model'] = modelController.text.trim();
                             vehicle['year'] = parsedYear;
                             vehicle['registration_number'] = regController.text
                                 .trim();
+                            vehicle['vehicle_type'] = selectedVehicleType;
+                            vehicle['current_mileage'] = parsedMileage;
                             vehicle['color'] = colorController.text.trim();
                             vehicle['nickname'] = nicknameController.text
                                 .trim();
@@ -208,6 +255,8 @@ class _MyVehiclesScreenState extends State<MyVehiclesScreen> {
                               model: modelController.text.trim(),
                               year: parsedYear,
                               registrationNumber: regController.text.trim(),
+                              vehicleType: selectedVehicleType,
+                              currentMileage: parsedMileage,
                               color: colorController.text.trim(),
                               nickname: nicknameController.text.trim(),
                             );
@@ -235,6 +284,7 @@ class _MyVehiclesScreenState extends State<MyVehiclesScreen> {
     yearController.dispose();
     regController.dispose();
     colorController.dispose();
+    mileageController.dispose();
     nicknameController.dispose();
 
     if (saved == true && mounted) {
@@ -308,6 +358,11 @@ class _MyVehiclesScreenState extends State<MyVehiclesScreen> {
         '';
     final transmission = vehicle['transmission']?.toString() ?? '';
     final color = vehicle['color']?.toString() ?? '';
+    final vehicleType =
+        vehicle['vehicle_type']?.toString() ??
+        vehicle['type']?.toString() ??
+        '';
+    final mileage = vehicle['current_mileage'] ?? vehicle['mileage'];
 
     return Card(
       color: Colors.white,
@@ -375,6 +430,8 @@ class _MyVehiclesScreenState extends State<MyVehiclesScreen> {
               spacing: 8,
               runSpacing: 6,
               children: [
+                if (vehicleType.isNotEmpty) _badge(vehicleType),
+                if (mileage != null) _badge('$mileage km'),
                 if (fuel.isNotEmpty) _badge(fuel),
                 if (transmission.isNotEmpty) _badge(transmission),
                 if (color.isNotEmpty) _badge(color),
