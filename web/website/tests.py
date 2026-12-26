@@ -4319,3 +4319,12 @@ class Issue56QAVerificationTests(TestCase):
         self.assertRedirects(self.client.get(reverse("admin_dashboard")), reverse("unified_login"))
         self.assertRedirects(self.client.get(reverse("workshop_dashboard")), reverse("unified_login"))
         self.assertRedirects(self.client.get(reverse("branch_manager_dashboard")), reverse("unified_login"))
+
+    def test_qa_branch_manager_blocked_from_owner_branch_register(self):
+        session = self.client.session
+        session["branch_manager_authenticated"] = True
+        session["branch_manager_access_token"] = "bm-tok"
+        session["branch_manager_user"] = {"id": 22, "username": "bm1", "role": "BRANCH_MANAGER"}
+        session.save()
+        res = self.client.get(reverse("workshop_branch_register", args=[1]))
+        self.assertRedirects(res, reverse("unified_login"), fetch_redirect_response=False)
