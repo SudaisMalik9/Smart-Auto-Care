@@ -4301,3 +4301,16 @@ class Issue56QAVerificationTests(TestCase):
         data = res.json()
         self.assertIn("qr_image", data)
         self.assertEqual(data["expires_in_seconds"], 300)
+
+    @patch("website.views.backend_post")
+    def test_qa_qr_pairing_exchange_blocks_customer_role(self, mock_post):
+        session = self.client.session
+        session["website_pairing_code"] = "QA-PAIR-1234"
+        session.save()
+        mock_post.return_value = (
+            200,
+            {"token": "cust-tok", "user": {"id": 99, "username": "cust1", "role": "CUSTOMER"}},
+        )
+        res = self.client.post(reverse("pairing_exchange"))
+        self.assertEqual(res.status_code, 403)
+        self.assertNotIn("website_authenticated", self.client.session)
