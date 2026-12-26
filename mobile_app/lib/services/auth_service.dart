@@ -3,6 +3,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'api_config.dart';
 import 'api_service.dart';
 import 'notification_service.dart';
+import 'push_notification_service.dart';
 
 class AuthService {
   static const FlutterSecureStorage _storage = FlutterSecureStorage();
@@ -34,6 +35,9 @@ class AuthService {
     await _storage.write(key: _tokenKey, value: token);
 
     ApiService.authToken = token;
+
+    // Best-effort FCM device registration; never blocks login.
+    await PushNotificationService.syncDeviceToken().catchError((_) => null);
 
     return Map<String, dynamic>.from(response['user']);
   }
@@ -71,12 +75,16 @@ class AuthService {
 
     final response = await ApiService.get(ApiConfig.profile);
 
+    await PushNotificationService.syncDeviceToken().catchError((_) => null);
+
     return Map<String, dynamic>.from(response);
   }
 
   // Get the currently authenticated user's profile.
   static Future<Map<String, dynamic>> getProfile() async {
     final response = await ApiService.get(ApiConfig.profile);
+
+    await PushNotificationService.syncDeviceToken().catchError((_) => null);
 
     return Map<String, dynamic>.from(response);
   }
