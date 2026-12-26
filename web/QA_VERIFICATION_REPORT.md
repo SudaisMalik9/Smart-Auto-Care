@@ -11,3 +11,8 @@
 - **Backend (`backend/`, read-only check):**
   - `python manage.py check` — 0 issues
   - `python manage.py makemigrations --check --dry-run` — No changes detected
+
+## 2. Authentication, Role Isolation & Website QR Pairing
+- [x] Single unified login (`/login/`) routes Admin, Workshop Owner, and Branch Manager according to credentials.
+- [x] Unauthenticated requests to `/admin-dashboard/`, `/workshop-dashboard/`, and `/branch-manager-dashboard/` redirect cleanly to `/login/`.
+- [x] Website QR Pairing (`/website-api/pairing/generate/` & `/exchange/`) generates live QR codes and enforces Workshop Owner role on exchange.
