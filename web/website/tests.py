@@ -4314,3 +4314,8 @@ class Issue56QAVerificationTests(TestCase):
         res = self.client.post(reverse("pairing_exchange"))
         self.assertEqual(res.status_code, 403)
         self.assertNotIn("website_authenticated", self.client.session)
+
+    def test_qa_role_isolation_redirects_unauthenticated_portals(self):
+        self.assertRedirects(self.client.get(reverse("admin_dashboard")), reverse("unified_login"))
+        self.assertRedirects(self.client.get(reverse("workshop_dashboard")), reverse("unified_login"))
+        self.assertRedirects(self.client.get(reverse("branch_manager_dashboard")), reverse("unified_login"))
