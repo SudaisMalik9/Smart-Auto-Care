@@ -4288,3 +4288,58 @@ class Issue51LiveIntegrationTests(TestCase):
             {"status": "COMPLETED", "mileage": "-5"},
         )
         mock_req.assert_not_called()
+
+
+class Issue56QAVerificationTests(TestCase):
+    """QA regression tests for Issue #56 Final MVP Web Verification."""
+
+    @patch("website.views.backend_post")
+    def test_qa_qr_pairing_generate_returns_qr_image(self, mock_post):
+        mock_post.return_value = (201, {"code": "QA-PAIR-1234", "expires_in_seconds": 300})
+        res = self.client.post(reverse("pairing_generate"))
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertIn("qr_image", data)
+        self.assertEqual(data["expires_in_seconds"], 300)
+
+    @patch("website.views.backend_post")
+    def test_qa_qr_pairing_exchange_blocks_customer_role(self, mock_post):
+        session = self.client.session
+        session["website_pairing_code"] = "QA-PAIR-1234"
+        session.save()
+        mock_post.return_value = (
+            200,
+            {"token": "cust-tok", "user": {"id": 99, "username": "cust1", "role": "CUSTOMER"}},
+        )
+        res = self.client.post(reverse("pairing_exchange"))
+        self.assertEqual(res.status_code, 403)
+        self.assertNotIn("website_authenticated", self.client.session)
+
+    def test_qa_role_isolation_redirects_unauthenticated_portals(self):
+        self.assertRedirects(self.client.get(reverse("admin_dashboard")), reverse("unified_login"))
+        self.assertRedirects(self.client.get(reverse("workshop_dashboard")), reverse("unified_login"))
+        self.assertRedirects(self.client.get(reverse("branch_manager_dashboard")), reverse("unified_login"))
+
+    def test_qa_branch_manager_blocked_from_owner_branch_register(self):
+        session = self.client.session
+        session["branch_manager_authenticated"] = True
+        session["branch_manager_access_token"] = "bm-tok"
+        session["branch_manager_user"] = {"id": 22, "username": "bm1", "role": "BRANCH_MANAGER"}
+        session.save()
+        res = self.client.get(reverse("workshop_branch_register", args=[1]))
+        self.assertRedirects(res, reverse("branch_manager_dashboard"), fetch_redirect_response=False)
+
+    def test_qa_admin_branch_review_rejects_invalid_status(self):
+        import json as _json
+
+        session = self.client.session
+        session["admin_authenticated"] = True
+        session["admin_access_token"] = "admin-tok"
+        session["admin_user"] = {"id": 1, "username": "admin", "role": "ADMIN"}
+        session.save()
+        res = self.client.post(
+            reverse("admin_branch_application_review", args=[5]),
+            data=_json.dumps({"status": "INVALID", "admin_note": ""}),
+            content_type="application/json",
+        )
+        self.assertEqual(res.status_code, 400)
