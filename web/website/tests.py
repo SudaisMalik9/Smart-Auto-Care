@@ -4288,3 +4288,16 @@ class Issue51LiveIntegrationTests(TestCase):
             {"status": "COMPLETED", "mileage": "-5"},
         )
         mock_req.assert_not_called()
+
+
+class Issue56QAVerificationTests(TestCase):
+    """QA regression tests for Issue #56 Final MVP Web Verification."""
+
+    @patch("website.views.backend_post")
+    def test_qa_qr_pairing_generate_returns_qr_image(self, mock_post):
+        mock_post.return_value = (201, {"code": "QA-PAIR-1234", "expires_in_seconds": 300})
+        res = self.client.post(reverse("pairing_generate"))
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertIn("qr_image", data)
+        self.assertEqual(data["expires_in_seconds"], 300)
