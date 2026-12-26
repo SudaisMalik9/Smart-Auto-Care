@@ -5,7 +5,7 @@ import 'package:smart_auto_care_new/services/api_service.dart';
 void main() {
   group('ApiConfig endpoints', () {
     test('all endpoints share baseUrl prefix and trailing slash', () {
-      const endpoints = [
+      final endpoints = [
         ApiConfig.register,
         ApiConfig.login,
         ApiConfig.logout,
