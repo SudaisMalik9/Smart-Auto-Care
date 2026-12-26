@@ -1,3 +1,4 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:smart_auto_care_new/main.dart';
@@ -5,6 +6,10 @@ import 'package:smart_auto_care_new/screens/login_screen.dart';
 import 'package:smart_auto_care_new/services/api_config.dart';
 
 void main() {
+  setUp(() {
+    FlutterSecureStorage.setMockInitialValues({});
+  });
+
   tearDown(() async {
     await ApiConfig.resetBaseUrl();
   });
