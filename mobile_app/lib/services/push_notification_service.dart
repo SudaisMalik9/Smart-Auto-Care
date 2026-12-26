@@ -1,6 +1,7 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'auth_service.dart';
 
@@ -16,6 +17,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 }
 
 class PushNotificationService {
+  static final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey =
+      GlobalKey<ScaffoldMessengerState>();
   static bool _initialized = false;
   static bool _listenersRegistered = false;
 
@@ -44,6 +47,28 @@ class PushNotificationService {
 
       if (!_listenersRegistered) {
         _listenersRegistered = true;
+        FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+          final title = message.notification?.title?.trim() ?? '';
+          final body = message.notification?.body?.trim() ?? '';
+          final text = [
+            if (title.isNotEmpty) title,
+            if (body.isNotEmpty) body,
+          ].join(' — ');
+          if (text.isEmpty) return;
+
+          final messenger = scaffoldMessengerKey.currentState;
+          if (messenger != null) {
+            messenger
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(text),
+                  behavior: SnackBarBehavior.floating,
+                  duration: const Duration(seconds: 5),
+                ),
+              );
+          }
+        });
         FirebaseMessaging.instance.onTokenRefresh.listen((newToken) {
           if (newToken.isNotEmpty) {
             AuthService.registerPushDevice(
