@@ -16,3 +16,8 @@
 - [x] Single unified login (`/login/`) routes Admin, Workshop Owner, and Branch Manager according to credentials.
 - [x] Unauthenticated requests to `/admin-dashboard/`, `/workshop-dashboard/`, and `/branch-manager-dashboard/` redirect cleanly to `/login/`.
 - [x] Website QR Pairing (`/website-api/pairing/generate/` & `/exchange/`) generates live QR codes and enforces Workshop Owner role on exchange.
+
+## 3. Workshop Onboarding, Branch Registration & Moderation
+- [x] Workshop Owner can submit new branch applications (`POST /api/workshops/<id>/branch-applications/`) with `new`, `existing`, or `none` manager mode and optional PDF/JPG/PNG document.
+- [x] Workshop Owner Dashboard displays live Branch Registration Applications (`PENDING`, `APPROVED`, `REJECTED` + `admin_note`).
+- [x] Admin Dashboard renders live Branch Requests queue, inline/download Document Viewer, and Approve/Reject actions with required rejection note.
