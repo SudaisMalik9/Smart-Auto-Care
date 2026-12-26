@@ -26,3 +26,8 @@
 - [x] Workshop Owner sends Branch Manager email invitations (`POST /api/workshops/branches/<id>/manager-invitations/`).
 - [x] Public invitation page (`/branch-manager-invite/<token>/`) supports new account registration and existing account sign-in/accept, followed by Admin approval.
 - [x] Branch Manager Dashboard is scoped to the assigned branch only and blocks owner-only actions (such as registering new branches or editing the parent workshop profile).
+
+## 5. Core Service Journey & Final Web QA Sign-Off
+- [x] Repair Job completion (`POST /api/repairs/<id>/status/`) supports optional non-negative integer `mileage` (km) to update vehicle odometer and trigger maintenance reminders.
+- [x] Strictly scoped to `web/` — zero modifications to `backend/` or `mobile_app/`.
+- [x] Ready for review and merge into `develop` (not merged).
