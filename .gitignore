@@ -55,6 +55,7 @@ Thumbs.db
 
 # Logs
 *.log
+scripts/.tunnel_logs/
 
 *.pem
 *.key

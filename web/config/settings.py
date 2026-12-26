@@ -65,6 +65,13 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
+_raw_csrf_trusted_origins = os.environ.get("CSRF_TRUSTED_ORIGINS", "")
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in _raw_csrf_trusted_origins.split(",")
+    if origin.strip()
+]
+
 
 # Application definition
 

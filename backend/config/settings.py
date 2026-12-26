@@ -28,6 +28,12 @@ ALLOWED_HOSTS = [
     if host.strip()
 ]
 
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
 
 # Media files (uploaded images and documents)
 MEDIA_URL = "/media/"
@@ -228,3 +234,6 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^http://localhost:\d+$",
     r"^http://127\.0\.0\.1:\d+$",
 ]
+
+if os.getenv("ALLOW_CLOUDFLARE_TUNNEL", "False").lower() == "true":
+    CORS_ALLOWED_ORIGIN_REGEXES.append(r"^https://[a-z0-9-]+\.trycloudflare\.com$")
