@@ -132,7 +132,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       case 'APPOINTMENT':
         return Icons.calendar_month_outlined;
       case 'REPAIR':
+      case 'REPAIR_UPDATE':
+      case 'CUSTOMER_APPROVAL':
         return Icons.build_circle_outlined;
+      case 'MAINTENANCE_REMINDER':
+        return Icons.alarm_on_rounded;
       case 'INVOICE':
       case 'PAYMENT':
         return Icons.receipt_long_outlined;
