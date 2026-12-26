@@ -21,3 +21,8 @@
 - [x] Workshop Owner can submit new branch applications (`POST /api/workshops/<id>/branch-applications/`) with `new`, `existing`, or `none` manager mode and optional PDF/JPG/PNG document.
 - [x] Workshop Owner Dashboard displays live Branch Registration Applications (`PENDING`, `APPROVED`, `REJECTED` + `admin_note`).
 - [x] Admin Dashboard renders live Branch Requests queue, inline/download Document Viewer, and Approve/Reject actions with required rejection note.
+
+## 4. Branch Manager Invitations & Single-Branch Scoping
+- [x] Workshop Owner sends Branch Manager email invitations (`POST /api/workshops/branches/<id>/manager-invitations/`).
+- [x] Public invitation page (`/branch-manager-invite/<token>/`) supports new account registration and existing account sign-in/accept, followed by Admin approval.
+- [x] Branch Manager Dashboard is scoped to the assigned branch only and blocks owner-only actions (such as registering new branches or editing the parent workshop profile).
