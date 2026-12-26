@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/auth_service.dart';
+import '../widgets/server_url_dialog.dart';
 import 'vehicle_owner_dashboard.dart';
 import 'driver_dashboard.dart';
 import 'workshop_dashboard.dart';
@@ -157,7 +158,19 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SizedBox(height: 20),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton(
+                        tooltip: 'Server URL',
+                        icon: const Icon(
+                          Icons.settings_rounded,
+                          color: navyColor,
+                        ),
+                        onPressed: () => showServerUrlDialog(context),
+                      ),
+                    ),
+
+                    const SizedBox(height: 8),
 
                     const Icon(
                       Icons.directions_car_filled_rounded,
