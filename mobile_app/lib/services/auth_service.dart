@@ -36,6 +36,11 @@ class AuthService {
 
     ApiService.authToken = token;
 
+    await PushNotificationService.syncNativeSession(
+      baseUrl: ApiConfig.baseUrl,
+      authToken: token,
+    );
+
     // Best-effort FCM device registration; never blocks login.
     await PushNotificationService.syncDeviceToken().catchError((_) => null);
 
@@ -72,6 +77,11 @@ class AuthService {
     }
 
     ApiService.authToken = token;
+
+    await PushNotificationService.syncNativeSession(
+      baseUrl: ApiConfig.baseUrl,
+      authToken: token,
+    );
 
     final response = await ApiService.get(ApiConfig.profile);
 
@@ -137,6 +147,7 @@ class AuthService {
       await _storage.delete(key: _pushTokenKey);
       await _storage.delete(key: _pushPlatformKey);
       ApiService.authToken = null;
+      await PushNotificationService.clearNativeSession();
     }
   }
 }

@@ -22,6 +22,7 @@ import 'widgets/server_url_dialog.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ApiConfig.loadSavedBaseUrl();
+  await PushNotificationService.syncNativeSession(baseUrl: ApiConfig.baseUrl);
   runApp(const SmartAutoCareApp());
 }
 
@@ -31,6 +32,7 @@ class SmartAutoCareApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: PushNotificationService.navigatorKey,
       scaffoldMessengerKey: PushNotificationService.scaffoldMessengerKey,
       debugShowCheckedModeBanner: false,
       title: 'Smart Auto Care',
@@ -133,6 +135,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           context,
           MaterialPageRoute(builder: (context) => destination!),
         );
+        await PushNotificationService.checkPendingTapAction();
       }
     } catch (_) {
       // Remain on WelcomeScreen if no valid session or storage is unavailable.

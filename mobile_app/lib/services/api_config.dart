@@ -1,6 +1,8 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
+import 'push_notification_service.dart';
+
 class ApiConfig {
   static const FlutterSecureStorage _storage = FlutterSecureStorage();
   static const String _storageKey = 'custom_api_base_url';
@@ -68,6 +70,7 @@ class ApiConfig {
     } catch (_) {
       // Allow in-memory override even if secure storage is unavailable in tests.
     }
+    await PushNotificationService.syncNativeSession(baseUrl: normalized);
     return normalized;
   }
 
@@ -79,6 +82,7 @@ class ApiConfig {
     } catch (_) {
       // Ignore storage errors in headless/test environments.
     }
+    await PushNotificationService.syncNativeSession(baseUrl: defaultBaseUrl);
   }
 
   /// Pings `${url}auth/profile/` to verify the backend is reachable.
