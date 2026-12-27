@@ -347,9 +347,9 @@ class WorkshopService {
   // OWNER SUSPENSION & RE-APPROVAL
   // ------------------------------------------------------------
 
-  static Future<Map<String, dynamic>> getOwnerSuspensionStatus() async {
+  static Future<List<Map<String, dynamic>>> getOwnerSuspensionStatus() async {
     final response = await ApiService.get('${_base}owner/suspension-status/');
-    return _asMap(response);
+    return _asList(response);
   }
 
   static Future<List<Map<String, dynamic>>> getReapprovalRequests() async {
@@ -364,6 +364,71 @@ class WorkshopService {
     final response = await ApiService.post(
       '${_base}owner/reapproval-requests/',
       {'workshop': workshopId, 'message': message},
+    );
+    return _asMap(response);
+  }
+
+  // ------------------------------------------------------------
+  // BRANCH REGISTRATION APPLICATIONS
+  // ------------------------------------------------------------
+
+  static Future<List<Map<String, dynamic>>> getBranchApplications({
+    int? workshopId,
+  }) async {
+    final url = workshopId != null
+        ? '$_base$workshopId/branch-applications/'
+        : '${_base}branch-applications/';
+    final response = await ApiService.get(url);
+    return _asList(response);
+  }
+
+  static Future<Map<String, dynamic>> submitBranchApplication({
+    required int workshopId,
+    required Map<String, String> fields,
+    List<int>? documentBytes,
+    String? documentFileName,
+  }) async {
+    final response = await ApiService.sendMultipart(
+      'POST',
+      '$_base$workshopId/branch-applications/',
+      fields: fields,
+      fileField: 'branch_document',
+      fileBytes: documentBytes,
+      fileName: documentFileName,
+    );
+    return _asMap(response);
+  }
+
+  // ------------------------------------------------------------
+  // BRANCH MANAGER INVITATIONS (OWNER SIDE)
+  // ------------------------------------------------------------
+
+  static Future<List<Map<String, dynamic>>> getBranchManagerInvitations(
+    int branchId,
+  ) async {
+    final response = await ApiService.get(
+      '${_base}branches/$branchId/manager-invitations/',
+    );
+    return _asList(response);
+  }
+
+  static Future<Map<String, dynamic>> createBranchManagerInvitation(
+    int branchId, {
+    required String email,
+  }) async {
+    final response = await ApiService.post(
+      '${_base}branches/$branchId/manager-invitations/',
+      {'email': email.trim()},
+    );
+    return _asMap(response);
+  }
+
+  static Future<Map<String, dynamic>> revokeBranchManagerInvitation(
+    int invitationId,
+  ) async {
+    final response = await ApiService.post(
+      '${_base}manager-invitations/$invitationId/revoke/',
+      {},
     );
     return _asMap(response);
   }

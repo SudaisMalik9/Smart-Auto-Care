@@ -76,6 +76,22 @@ class BillingService {
     return ApiService.getBytes('$_base$invoiceId/bill-image/');
   }
 
+  // PATCH /api/billing/invoices/{invoiceId}/bill-image/
+  static Future<Map<String, dynamic>> uploadInvoiceBillImage(
+    int invoiceId, {
+    required List<int> bytes,
+    required String fileName,
+  }) async {
+    final response = await ApiService.sendMultipart(
+      'PATCH',
+      '$_base$invoiceId/bill-image/',
+      fileField: 'bill_image',
+      fileBytes: bytes,
+      fileName: fileName,
+    );
+    return _asMap(response);
+  }
+
   // GET /api/billing/invoices/{invoiceId}/payments/
   static Future<List<Map<String, dynamic>>> getInvoicePayments(
     int invoiceId,
