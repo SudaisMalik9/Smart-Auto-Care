@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,30 +33,132 @@ class PushResult:
     deactivate_token: bool = False
 
 
+CHAT_URL_PATTERN = re.compile(r"^/chat/conversations/(\d+)/messages/?$")
+BOILERPLATE_SUFFIXES = (
+    " Please review and respond to the proposed work.",
+    " Please review and respond.",
+    " Please book a workshop appointment.",
+    " You can now sign in to open your Branch Manager Dashboard.",
+    " Sign in to open your Branch Manager Dashboard.",
+    " Open your invitation email to accept.",
+)
+
+
+def _condense_push_text(text, max_length=140):
+    """Keep only high-signal notification text without verbose boilerplate."""
+    cleaned = " ".join(str(text or "").split()).strip()
+    for suffix in BOILERPLATE_SUFFIXES:
+        if cleaned.endswith(suffix.strip()):
+            cleaned = cleaned[: -len(suffix.strip())].strip()
+    if len(cleaned) > max_length:
+        cleaned = f"{cleaned[: max_length - 3].rstrip()}..."
+    return cleaned
+
+
+def build_push_metadata(notification):
+    """
+    Derive concise, high-signal structured metadata for every notification:
+      - Chat notifications show sender/workshop as title, actual message as body,
+        channel 'smart_auto_care_chat', conversation_id, and can_reply='true'.
+      - Alerts (repairs, approvals, invoices, payments, maintenance, assistance)
+        use channel 'smart_auto_care_alerts' with condensed high-signal body.
+      - General/appointments use channel 'smart_auto_care_default'.
+      - Every notification supports 'Mark as read' (can_mark_read='true').
+    """
+    related_url = str(notification.related_url or "").strip()
+    notif_type = str(notification.notification_type or "SYSTEM").upper()
+    raw_title = " ".join(str(notification.title or "").split()).strip()
+    raw_message = " ".join(str(notification.message or "").split()).strip()
+
+    chat_match = CHAT_URL_PATTERN.match(related_url)
+    is_chat = chat_match is not None and raw_title.lower() != "new customer conversation"
+    conversation_id = chat_match.group(1) if chat_match else ""
+
+    sender_name = ""
+    push_title = raw_title[:80]
+    push_body = _condense_push_text(raw_message, max_length=140)
+
+    if is_chat:
+        category = "CHAT"
+        channel_id = "smart_auto_care_chat"
+        if ": " in raw_message:
+            maybe_sender, maybe_body = raw_message.split(": ", 1)
+            if 0 < len(maybe_sender.strip()) <= 60 and maybe_body.strip():
+                sender_name = maybe_sender.strip()
+                push_title = sender_name
+                push_body = _condense_push_text(maybe_body.strip(), max_length=140)
+        if not sender_name:
+            sender_name = push_title or "Smart Auto Care"
+        group_key = f"smart_auto_care_chat_{conversation_id}"
+        tag = f"chat_{conversation_id}"
+        can_reply = "true"
+    else:
+        if chat_match is not None:
+            category = "CHAT"
+            channel_id = "smart_auto_care_chat"
+        elif notif_type in (
+            Notification.NotificationType.REPAIR_UPDATE,
+            Notification.NotificationType.CUSTOMER_APPROVAL,
+            Notification.NotificationType.INVOICE,
+            Notification.NotificationType.PAYMENT,
+            Notification.NotificationType.MAINTENANCE_REMINDER,
+            Notification.NotificationType.MECHANIC_ASSIGNMENT,
+        ) or related_url.startswith("/assistance/"):
+            category = (
+                "ASSISTANCE"
+                if related_url.startswith("/assistance/")
+                else notif_type
+            )
+            channel_id = "smart_auto_care_alerts"
+        else:
+            category = notif_type
+            channel_id = "smart_auto_care_default"
+
+        group_key = f"smart_auto_care_{category.lower()}"
+        tag = f"notif_{notification.id}"
+        can_reply = "false"
+
+    return {
+        "notification_id": str(notification.id),
+        "notification_type": notif_type,
+        "category": category,
+        "channel_id": channel_id,
+        "title": push_title,
+        "body": push_body,
+        "sender_name": sender_name,
+        "related_url": related_url,
+        "conversation_id": conversation_id,
+        "group_key": group_key,
+        "tag": tag,
+        "can_reply": can_reply,
+        "can_mark_read": "true",
+    }
+
+
 def build_fcm_message_payload(notification, device_token):
-    """Build a Firebase Cloud Messaging HTTP v1 message payload."""
+    """
+    Build a Firebase Cloud Messaging HTTP v1 message payload.
+
+    Android devices receive a high-priority data-only message so our native
+    SmartAutoCareMessagingService always renders rich interactive Android
+    notifications (inline Reply for chat + Mark as read for all notifications)
+    whether the app is foreground, background, or closed.
+    """
+    data = build_push_metadata(notification)
     message = {
         "token": device_token.token,
-        "notification": {
-            "title": notification.title,
-            "body": notification.message,
-        },
-        "data": {
-            "notification_id": str(notification.id),
-            "notification_type": str(notification.notification_type),
-            "related_url": str(notification.related_url or ""),
-        },
+        "data": data,
     }
 
     if device_token.platform == DeviceToken.Platform.ANDROID:
         message["android"] = {
             "priority": "HIGH",
-            "notification": {
-                "channel_id": "smart_auto_care_default",
-                "sound": "default",
-            },
         }
     elif device_token.platform == DeviceToken.Platform.IOS:
+        message["notification"] = {
+            "title": data["title"],
+            "body": data["body"],
+        }
         message["apns"] = {
             "payload": {
                 "aps": {
@@ -64,11 +167,20 @@ def build_fcm_message_payload(notification, device_token):
             }
         }
     elif device_token.platform == DeviceToken.Platform.WEB:
+        message["notification"] = {
+            "title": data["title"],
+            "body": data["body"],
+        }
         message["webpush"] = {
             "notification": {
-                "title": notification.title,
-                "body": notification.message,
+                "title": data["title"],
+                "body": data["body"],
             }
+        }
+    else:
+        message["notification"] = {
+            "title": data["title"],
+            "body": data["body"],
         }
 
     return {"message": message}
