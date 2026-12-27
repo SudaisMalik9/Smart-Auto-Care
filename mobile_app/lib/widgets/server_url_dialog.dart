@@ -27,6 +27,7 @@ class _ServerUrlDialogState extends State<_ServerUrlDialog> {
   bool? _testOk;
   bool _isTesting = false;
   bool _isSaving = false;
+  bool _isSyncing = false;
 
   @override
   void initState() {
@@ -92,6 +93,32 @@ class _ServerUrlDialogState extends State<_ServerUrlDialog> {
     }
   }
 
+  Future<void> _autoSyncUrl() async {
+    setState(() {
+      _validationError = null;
+      _testMessage = null;
+      _testOk = null;
+      _isSyncing = true;
+    });
+
+    final discovered = await ApiConfig.refreshDiscoveredBaseUrl(force: true);
+    if (!mounted) return;
+    if (discovered != null) {
+      _controller.text = discovered;
+      setState(() {
+        _isSyncing = false;
+        _testOk = true;
+        _testMessage = 'Auto-synced live server: $discovered';
+      });
+    } else {
+      setState(() {
+        _isSyncing = false;
+        _testOk = false;
+        _testMessage = 'No live demo server found yet. Run Start_Smart_Auto_Care_Public.bat on the host laptop first.';
+      });
+    }
+  }
+
   Future<void> _resetUrl() async {
     await ApiConfig.resetBaseUrl();
     if (!mounted) return;
@@ -130,7 +157,7 @@ class _ServerUrlDialogState extends State<_ServerUrlDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Paste the live backend or Cloudflare tunnel URL:',
+              'Auto-syncs automatically when Start_Smart_Auto_Care_Public.bat is running, or enter a custom URL:',
               style: TextStyle(color: Colors.blueGrey, fontSize: 13),
             ),
             const SizedBox(height: 12),
@@ -151,7 +178,22 @@ class _ServerUrlDialogState extends State<_ServerUrlDialog> {
               runSpacing: 8,
               children: [
                 OutlinedButton.icon(
-                  onPressed: _isTesting || _isSaving ? null : _runTest,
+                  onPressed: _isTesting || _isSaving || _isSyncing
+                      ? null
+                      : _autoSyncUrl,
+                  icon: _isSyncing
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.sync_rounded),
+                  label: const Text('Auto-Sync Live'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _isTesting || _isSaving || _isSyncing
+                      ? null
+                      : _runTest,
                   icon: _isTesting
                       ? const SizedBox(
                           width: 15,
@@ -162,7 +204,9 @@ class _ServerUrlDialogState extends State<_ServerUrlDialog> {
                   label: const Text('Test Connection'),
                 ),
                 TextButton(
-                  onPressed: _isTesting || _isSaving ? null : _resetUrl,
+                  onPressed: _isTesting || _isSaving || _isSyncing
+                      ? null
+                      : _resetUrl,
                   child: const Text('Reset Default'),
                 ),
               ],
