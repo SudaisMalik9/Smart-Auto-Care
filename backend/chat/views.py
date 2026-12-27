@@ -62,12 +62,12 @@ def get_user_conversations(user):
     return Conversation.objects.none()
 
 
-def notify_chat_message_recipients(conversation, sender):
+def notify_chat_message_recipients(conversation, sender, message_content=""):
     """
     Notify the other participants when a chat message is sent.
 
-    Customer messages notify the workshop owner and active branch staff.
-    Workshop-side messages notify the customer.
+    Customer messages notify the workshop owner, branch manager, and active
+    branch staff. Workshop-side messages notify the customer.
     Recipients are deduplicated and the sender is excluded.
     """
 
@@ -93,26 +93,40 @@ def notify_chat_message_recipients(conversation, sender):
             recipients[staff_member.user_id] = staff_member.user
 
         recipients.pop(sender.pk, None)
+        sender_label = sender.get_full_name().strip() or sender.username
 
     else:
         recipients = {
             customer_user.pk: customer_user,
         }
+        sender_label = (
+            conversation.branch.workshop.name
+            or sender.get_full_name().strip()
+            or sender.username
+        )
+
+    cleaned_preview = " ".join((message_content or "").split()).strip()
+    if len(cleaned_preview) > 140:
+        cleaned_preview = f"{cleaned_preview[:137].rstrip()}..."
 
     conversation_name = (
         conversation.subject.strip()
         or conversation.branch.name
     )
 
+    if cleaned_preview:
+        notification_body = f"{sender_label}: {cleaned_preview}"
+    else:
+        notification_body = (
+            f"{sender_label} sent a message in '{conversation_name}'."
+        )
+
     for recipient in recipients.values():
         create_notification(
             recipient=recipient,
             notification_type=Notification.NotificationType.SYSTEM,
             title="New chat message",
-            message=(
-                f"{sender.username} sent a message "
-                f"in '{conversation_name}'."
-            ),
+            message=notification_body,
             related_url=(
                 f"/chat/conversations/{conversation.pk}/messages/"
             ),
@@ -244,6 +258,7 @@ class ConversationMessageListCreateView(APIView):
         notify_chat_message_recipients(
             conversation=conversation,
             sender=request.user,
+            message_content=message.content,
         )
 
         return Response(

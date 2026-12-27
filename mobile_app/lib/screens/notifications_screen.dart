@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/notification_service.dart';
+import 'chat_conversation_screen.dart';
 
 const Color _notifBlue = Color(0xFF1565C0);
 const Color _notifNavy = Color(0xFF102A43);
@@ -25,9 +26,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   void initState() {
     super.initState();
     if (widget.initialNotifications != null) {
-      _notifications = List<Map<String, dynamic>>.from(
-        widget.initialNotifications!,
-      );
+      _notifications = widget.initialNotifications!
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
       _isLoading = false;
     } else {
       _loadNotifications();
@@ -127,7 +128,37 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
-  IconData _iconForType(String type) {
+  int? _extractChatConversationId(Map<String, dynamic> notification) {
+    final url = notification['related_url']?.toString().trim() ?? '';
+    final match = RegExp(r'^/chat/conversations/(\d+)/messages/?$')
+        .firstMatch(url);
+    if (match == null) return null;
+    return int.tryParse(match.group(1) ?? '');
+  }
+
+  Future<void> _openChatFromNotification(
+    Map<String, dynamic> notification,
+    int conversationId,
+  ) async {
+    await _markAsRead(notification);
+    if (!mounted) return;
+    final rawMsg = notification['message']?.toString() ?? '';
+    final senderTitle = rawMsg.contains(': ')
+        ? rawMsg.split(': ').first.trim()
+        : (notification['title']?.toString() ?? 'Chat');
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChatConversationScreen(
+          conversationId: conversationId,
+          title: senderTitle.isNotEmpty ? senderTitle : 'Chat #$conversationId',
+        ),
+      ),
+    );
+  }
+
+  IconData _iconForType(String type, {bool isChat = false}) {
+    if (isChat) return Icons.chat_bubble_outline_rounded;
     switch (type.toUpperCase()) {
       case 'APPOINTMENT':
         return Icons.calendar_month_outlined;
@@ -244,6 +275,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         final message = item['message']?.toString() ?? '';
                         final type =
                             item['notification_type']?.toString() ?? '';
+                        final chatConvId = _extractChatConversationId(item);
                         final timestamp = _formatDate(
                           item['created_at']?.toString(),
                         );
@@ -269,7 +301,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                 alpha: 0.12,
                               ),
                               child: Icon(
-                                _iconForType(type),
+                                _iconForType(type, isChat: chatConvId != null),
                                 color: _notifBlue,
                               ),
                             ),
@@ -302,6 +334,54 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                       fontSize: 11,
                                       color: Colors.grey,
                                     ),
+                                  ),
+                                ],
+                                if (chatConvId != null || !isRead) ...[
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 8,
+                                    children: [
+                                      if (chatConvId != null)
+                                        TextButton.icon(
+                                          style: TextButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 2,
+                                            ),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                          ),
+                                          onPressed: () =>
+                                              _openChatFromNotification(
+                                                item,
+                                                chatConvId,
+                                              ),
+                                          icon: const Icon(
+                                            Icons.reply_rounded,
+                                            size: 16,
+                                          ),
+                                          label: const Text('Reply'),
+                                        ),
+                                      if (!isRead)
+                                        TextButton.icon(
+                                          style: TextButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 2,
+                                            ),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                          ),
+                                          onPressed: () => _markAsRead(item),
+                                          icon: const Icon(
+                                            Icons.done_all_rounded,
+                                            size: 16,
+                                          ),
+                                          label: const Text('Mark read'),
+                                        ),
+                                    ],
                                   ),
                                 ],
                               ],
