@@ -43,6 +43,23 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="smart_auto_care_default" />
+
+        <service
+            android:name=".SmartAutoCareMessagingService"
+            android:exported="false">
+            <intent-filter android:priority="1000">
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".SmartAutoCareNotificationActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.smartautocare.smart_auto_care.ACTION_REPLY" />
+                <action android:name="com.smartautocare.smart_auto_care.ACTION_MARK_READ" />
+            </intent-filter>
+        </receiver>
     </application>
 
     <queries>
