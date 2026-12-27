@@ -85,85 +85,22 @@ class _BranchManagerInvitationsScreenState
   }
 
   Future<void> _openInviteDialog() async {
-    final emailController = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-
     final sent = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        bool isSending = false;
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: const Text('Invite Branch Manager'),
-              content: Form(
-                key: formKey,
-                child: TextFormField(
-                  controller: emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: InputDecoration(
-                    labelText: 'Manager Email',
-                    hintText: 'manager@example.com',
-                    helperText: 'For ${widget.branchName}',
-                  ),
-                  validator: (v) {
-                    final value = v?.trim() ?? '';
-                    if (value.isEmpty || !value.contains('@')) {
-                      return 'Enter a valid email address';
-                    }
-                    return null;
-                  },
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: isSending
-                      ? null
-                      : () => Navigator.pop(dialogContext, false),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  onPressed: isSending
-                      ? null
-                      : () async {
-                          if (!formKey.currentState!.validate()) return;
-                          if (widget.initialInvitations != null) {
-                            _invitations.insert(0, {
-                              'id': DateTime.now().millisecondsSinceEpoch,
-                              'email': emailController.text.trim(),
-                              'status': 'PENDING',
-                            });
-                            if (dialogContext.mounted) {
-                              Navigator.pop(dialogContext, true);
-                            }
-                            return;
-                          }
-                          setDialogState(() => isSending = true);
-                          try {
-                            await WorkshopService.createBranchManagerInvitation(
-                              widget.branchId,
-                              email: emailController.text.trim(),
-                            );
-                            if (dialogContext.mounted) {
-                              Navigator.pop(dialogContext, true);
-                            }
-                          } catch (error) {
-                            setDialogState(() => isSending = false);
-                            if (mounted) {
-                              _showMessage('Failed to send invite: $error');
-                            }
-                          }
-                        },
-                  child: Text(isSending ? 'Sending...' : 'Send Invite'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (dialogContext) => _InviteManagerDialog(
+        branchId: widget.branchId,
+        branchName: widget.branchName,
+        isPreviewMode: widget.initialInvitations != null,
+        onPreviewAdd: (email) {
+          _invitations.insert(0, {
+            'id': DateTime.now().millisecondsSinceEpoch,
+            'email': email,
+            'status': 'PENDING',
+          });
+        },
+        onError: _showMessage,
+      ),
     );
-
-    emailController.dispose();
 
     if (sent == true && mounted) {
       if (widget.initialInvitations != null) {
@@ -320,6 +257,96 @@ class _BranchManagerInvitationsScreenState
                       },
                     ),
             ),
+    );
+  }
+}
+
+class _InviteManagerDialog extends StatefulWidget {
+  const _InviteManagerDialog({
+    required this.branchId,
+    required this.branchName,
+    required this.isPreviewMode,
+    required this.onPreviewAdd,
+    required this.onError,
+  });
+
+  final int branchId;
+  final String branchName;
+  final bool isPreviewMode;
+  final ValueChanged<String> onPreviewAdd;
+  final ValueChanged<String> onError;
+
+  @override
+  State<_InviteManagerDialog> createState() => _InviteManagerDialogState();
+}
+
+class _InviteManagerDialogState extends State<_InviteManagerDialog> {
+  final _emailController = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+  bool _isSending = false;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate() || _isSending) return;
+    final email = _emailController.text.trim();
+
+    if (widget.isPreviewMode) {
+      widget.onPreviewAdd(email);
+      Navigator.pop(context, true);
+      return;
+    }
+
+    setState(() => _isSending = true);
+    try {
+      await WorkshopService.createBranchManagerInvitation(
+        widget.branchId,
+        email: email,
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (mounted) setState(() => _isSending = false);
+      widget.onError('Failed to send invite: $error');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Invite Branch Manager'),
+      content: Form(
+        key: _formKey,
+        child: TextFormField(
+          controller: _emailController,
+          keyboardType: TextInputType.emailAddress,
+          decoration: InputDecoration(
+            labelText: 'Manager Email',
+            hintText: 'manager@example.com',
+            helperText: 'For ${widget.branchName}',
+          ),
+          validator: (v) {
+            final value = v?.trim() ?? '';
+            if (value.isEmpty || !value.contains('@')) {
+              return 'Enter a valid email address';
+            }
+            return null;
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSending ? null : () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _isSending ? null : _submit,
+          child: Text(_isSending ? 'Sending...' : 'Send Invite'),
+        ),
+      ],
     );
   }
 }

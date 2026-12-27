@@ -293,12 +293,13 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                             : () async {
                                 final picked = await FilePicker.pickFiles(
                                   type: FileType.image,
-                                  withData: true,
                                 );
-                                if (picked != null && picked.files.isNotEmpty) {
+                                if (picked.isNotEmpty) {
+                                  final file = picked.first;
+                                  final bytes = await file.xFile.readAsBytes();
                                   setDialogState(() {
-                                    billImageBytes = picked.files.first.bytes;
-                                    billImageName = picked.files.first.name;
+                                    billImageBytes = bytes;
+                                    billImageName = file.name;
                                   });
                                 }
                               },
@@ -404,105 +405,19 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     int invoiceId,
     Map<String, dynamic> invoice,
   ) async {
-    final amountController = TextEditingController(
-      text: invoice['balance_due']?.toString() ?? '',
-    );
-    final refController = TextEditingController();
-    final notesController = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-
     final recorded = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
-        bool isSaving = false;
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: const Text('Record Cash Payment'),
-              content: Form(
-                key: formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextFormField(
-                      controller: amountController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'Amount (Rs.) *',
-                      ),
-                      validator: (v) {
-                        final n = num.tryParse(v?.trim() ?? '');
-                        return (n == null || n <= 0) ? 'Must be > 0' : null;
-                      },
-                    ),
-                    TextFormField(
-                      controller: refController,
-                      decoration: const InputDecoration(
-                        labelText: 'Reference Number (optional)',
-                      ),
-                    ),
-                    TextFormField(
-                      controller: notesController,
-                      decoration: const InputDecoration(
-                        labelText: 'Notes (optional)',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: isSaving
-                      ? null
-                      : () => Navigator.pop(dialogContext, false),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  onPressed: isSaving
-                      ? null
-                      : () async {
-                          if (!formKey.currentState!.validate()) return;
-                          final amount = num.parse(
-                            amountController.text.trim(),
-                          );
-                          if (widget.initialInvoices != null) {
-                            invoice['status'] = 'PAID';
-                            invoice['balance_due'] = '0.00';
-                            if (dialogContext.mounted) {
-                              Navigator.pop(dialogContext, true);
-                            }
-                            return;
-                          }
-                          setDialogState(() => isSaving = true);
-                          try {
-                            await BillingService.recordCashPayment(
-                              invoiceId,
-                              amount: amount,
-                              referenceNumber: refController.text.trim(),
-                              notes: notesController.text.trim(),
-                            );
-                            if (dialogContext.mounted) {
-                              Navigator.pop(dialogContext, true);
-                            }
-                          } catch (error) {
-                            setDialogState(() => isSaving = false);
-                            _showMessage('Payment failed: $error');
-                          }
-                        },
-                  child: Text(isSaving ? 'Recording...' : 'Record Payment'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (dialogContext) => _RecordPaymentDialog(
+        invoiceId: invoiceId,
+        initialAmount: invoice['balance_due']?.toString() ?? '',
+        isPreviewMode: widget.initialInvoices != null,
+        onPreviewRecorded: () {
+          invoice['status'] = 'PAID';
+          invoice['balance_due'] = '0.00';
+        },
+        onError: _showMessage,
+      ),
     );
-
-    amountController.dispose();
-    refController.dispose();
-    notesController.dispose();
 
     if (recorded == true && mounted) {
       if (widget.initialInvoices != null) {
@@ -515,18 +430,15 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
   }
 
   Future<void> _uploadBillImageForInvoice(int invoiceId) async {
-    final picked = await FilePicker.pickFiles(
-      type: FileType.image,
-      withData: true,
-    );
-    if (picked == null || picked.files.isEmpty) return;
-    final file = picked.files.first;
-    if (file.bytes == null) return;
+    final picked = await FilePicker.pickFiles(type: FileType.image);
+    if (picked.isEmpty) return;
+    final file = picked.first;
+    final bytes = await file.xFile.readAsBytes();
 
     try {
       await BillingService.uploadInvoiceBillImage(
         invoiceId,
-        bytes: file.bytes!,
+        bytes: bytes,
         fileName: file.name,
       );
       _showMessage('Bill photo uploaded.');
@@ -1031,6 +943,117 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _RecordPaymentDialog extends StatefulWidget {
+  const _RecordPaymentDialog({
+    required this.invoiceId,
+    required this.initialAmount,
+    required this.isPreviewMode,
+    required this.onPreviewRecorded,
+    required this.onError,
+  });
+
+  final int invoiceId;
+  final String initialAmount;
+  final bool isPreviewMode;
+  final VoidCallback onPreviewRecorded;
+  final ValueChanged<String> onError;
+
+  @override
+  State<_RecordPaymentDialog> createState() => _RecordPaymentDialogState();
+}
+
+class _RecordPaymentDialogState extends State<_RecordPaymentDialog> {
+  late final TextEditingController _amountController;
+  final _refController = TextEditingController();
+  final _notesController = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _amountController = TextEditingController(text: widget.initialAmount);
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _refController.dispose();
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate() || _isSaving) return;
+    final amount = num.parse(_amountController.text.trim());
+    if (widget.isPreviewMode) {
+      widget.onPreviewRecorded();
+      Navigator.pop(context, true);
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      await BillingService.recordCashPayment(
+        widget.invoiceId,
+        amount: amount,
+        referenceNumber: _refController.text.trim(),
+        notes: _notesController.text.trim(),
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (error) {
+      if (mounted) setState(() => _isSaving = false);
+      widget.onError('Payment failed: $error');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Record Cash Payment'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: _amountController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(labelText: 'Amount (Rs.) *'),
+              validator: (v) {
+                final n = num.tryParse(v?.trim() ?? '');
+                return (n == null || n <= 0) ? 'Must be > 0' : null;
+              },
+            ),
+            TextFormField(
+              controller: _refController,
+              decoration: const InputDecoration(
+                labelText: 'Reference Number (optional)',
+              ),
+            ),
+            TextFormField(
+              controller: _notesController,
+              decoration: const InputDecoration(labelText: 'Notes (optional)'),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSaving ? null : () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _isSaving ? null : _submit,
+          child: Text(_isSaving ? 'Recording...' : 'Record Payment'),
+        ),
+      ],
     );
   }
 }

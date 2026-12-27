@@ -241,12 +241,12 @@ class _BranchApplicationsScreenState extends State<BranchApplicationsScreen> {
                                     'jpeg',
                                     'png',
                                   ],
-                                  withData: true,
                                 );
-                                if (picked != null && picked.files.isNotEmpty) {
-                                  final file = picked.files.first;
+                                if (picked.isNotEmpty) {
+                                  final file = picked.first;
+                                  final bytes = await file.xFile.readAsBytes();
                                   setDialogState(() {
-                                    docBytes = file.bytes;
+                                    docBytes = bytes;
                                     docName = file.name;
                                   });
                                 }
