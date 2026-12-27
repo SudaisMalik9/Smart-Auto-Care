@@ -17,6 +17,7 @@ class AuthService {
     required String identifier,
     required String password,
   }) async {
+    await ApiConfig.ensureFreshBaseUrl();
     final input = identifier.trim();
 
     final Map<String, dynamic> data = {
@@ -56,6 +57,7 @@ class AuthService {
     required String password,
     required String passwordConfirm,
   }) async {
+    await ApiConfig.ensureFreshBaseUrl();
     final response = await ApiService.post(ApiConfig.register, {
       'username': username,
       'email': email,

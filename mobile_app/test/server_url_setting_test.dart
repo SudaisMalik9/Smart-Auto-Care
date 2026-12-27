@@ -71,6 +71,39 @@ void main() {
         expect(ApiConfig.baseUrl, ApiConfig.defaultBaseUrl);
       },
     );
+
+    test('parses live discovery Gist and raw JSON payloads safely', () {
+      const gistPayload =
+          '{"files":{"smart_auto_care_live_server.json":{"content":"{\\"api_url\\":\\"https://demo-live.trycloudflare.com\\"}"}}}';
+      expect(
+        ApiConfig.parseDiscoveredApiUrl(gistPayload),
+        'https://demo-live.trycloudflare.com/api/',
+      );
+
+      const lhrPayload = '{"api_url":"https://abc123.app.lhr.life/api/"}';
+      expect(
+        ApiConfig.parseDiscoveredApiUrl(lhrPayload),
+        'https://abc123.app.lhr.life/api/',
+      );
+
+      const localhostPlaceholder = '{"api_url":"http://127.0.0.1:8000/api/"}';
+      expect(ApiConfig.parseDiscoveredApiUrl(localhostPlaceholder), isNull);
+
+      expect(
+        ApiConfig.isEphemeralTunnelUrl(
+          'https://old-link.trycloudflare.com/api/',
+        ),
+        isTrue,
+      );
+      expect(
+        ApiConfig.isEphemeralTunnelUrl('https://abc.app.lhr.life/api/'),
+        isTrue,
+      );
+      expect(
+        ApiConfig.isEphemeralTunnelUrl('https://api.smartautocare.pk/api/'),
+        isFalse,
+      );
+    });
   });
 
   testWidgets(

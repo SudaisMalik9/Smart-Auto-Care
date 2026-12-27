@@ -235,5 +235,13 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^http://127\.0\.0\.1:\d+$",
 ]
 
-if os.getenv("ALLOW_CLOUDFLARE_TUNNEL", "False").lower() == "true":
-    CORS_ALLOWED_ORIGIN_REGEXES.append(r"^https://[a-z0-9-]+\.trycloudflare\.com$")
+if (
+    os.getenv("ALLOW_CLOUDFLARE_TUNNEL", "False").lower() == "true"
+    or os.getenv("ALLOW_PUBLIC_TUNNEL", "False").lower() == "true"
+):
+    CORS_ALLOWED_ORIGIN_REGEXES.extend(
+        [
+            r"^https://[a-z0-9-]+\.trycloudflare\.com$",
+            r"^https://[a-z0-9.-]+\.lhr\.life$",
+        ]
+    )
