@@ -419,3 +419,4 @@ Accessible to any authenticated user (including `CUSTOMER`):
 - `POST /api/notifications/devices/test-push/` — Send a test push notification to the authenticated user's active devices
 - `POST /api/notifications/test-email/` — Send a test email notification via configured SMTP/Gmail backend
 - `GET /api/notifications/deliveries/` — View push delivery audit logs (`SENT`, `FAILED`, `SKIPPED`)
+- **Interactive Push Payloads (Android FCM HTTP v1):** Android devices receive high-priority data-only payloads with condensed `title`/`body`, `category`, `channel_id` (`smart_auto_care_chat`, `smart_auto_care_alerts`, `smart_auto_care_default`), `conversation_id`, `can_reply` (`true` for chat messages enabling inline notification reply), and `can_mark_read` (`true` for all notifications). iOS and Web devices receive standard `notification` blocks alongside the structured `data` payload.

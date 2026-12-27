@@ -42,7 +42,7 @@ Firebase is not part of the planned architecture.
 
 ## Download Android Test APK
 
-- **Direct Download (ARM64 Android):** [SmartAutoCare-Android-arm64.apk](https://github.com/SudaisMalik9/Smart-Auto-Care/raw/develop/releases/SmartAutoCare-Android-arm64.apk) (`releases/SmartAutoCare-Android-arm64.apk`)
+- **Direct Download (ARM64 Android, Firebase FCM Push + Inline Reply & Mark as Read enabled):** [SmartAutoCare-Android-arm64.apk](https://github.com/SudaisMalik9/Smart-Auto-Care/raw/develop/releases/SmartAutoCare-Android-arm64.apk) (`releases/SmartAutoCare-Android-arm64.apk`)
 
 ### Tester Quick-Start Guide (No USB Cable / Works on Any 4G/5G or Wi-Fi)
 
