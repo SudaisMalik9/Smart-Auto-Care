@@ -766,6 +766,67 @@ class PushNotificationDeliveryTests(APITestCase):
         self.assertEqual(admin_logs.status_code, status.HTTP_200_OK)
         self.assertEqual(len(admin_logs.data), 2)
 
+    def test_android_chat_push_payload_is_data_only_with_reply_and_mark_read(self):
+        from .push import build_fcm_message_payload
+
+        chat_notif = create_notification(
+            recipient=self.user,
+            notification_type=Notification.NotificationType.SYSTEM,
+            title="New chat message",
+            message="Apex Workshop: Your car is ready for pickup!",
+            related_url="/chat/conversations/42/messages/",
+            send_push=False,
+            send_email=False,
+        )
+
+        android_payload = build_fcm_message_payload(
+            chat_notif, self.android_device
+        )["message"]
+        self.assertNotIn("notification", android_payload)
+        self.assertEqual(android_payload["android"]["priority"], "HIGH")
+        data = android_payload["data"]
+        self.assertEqual(data["category"], "CHAT")
+        self.assertEqual(data["channel_id"], "smart_auto_care_chat")
+        self.assertEqual(data["conversation_id"], "42")
+        self.assertEqual(data["can_reply"], "true")
+        self.assertEqual(data["can_mark_read"], "true")
+        self.assertEqual(data["title"], "Apex Workshop")
+        self.assertEqual(data["body"], "Your car is ready for pickup!")
+
+        # Web/iOS devices still receive standard notification block
+        web_payload = build_fcm_message_payload(
+            chat_notif, self.web_device
+        )["message"]
+        self.assertIn("notification", web_payload)
+        self.assertEqual(web_payload["notification"]["title"], "Apex Workshop")
+
+    def test_android_alert_push_condenses_boilerplate_and_enables_mark_read(self):
+        from .push import build_fcm_message_payload
+
+        alert_notif = create_notification(
+            recipient=self.user,
+            notification_type=Notification.NotificationType.CUSTOMER_APPROVAL,
+            title="Inspection ready for approval",
+            message=(
+                "The workshop has completed an inspection. "
+                "Estimated cost: 4500.00. "
+                "Please review and respond to the proposed work."
+            ),
+            related_url="/repairs/12",
+            send_push=False,
+            send_email=False,
+        )
+
+        payload = build_fcm_message_payload(
+            alert_notif, self.android_device
+        )["message"]
+        data = payload["data"]
+        self.assertEqual(data["channel_id"], "smart_auto_care_alerts")
+        self.assertEqual(data["can_reply"], "false")
+        self.assertEqual(data["can_mark_read"], "true")
+        self.assertNotIn("Please review and respond", data["body"])
+        self.assertIn("4500.00", data["body"])
+
 
 class EmailNotificationDeliveryTests(APITestCase):
 
