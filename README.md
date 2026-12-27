@@ -40,6 +40,17 @@ The system consists of a Flutter mobile application and a Python-based web appli
 
 Firebase is not part of the planned architecture.
 
+## Download Android Test APK
+
+- **Direct Download (ARM64 Android):** [SmartAutoCare-Android-arm64.apk](https://github.com/SudaisMalik9/Smart-Auto-Care/raw/develop/releases/SmartAutoCare-Android-arm64.apk) (`releases/SmartAutoCare-Android-arm64.apk`)
+
+### Tester Quick-Start Guide (No USB Cable / Works on Any 4G/5G or Wi-Fi)
+
+1. Download and install `SmartAutoCare-Android-arm64.apk` on your Android phone (allow **Install unknown apps** when prompted).
+2. Ask the host to double-click `Start_Smart_Auto_Care_Public.bat` on their laptop and share the printed `https://<id>.trycloudflare.com/api/` URL.
+3. Open **Smart Auto Care** → tap the ⚙️ **Server URL** icon button on the Welcome or Login screen → paste the URL → tap **Save** (you can also tap **Test Connection** first).
+4. Sign up or log in and test live over any mobile data or Wi-Fi connection.
+
 ## Repository Structure
 
 - `mobile_app/` - Flutter mobile application

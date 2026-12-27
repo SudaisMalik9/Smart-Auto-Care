@@ -13,11 +13,15 @@ import 'screens/my_vehicles_screen.dart';
 import 'screens/find_workshop_screen.dart';
 import 'screens/vehicle_owner_dashboard.dart';
 import 'screens/workshop_dashboard.dart';
+import 'services/api_config.dart';
 import 'services/auth_service.dart';
 import 'services/branch_manager_service.dart';
 import 'services/push_notification_service.dart';
+import 'widgets/server_url_dialog.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await ApiConfig.loadSavedBaseUrl();
   runApp(const SmartAutoCareApp());
 }
 
@@ -92,6 +96,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   Future<void> _restoreExistingSession() async {
     try {
+      await ApiConfig.loadSavedBaseUrl();
       final user = await AuthService.restoreSession();
       if (!mounted || user == null) return;
 
@@ -184,6 +189,11 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                             ),
                           ],
                         ),
+                      ),
+                      IconButton(
+                        tooltip: 'Server URL',
+                        icon: const Icon(Icons.settings_rounded, color: navy),
+                        onPressed: () => showServerUrlDialog(context),
                       ),
                     ],
                   ),
