@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/repair_service.dart';
+import 'branch_applications_screen.dart';
+import 'branch_manager_invitations_screen.dart';
 import 'invoices_screen.dart';
 import 'notifications_screen.dart';
 import 'operating_hours_screen.dart';
+import 'roadside_assistance_screen.dart';
 import 'staff_management_screen.dart';
 import 'workshop_chat_screen.dart';
 import '../services/auth_service.dart';
@@ -40,6 +43,9 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
   List<Map<String, dynamic>> _repairJobs = [];
   bool _isRepairJobsLoading = false;
   String? _repairJobsError;
+
+  List<Map<String, dynamic>> _suspensionStatuses = [];
+  List<Map<String, dynamic>> _reapprovalRequests = [];
 
   Map<String, dynamic>? selectedWorkshop;
   Map<String, dynamic>? selectedBranch;
@@ -98,7 +104,7 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
         orElse: () => workshops.first,
       );
 
-      await _loadBranches();
+      await Future.wait([_loadBranches(), _loadSuspensionData()]);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -108,6 +114,377 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
+  }
+
+  Future<void> _loadSuspensionData() async {
+    try {
+      final results = await Future.wait([
+        WorkshopService.getOwnerSuspensionStatus(),
+        WorkshopService.getReapprovalRequests(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _suspensionStatuses = results[0];
+        _reapprovalRequests = results[1];
+      });
+    } catch (_) {
+      // Non-fatal if moderation data is unavailable.
+    }
+  }
+
+  Map<String, dynamic>? get _selectedWorkshopSuspension {
+    if (selectedWorkshop == null) return null;
+    final currentId = workshopId;
+    for (final item in _suspensionStatuses) {
+      final id = int.tryParse(
+        (item['workshop_id'] ?? item['id'])?.toString() ?? '',
+      );
+      if (id == currentId && item['is_suspended'] == true) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  Map<String, dynamic>? get _latestReapprovalForSelected {
+    if (selectedWorkshop == null) return null;
+    final currentId = workshopId;
+    for (final req in _reapprovalRequests) {
+      final wId = int.tryParse(req['workshop']?.toString() ?? '');
+      if (wId == currentId) return req;
+    }
+    return null;
+  }
+
+  Future<void> _openReapprovalDialog() async {
+    if (selectedWorkshop == null) return;
+    final messageController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        bool isSubmitting = false;
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Request Workshop Re-Approval'),
+              content: Form(
+                key: formKey,
+                child: TextFormField(
+                  controller: messageController,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'Appeal Message *',
+                    hintText: 'Explain the corrective actions taken to resolve the suspension.',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (v) => v == null || v.trim().isEmpty
+                      ? 'Please enter an appeal message'
+                      : null,
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSubmitting
+                      ? null
+                      : () => Navigator.pop(dialogContext, false),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          if (!formKey.currentState!.validate()) return;
+                          setDialogState(() => isSubmitting = true);
+                          try {
+                            await WorkshopService.submitReapprovalRequest(
+                              workshopId: workshopId,
+                              message: messageController.text.trim(),
+                            );
+                            if (dialogContext.mounted) {
+                              Navigator.pop(dialogContext, true);
+                            }
+                          } catch (error) {
+                            setDialogState(() => isSubmitting = false);
+                            _message('Could not submit appeal: $error');
+                          }
+                        },
+                  child: Text(isSubmitting ? 'Submitting...' : 'Submit Appeal'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    messageController.dispose();
+
+    if (submitted == true && mounted) {
+      _message('Re-approval appeal submitted to administrators.');
+      await _loadSuspensionData();
+    }
+  }
+
+  Widget _buildSuspensionBanner() {
+    final suspension = _selectedWorkshopSuspension;
+    if (suspension == null) return const SizedBox.shrink();
+
+    final reason =
+        suspension['reason']?.toString() ??
+        suspension['suspension_reason']?.toString() ??
+        'Suspended by administrator';
+    final isIndefinite =
+        suspension['indefinite'] == true ||
+        suspension['suspension_is_indefinite'] == true;
+    final until = suspension['suspension_until']?.toString() ?? '';
+    final latestAppeal = _latestReapprovalForSelected;
+    final appealStatus = latestAppeal?['status']?.toString().toUpperCase();
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFEBEE),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.red.shade300),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.red.shade700),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Workshop Suspended',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                    color: Colors.red.shade900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text('Reason: $reason', style: TextStyle(color: Colors.red.shade900)),
+          const SizedBox(height: 4),
+          Text(
+            isIndefinite
+                ? 'Duration: Indefinite (requires admin re-approval)'
+                : until.isNotEmpty
+                ? 'Suspended until: $until'
+                : 'Timed suspension active',
+            style: TextStyle(color: Colors.red.shade800, fontSize: 13),
+          ),
+          if (appealStatus != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Latest Appeal Status: $appealStatus',
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                color: workshopNavy,
+              ),
+            ),
+          ],
+          if (appealStatus != 'PENDING') ...[
+            const SizedBox(height: 10),
+            ElevatedButton.icon(
+              onPressed: _openReapprovalDialog,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red.shade700,
+                foregroundColor: Colors.white,
+              ),
+              icon: const Icon(Icons.gavel_rounded, size: 18),
+              label: const Text('Request Re-Approval'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showDepartmentEditor({Map<String, dynamic>? existing}) async {
+    if (selectedBranch == null) return;
+    final nameController = TextEditingController(
+      text: existing?['name']?.toString() ?? '',
+    );
+    final descController = TextEditingController(
+      text: existing?['description']?.toString() ?? '',
+    );
+    final formKey = GlobalKey<FormState>();
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        bool isSaving = false;
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: Text(
+                existing == null ? 'Add Department' : 'Edit Department',
+              ),
+              content: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: nameController,
+                      decoration: const InputDecoration(
+                        labelText: 'Department Name *',
+                      ),
+                      validator: (v) =>
+                          v == null || v.trim().isEmpty ? 'Required' : null,
+                    ),
+                    TextFormField(
+                      controller: descController,
+                      decoration: const InputDecoration(
+                        labelText: 'Description (optional)',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSaving
+                      ? null
+                      : () => Navigator.pop(dialogContext, false),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          if (!formKey.currentState!.validate()) return;
+                          setDialogState(() => isSaving = true);
+                          try {
+                            if (existing == null) {
+                              await WorkshopService.createDepartment(
+                                branchId,
+                                name: nameController.text.trim(),
+                                description: descController.text.trim(),
+                              );
+                            } else {
+                              await WorkshopService.updateDepartment(
+                                _id(existing),
+                                {
+                                  'name': nameController.text.trim(),
+                                  'description': descController.text.trim(),
+                                },
+                              );
+                            }
+                            if (dialogContext.mounted) {
+                              Navigator.pop(dialogContext, true);
+                            }
+                          } catch (error) {
+                            setDialogState(() => isSaving = false);
+                            _message('Could not save department: $error');
+                          }
+                        },
+                  child: Text(isSaving ? 'Saving...' : 'Save'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    nameController.dispose();
+    descController.dispose();
+
+    if (saved == true && mounted) {
+      _message(
+        existing == null ? 'Department created.' : 'Department updated.',
+      );
+      await _loadBranchData();
+    }
+  }
+
+  Future<void> _deleteDepartment(Map<String, dynamic> dept) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Department?'),
+        content: Text('Delete "${dept['name']}" from this branch?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await WorkshopService.deleteDepartment(_id(dept));
+      _message('Department deleted.');
+      await _loadBranchData();
+    } catch (error) {
+      _message('Could not delete department: $error');
+    }
+  }
+
+  void _openBranchApplications() {
+    if (selectedWorkshop == null) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BranchApplicationsScreen(
+          workshopId: workshopId,
+          workshopName: selectedWorkshop!['name'].toString(),
+        ),
+      ),
+    );
+  }
+
+  void _openBranchManagerInvites() {
+    if (selectedBranch == null) {
+      _message('Select a branch first.');
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BranchManagerInvitationsScreen(
+          branchId: branchId,
+          branchName: selectedBranch!['name'].toString(),
+        ),
+      ),
+    );
+  }
+
+  void _openRoadsideAssistance() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            const RoadsideAssistanceScreen(isMechanicMode: true),
+      ),
+    );
+  }
+
+  void _openInvoices() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => InvoicesScreen(
+          branchId: selectedBranch != null ? branchId : null,
+          canManage: true,
+        ),
+      ),
+    );
   }
 
   Future<void> _loadBranches() async {
@@ -267,7 +644,7 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
     });
 
     try {
-      await _loadBranches();
+      await Future.wait([_loadBranches(), _loadSuspensionData()]);
     } catch (e) {
       _message('Could not load branches: $e');
     } finally {
@@ -909,39 +1286,25 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: workshopNavy),
-          onPressed: _confirmLogout,
-        ),
+        automaticallyImplyLeading: false,
         title: const Row(
           children: [
             Icon(Icons.storefront, color: workshopBlue),
-            SizedBox(width: 10),
-            Text(
-              'Smart Auto Care',
-              style: TextStyle(
-                color: workshopNavy,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Smart Auto Care',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: workshopNavy,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
               ),
             ),
           ],
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.receipt_long_outlined, color: workshopBlue),
-            tooltip: 'Branch Invoices',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => InvoicesScreen(
-                    branchId: selectedBranch != null ? branchId : null,
-                  ),
-                ),
-              );
-            },
-          ),
           IconButton(
             icon: const Icon(
               Icons.notifications_none_rounded,
@@ -958,21 +1321,93 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
             },
           ),
           IconButton(
-            icon: const Icon(Icons.qr_code_scanner, color: workshopBlue),
-            tooltip: 'Website QR Login',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const WebsiteQrScannerScreen(),
-                ),
-              );
-            },
-          ),
-          IconButton(
             icon: const Icon(Icons.refresh, color: workshopNavy),
             onPressed: _loadWorkshopData,
             tooltip: 'Refresh',
+          ),
+          PopupMenuButton<String>(
+            tooltip: 'More actions',
+            icon: const Icon(Icons.more_vert_rounded, color: workshopNavy),
+            onSelected: (value) {
+              switch (value) {
+                case 'invoices':
+                  _openInvoices();
+                  break;
+                case 'assistance':
+                  _openRoadsideAssistance();
+                  break;
+                case 'branch_apps':
+                  _openBranchApplications();
+                  break;
+                case 'manager_invites':
+                  _openBranchManagerInvites();
+                  break;
+                case 'qr':
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const WebsiteQrScannerScreen(),
+                    ),
+                  );
+                  break;
+              }
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'invoices',
+                child: ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    Icons.receipt_long_outlined,
+                    color: workshopBlue,
+                  ),
+                  title: Text('Branch Invoices'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'assistance',
+                child: ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.sos_rounded, color: workshopBlue),
+                  title: Text('Roadside Assistance'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'branch_apps',
+                child: ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    Icons.add_business_outlined,
+                    color: workshopBlue,
+                  ),
+                  title: Text('Branch Applications'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'manager_invites',
+                child: ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    Icons.person_add_alt_1_outlined,
+                    color: workshopBlue,
+                  ),
+                  title: Text('Branch Manager Invites'),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'qr',
+                child: ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.qr_code_scanner, color: workshopBlue),
+                  title: Text('Website QR Login'),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -1087,6 +1522,7 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _buildSuspensionBanner(),
           const Text(
             'Welcome, Workshop Owner!',
             style: TextStyle(
@@ -2024,6 +2460,91 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
             style: TextStyle(color: Colors.blueGrey),
           ),
           const SizedBox(height: 16),
+          if (selectedBranch != null) ...[
+            Card(
+              color: Colors.white,
+              elevation: 0,
+              margin: const EdgeInsets.only(bottom: 18),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: Color(0xFFE3EAF3)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Branch Departments',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: workshopNavy,
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => _showDepartmentEditor(),
+                          icon: const Icon(Icons.add, size: 18),
+                          label: const Text('Add'),
+                        ),
+                      ],
+                    ),
+                    if (departments.isEmpty)
+                      const Text(
+                        'No departments yet. Add departments to organize branch services.',
+                        style: TextStyle(color: Colors.blueGrey, fontSize: 13),
+                      )
+                    else
+                      ...departments.map((dept) {
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            dept['name']?.toString() ?? 'Department',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: workshopNavy,
+                            ),
+                          ),
+                          subtitle:
+                              (dept['description']?.toString().isNotEmpty ??
+                                  false)
+                              ? Text(dept['description'].toString())
+                              : null,
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Edit department',
+                                icon: const Icon(
+                                  Icons.edit_outlined,
+                                  size: 18,
+                                  color: workshopBlue,
+                                ),
+                                onPressed: () =>
+                                    _showDepartmentEditor(existing: dept),
+                              ),
+                              IconButton(
+                                tooltip: 'Delete department',
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  size: 18,
+                                  color: Colors.red,
+                                ),
+                                onPressed: () => _deleteDepartment(dept),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                  ],
+                ),
+              ),
+            ),
+          ],
           if (selectedBranch == null)
             _emptyCard(
               Icons.location_on_outlined,
@@ -2210,6 +2731,26 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
                       ),
                     );
                   },
+          ),
+          _profileOption(
+            Icons.add_business_outlined,
+            'Branch Registration Applications',
+            _openBranchApplications,
+          ),
+          _profileOption(
+            Icons.person_add_alt_1_outlined,
+            'Branch Manager Invitations',
+            selectedBranch == null ? null : _openBranchManagerInvites,
+          ),
+          _profileOption(
+            Icons.receipt_long_outlined,
+            'Branch Invoices & Billing',
+            _openInvoices,
+          ),
+          _profileOption(
+            Icons.sos_rounded,
+            'Roadside Assistance',
+            _openRoadsideAssistance,
           ),
           _profileOption(
             Icons.add_business_outlined,

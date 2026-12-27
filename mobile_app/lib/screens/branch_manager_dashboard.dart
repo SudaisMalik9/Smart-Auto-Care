@@ -8,6 +8,7 @@ import 'invoices_screen.dart';
 import 'login_screen.dart';
 import 'notifications_screen.dart';
 import 'operating_hours_screen.dart';
+import 'roadside_assistance_screen.dart';
 import 'staff_management_screen.dart';
 import 'workshop_chat_screen.dart';
 
@@ -303,12 +304,28 @@ class _BranchManagerDashboardState extends State<BranchManagerDashboard> {
             _actionTile(
               icon: Icons.receipt_long_outlined,
               title: 'Branch Invoices',
-              subtitle: 'Review issued invoices and payment records',
+              subtitle: 'Create invoices, upload bills, and record payments',
               onTap: () {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => InvoicesScreen(branchId: branchId),
+                    builder: (context) =>
+                        InvoicesScreen(branchId: branchId, canManage: true),
+                  ),
+                );
+              },
+            ),
+            _actionTile(
+              icon: Icons.sos_rounded,
+              title: 'Roadside Assistance',
+              subtitle:
+                  'Manage incoming roadside help requests for this branch',
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) =>
+                        const RoadsideAssistanceScreen(isMechanicMode: true),
                   ),
                 );
               },

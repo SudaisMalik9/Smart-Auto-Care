@@ -61,6 +61,34 @@ class ApiService {
     return _handleResponse(response);
   }
 
+  static Future<dynamic> sendMultipart(
+    String method,
+    String url, {
+    Map<String, String> fields = const {},
+    String? fileField,
+    List<int>? fileBytes,
+    String? fileName,
+  }) async {
+    final request = http.MultipartRequest(method, Uri.parse(url));
+    request.headers.addAll(_authOnlyHeaders);
+    request.headers['Accept'] = 'application/json';
+    request.fields.addAll(fields);
+
+    if (fileField != null &&
+        fileBytes != null &&
+        fileBytes.isNotEmpty &&
+        fileName != null &&
+        fileName.isNotEmpty) {
+      request.files.add(
+        http.MultipartFile.fromBytes(fileField, fileBytes, filename: fileName),
+      );
+    }
+
+    final streamed = await request.send();
+    final response = await http.Response.fromStream(streamed);
+    return _handleResponse(response);
+  }
+
   static dynamic _handleResponse(http.Response response) {
     final body = response.body.isEmpty ? null : jsonDecode(response.body);
 
