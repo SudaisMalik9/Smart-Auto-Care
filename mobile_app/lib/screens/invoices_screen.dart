@@ -1,17 +1,25 @@
 import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/billing_service.dart';
+import '../services/repair_service.dart';
 
 const Color _invoiceBlue = Color(0xFF1565C0);
 const Color _invoiceNavy = Color(0xFF102A43);
 const Color _invoiceBg = Color(0xFFF5F7FB);
 
 class InvoicesScreen extends StatefulWidget {
-  const InvoicesScreen({super.key, this.branchId, this.initialInvoices});
+  const InvoicesScreen({
+    super.key,
+    this.branchId,
+    this.canManage = false,
+    this.initialInvoices,
+  });
 
   final int? branchId;
+  final bool canManage;
   final List<Map<String, dynamic>>? initialInvoices;
 
   @override
@@ -104,6 +112,427 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
         return Colors.redAccent;
       default:
         return Colors.blueGrey;
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _openCreateInvoiceDialog() async {
+    List<Map<String, dynamic>> repairJobs = [];
+    if (widget.initialInvoices == null) {
+      try {
+        repairJobs = await RepairService.getRepairJobs(
+          branchId: widget.branchId,
+        );
+      } catch (_) {
+        repairJobs = [];
+      }
+    }
+    if (!mounted) return;
+
+    int? selectedRepairId = repairJobs.isNotEmpty
+        ? int.tryParse(repairJobs.first['id']?.toString() ?? '')
+        : null;
+    final repairIdController = TextEditingController(
+      text: selectedRepairId?.toString() ?? '',
+    );
+    final descController = TextEditingController();
+    final qtyController = TextEditingController(text: '1');
+    final priceController = TextEditingController();
+    final discountController = TextEditingController(text: '0');
+    final taxController = TextEditingController(text: '0');
+    final notesController = TextEditingController();
+    String itemType = 'LABOR';
+    List<int>? billImageBytes;
+    String? billImageName;
+    final formKey = GlobalKey<FormState>();
+
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        bool isSubmitting = false;
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Create Invoice'),
+              content: Form(
+                key: formKey,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (repairJobs.isNotEmpty)
+                        DropdownButtonFormField<int>(
+                          initialValue: selectedRepairId,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Repair Job *',
+                          ),
+                          items: repairJobs.map((job) {
+                            final id = int.tryParse(job['id'].toString());
+                            final label =
+                                '#${job['id']} — ${job['vehicle_name'] ?? 'Vehicle'} (${job['status'] ?? ''})';
+                            return DropdownMenuItem<int>(
+                              value: id,
+                              child: Text(
+                                label,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (v) {
+                            setDialogState(() {
+                              selectedRepairId = v;
+                              repairIdController.text = v?.toString() ?? '';
+                            });
+                          },
+                          validator: (v) =>
+                              v == null ? 'Select a repair job' : null,
+                        )
+                      else
+                        TextFormField(
+                          controller: repairIdController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Repair Job ID *',
+                          ),
+                          validator: (v) =>
+                              int.tryParse(v?.trim() ?? '') == null
+                              ? 'Enter valid repair ID'
+                              : null,
+                        ),
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        initialValue: itemType,
+                        decoration: const InputDecoration(
+                          labelText: 'Item Type',
+                        ),
+                        items: const [
+                          DropdownMenuItem(
+                            value: 'LABOR',
+                            child: Text('Labor'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'PART',
+                            child: Text('Spare Part'),
+                          ),
+                          DropdownMenuItem(
+                            value: 'OTHER',
+                            child: Text('Other'),
+                          ),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setDialogState(() => itemType = v);
+                        },
+                      ),
+                      TextFormField(
+                        controller: descController,
+                        decoration: const InputDecoration(
+                          labelText: 'Line Item Description *',
+                        ),
+                        validator: (v) =>
+                            v == null || v.trim().isEmpty ? 'Required' : null,
+                      ),
+                      TextFormField(
+                        controller: qtyController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Quantity *',
+                        ),
+                        validator: (v) {
+                          final n = int.tryParse(v?.trim() ?? '');
+                          return (n == null || n <= 0) ? 'Must be > 0' : null;
+                        },
+                      ),
+                      TextFormField(
+                        controller: priceController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Unit Price (Rs.) *',
+                        ),
+                        validator: (v) {
+                          final n = num.tryParse(v?.trim() ?? '');
+                          return (n == null || n <= 0) ? 'Must be > 0' : null;
+                        },
+                      ),
+                      TextFormField(
+                        controller: discountController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Discount (Rs.)',
+                        ),
+                      ),
+                      TextFormField(
+                        controller: taxController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Tax (Rs.)',
+                        ),
+                      ),
+                      TextFormField(
+                        controller: notesController,
+                        decoration: const InputDecoration(
+                          labelText: 'Notes (optional)',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: isSubmitting
+                            ? null
+                            : () async {
+                                final picked = await FilePicker.pickFiles(
+                                  type: FileType.image,
+                                  withData: true,
+                                );
+                                if (picked != null && picked.files.isNotEmpty) {
+                                  setDialogState(() {
+                                    billImageBytes = picked.files.first.bytes;
+                                    billImageName = picked.files.first.name;
+                                  });
+                                }
+                              },
+                        icon: const Icon(Icons.photo_camera_outlined),
+                        label: Text(
+                          billImageName == null
+                              ? 'Attach Bill Photo (optional)'
+                              : 'Photo: $billImageName',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSubmitting
+                      ? null
+                      : () => Navigator.pop(dialogContext, false),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          if (!formKey.currentState!.validate()) return;
+                          final repairId =
+                              selectedRepairId ??
+                              int.tryParse(repairIdController.text.trim());
+                          if (repairId == null) return;
+
+                          setDialogState(() => isSubmitting = true);
+                          try {
+                            final invoice = await BillingService.createInvoice(
+                              repairJobId: repairId,
+                              items: [
+                                {
+                                  'item_type': itemType,
+                                  'description': descController.text.trim(),
+                                  'quantity': int.parse(
+                                    qtyController.text.trim(),
+                                  ),
+                                  'unit_price': num.parse(
+                                    priceController.text.trim(),
+                                  ),
+                                },
+                              ],
+                              discount:
+                                  num.tryParse(
+                                    discountController.text.trim(),
+                                  ) ??
+                                  0,
+                              tax: num.tryParse(taxController.text.trim()) ?? 0,
+                              notes: notesController.text.trim(),
+                            );
+
+                            final newId = int.tryParse(
+                              invoice['id']?.toString() ?? '',
+                            );
+                            if (newId != null &&
+                                billImageBytes != null &&
+                                billImageName != null) {
+                              await BillingService.uploadInvoiceBillImage(
+                                newId,
+                                bytes: billImageBytes!,
+                                fileName: billImageName!,
+                              );
+                            }
+
+                            if (dialogContext.mounted) {
+                              Navigator.pop(dialogContext, true);
+                            }
+                          } catch (error) {
+                            setDialogState(() => isSubmitting = false);
+                            _showMessage('Could not create invoice: $error');
+                          }
+                        },
+                  child: Text(isSubmitting ? 'Creating...' : 'Create'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    repairIdController.dispose();
+    descController.dispose();
+    qtyController.dispose();
+    priceController.dispose();
+    discountController.dispose();
+    taxController.dispose();
+    notesController.dispose();
+
+    if (created == true && mounted) {
+      _showMessage('Invoice created successfully.');
+      await _loadInvoices();
+    }
+  }
+
+  Future<void> _openRecordPaymentDialog(
+    int invoiceId,
+    Map<String, dynamic> invoice,
+  ) async {
+    final amountController = TextEditingController(
+      text: invoice['balance_due']?.toString() ?? '',
+    );
+    final refController = TextEditingController();
+    final notesController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
+    final recorded = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        bool isSaving = false;
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Record Cash Payment'),
+              content: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: amountController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Amount (Rs.) *',
+                      ),
+                      validator: (v) {
+                        final n = num.tryParse(v?.trim() ?? '');
+                        return (n == null || n <= 0) ? 'Must be > 0' : null;
+                      },
+                    ),
+                    TextFormField(
+                      controller: refController,
+                      decoration: const InputDecoration(
+                        labelText: 'Reference Number (optional)',
+                      ),
+                    ),
+                    TextFormField(
+                      controller: notesController,
+                      decoration: const InputDecoration(
+                        labelText: 'Notes (optional)',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSaving
+                      ? null
+                      : () => Navigator.pop(dialogContext, false),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: isSaving
+                      ? null
+                      : () async {
+                          if (!formKey.currentState!.validate()) return;
+                          final amount = num.parse(
+                            amountController.text.trim(),
+                          );
+                          if (widget.initialInvoices != null) {
+                            invoice['status'] = 'PAID';
+                            invoice['balance_due'] = '0.00';
+                            if (dialogContext.mounted) {
+                              Navigator.pop(dialogContext, true);
+                            }
+                            return;
+                          }
+                          setDialogState(() => isSaving = true);
+                          try {
+                            await BillingService.recordCashPayment(
+                              invoiceId,
+                              amount: amount,
+                              referenceNumber: refController.text.trim(),
+                              notes: notesController.text.trim(),
+                            );
+                            if (dialogContext.mounted) {
+                              Navigator.pop(dialogContext, true);
+                            }
+                          } catch (error) {
+                            setDialogState(() => isSaving = false);
+                            _showMessage('Payment failed: $error');
+                          }
+                        },
+                  child: Text(isSaving ? 'Recording...' : 'Record Payment'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    amountController.dispose();
+    refController.dispose();
+    notesController.dispose();
+
+    if (recorded == true && mounted) {
+      if (widget.initialInvoices != null) {
+        setState(() {});
+      } else {
+        await _loadInvoices();
+      }
+      _showMessage('Cash payment recorded.');
+    }
+  }
+
+  Future<void> _uploadBillImageForInvoice(int invoiceId) async {
+    final picked = await FilePicker.pickFiles(
+      type: FileType.image,
+      withData: true,
+    );
+    if (picked == null || picked.files.isEmpty) return;
+    final file = picked.files.first;
+    if (file.bytes == null) return;
+
+    try {
+      await BillingService.uploadInvoiceBillImage(
+        invoiceId,
+        bytes: file.bytes!,
+        fileName: file.name,
+      );
+      _showMessage('Bill photo uploaded.');
+      await _loadInvoices();
+    } catch (error) {
+      _showMessage('Upload failed: $error');
     }
   }
 
@@ -251,6 +680,41 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                     bold: true,
                     color: _invoiceBlue,
                   ),
+                  if (invoiceId != null && widget.canManage) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        if ((invoice['status']?.toString().toUpperCase() ??
+                                '') !=
+                            'PAID')
+                          ElevatedButton.icon(
+                            onPressed: () {
+                              Navigator.pop(sheetContext);
+                              _openRecordPaymentDialog(invoiceId, invoice);
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.green,
+                              foregroundColor: Colors.white,
+                            ),
+                            icon: const Icon(Icons.payments_outlined, size: 18),
+                            label: const Text('Record Cash Payment'),
+                          ),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.pop(sheetContext);
+                            _uploadBillImageForInvoice(invoiceId);
+                          },
+                          icon: const Icon(
+                            Icons.add_a_photo_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Upload Bill Photo'),
+                        ),
+                      ],
+                    ),
+                  ],
                   if (invoiceId != null &&
                       (invoice['bill_image']?.toString().isNotEmpty ??
                           false)) ...[
@@ -469,6 +933,15 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
           ),
         ],
       ),
+      floatingActionButton: widget.canManage
+          ? FloatingActionButton.extended(
+              onPressed: _openCreateInvoiceDialog,
+              backgroundColor: _invoiceBlue,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.receipt_long_rounded),
+              label: const Text('Create Invoice'),
+            )
+          : null,
       body: RefreshIndicator(
         onRefresh: _loadInvoices,
         child: Padding(
