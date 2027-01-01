@@ -339,7 +339,8 @@ class _BranchManagerDashboardState extends State<BranchManagerDashboard> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => const WorkshopChatScreen(),
+                  builder: (context) =>
+                      const WorkshopChatScreen(showAppBar: true),
                 ),
               );
             },
