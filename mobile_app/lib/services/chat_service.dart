@@ -4,13 +4,19 @@ import 'api_service.dart';
 class ChatService {
   // Get conversations for the logged-in user.
   static Future<List<Map<String, dynamic>>> getConversations() async {
-    final response = await ApiService.get(ApiConfig.chatConversations);
+    dynamic response = await ApiService.get(ApiConfig.chatConversations);
+
+    if (response is Map && response['results'] is List) {
+      response = response['results'];
+    }
 
     if (response is! List) {
       throw Exception('Unable to load conversations.');
     }
 
-    return response.map((item) => Map<String, dynamic>.from(item)).toList();
+    return response
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
   }
 
   // Get active workshop branches available to customers.
@@ -49,13 +55,19 @@ class ChatService {
   ) async {
     final url = '${ApiConfig.chatConversations}$conversationId/messages/';
 
-    final response = await ApiService.get(url);
+    dynamic response = await ApiService.get(url);
+
+    if (response is Map && response['results'] is List) {
+      response = response['results'];
+    }
 
     if (response is! List) {
       throw Exception('Unable to load messages.');
     }
 
-    return response.map((item) => Map<String, dynamic>.from(item)).toList();
+    return response
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
   }
 
   // Send a message.
