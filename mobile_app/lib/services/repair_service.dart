@@ -81,11 +81,24 @@ class RepairService {
     required String status,
     String note = '',
     int? mileage,
+    int? serviceMileageKm,
+    bool? oilChanged,
+    String? oilType,
+    int? nextServiceMileageKm,
+    String? nextServiceDate,
   }) async {
+    final effectiveMileage = serviceMileageKm ?? mileage;
     final payload = <String, dynamic>{
       'status': status,
       'note': note,
-      'mileage': ?mileage,
+      'service_mileage_km': ?effectiveMileage,
+      'mileage': ?effectiveMileage,
+      'oil_changed': ?oilChanged,
+      if (oilType != null && oilType.trim().isNotEmpty)
+        'oil_type': oilType.trim(),
+      'next_service_mileage_km': ?nextServiceMileageKm,
+      if (nextServiceDate != null && nextServiceDate.trim().isNotEmpty)
+        'next_service_date': nextServiceDate.trim(),
     };
     final response = await ApiService.post('$_base$repairId/status/', payload);
 

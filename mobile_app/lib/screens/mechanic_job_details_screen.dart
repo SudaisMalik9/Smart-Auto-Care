@@ -187,68 +187,119 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
   Future<Map<String, dynamic>?> _promptCompletionDetails() async {
     final mileageController = TextEditingController();
     final noteController = TextEditingController();
+    final oilTypeController = TextEditingController();
+    final nextKmController = TextEditingController();
+    final nextDateController = TextEditingController();
     final formKey = GlobalKey<FormState>();
+    bool oilChanged = false;
 
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Complete Repair Job'),
-          content: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: mileageController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'Vehicle Odometer Mileage (km, optional)',
-                    hintText: 'e.g. 50500',
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Complete Repair Job'),
+              content: Form(
+                key: formKey,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextFormField(
+                        controller: mileageController,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Current Service Mileage (km, optional)',
+                          hintText: 'e.g. 50500',
+                        ),
+                        validator: (v) {
+                          final raw = v?.trim() ?? '';
+                          if (raw.isEmpty) return null;
+                          final parsed = int.tryParse(raw);
+                          if (parsed == null || parsed < 0) {
+                            return 'Enter a valid non-negative mileage';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Oil changed during this service'),
+                        value: oilChanged,
+                        onChanged: (v) =>
+                            setDialogState(() => oilChanged = v ?? false),
+                      ),
+                      if (oilChanged) ...[
+                        TextFormField(
+                          controller: oilTypeController,
+                          decoration: const InputDecoration(
+                            labelText: 'Oil Type (optional)',
+                            hintText: 'e.g. 5W-30 Full Synthetic',
+                          ),
+                        ),
+                        TextFormField(
+                          controller: nextKmController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Next Oil Change Mileage (km, optional)',
+                          ),
+                        ),
+                        TextFormField(
+                          controller: nextDateController,
+                          decoration: const InputDecoration(
+                            labelText:
+                                'Next Oil Change Date (YYYY-MM-DD, optional)',
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: noteController,
+                        decoration: const InputDecoration(
+                          labelText: 'Completion Note (optional)',
+                        ),
+                      ),
+                    ],
                   ),
-                  validator: (v) {
-                    final raw = v?.trim() ?? '';
-                    if (raw.isEmpty) return null;
-                    final parsed = int.tryParse(raw);
-                    if (parsed == null || parsed < 0) {
-                      return 'Enter a valid non-negative mileage';
-                    }
-                    return null;
-                  },
                 ),
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: noteController,
-                  decoration: const InputDecoration(
-                    labelText: 'Completion Note (optional)',
-                  ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    if (!formKey.currentState!.validate()) return;
+                    final rawKm = mileageController.text.trim();
+                    final rawNextKm = nextKmController.text.trim();
+                    Navigator.pop(dialogContext, {
+                      'mileage': rawKm.isEmpty ? null : int.parse(rawKm),
+                      'note': noteController.text.trim(),
+                      'oil_changed': oilChanged,
+                      'oil_type': oilTypeController.text.trim(),
+                      'next_service_mileage_km': rawNextKm.isEmpty
+                          ? null
+                          : int.tryParse(rawNextKm),
+                      'next_service_date': nextDateController.text.trim(),
+                    });
+                  },
+                  child: const Text('Confirm Complete'),
                 ),
               ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                if (!formKey.currentState!.validate()) return;
-                final rawKm = mileageController.text.trim();
-                Navigator.pop(dialogContext, {
-                  'mileage': rawKm.isEmpty ? null : int.parse(rawKm),
-                  'note': noteController.text.trim(),
-                });
-              },
-              child: const Text('Confirm Complete'),
-            ),
-          ],
+            );
+          },
         );
       },
     );
 
     mileageController.dispose();
     noteController.dispose();
+    oilTypeController.dispose();
+    nextKmController.dispose();
+    nextDateController.dispose();
     return result;
   }
 
@@ -259,11 +310,19 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
 
     int? mileage;
     String note = '';
+    bool? oilChanged;
+    String? oilType;
+    int? nextServiceMileageKm;
+    String? nextServiceDate;
     if (newStatus.toUpperCase() == 'COMPLETED') {
       final details = await _promptCompletionDetails();
       if (details == null || !mounted) return;
       mileage = details['mileage'] as int?;
       note = (details['note'] as String?) ?? '';
+      oilChanged = details['oil_changed'] as bool?;
+      oilType = details['oil_type'] as String?;
+      nextServiceMileageKm = details['next_service_mileage_km'] as int?;
+      nextServiceDate = details['next_service_date'] as String?;
     }
 
     if (widget.repairId == null) {
@@ -286,7 +345,11 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
         repairId: widget.repairId!,
         status: newStatus,
         note: note,
-        mileage: mileage,
+        serviceMileageKm: mileage,
+        oilChanged: oilChanged,
+        oilType: oilType,
+        nextServiceMileageKm: nextServiceMileageKm,
+        nextServiceDate: nextServiceDate,
       );
       if (!mounted) return;
       setState(() {
