@@ -545,8 +545,11 @@ class RepairJobStatusView(APIView):
             parsed_mileage = None
             if new_status == RepairJob.Status.COMPLETED:
                 raw_mileage = request.data.get(
-                    "mileage",
-                    request.data.get("current_mileage"),
+                    "service_mileage_km",
+                    request.data.get(
+                        "mileage",
+                        request.data.get("current_mileage"),
+                    ),
                 )
                 if raw_mileage not in (None, ""):
                     try:
@@ -610,7 +613,58 @@ class RepairJobStatusView(APIView):
                     repair_job.vehicle.save(
                         update_fields=["current_mileage", "updated_at"]
                     )
-                evaluate_vehicle_reminders(repair_job.vehicle, notify=True)
+
+                oil_changed = str(request.data.get("oil_changed", "")).strip().lower() in (
+                    "true",
+                    "1",
+                    "yes",
+                )
+                if oil_changed:
+                    from customers.models import VehicleServiceRecord
+                    from customers.serializers import VehicleServiceRecordSerializer
+                    from customers.views import (
+                        _sync_vehicle_and_reminder_from_service_record,
+                    )
+
+                    rec_payload = {
+                        "service_type": VehicleServiceRecord.ServiceType.OIL_CHANGE,
+                        "service_date": request.data.get("service_date")
+                        or timezone.localdate().isoformat(),
+                        "service_mileage_km": (
+                            parsed_mileage
+                            if parsed_mileage is not None
+                            else repair_job.vehicle.current_mileage
+                        ),
+                        "oil_type": request.data.get("oil_type", ""),
+                        "notes": note or "Logged on repair completion.",
+                        "auto_create_reminder": True,
+                    }
+                    if request.data.get("next_service_mileage_km") not in (None, ""):
+                        rec_payload["next_service_mileage_km"] = request.data.get(
+                            "next_service_mileage_km"
+                        )
+                    if request.data.get("next_service_date") not in (None, ""):
+                        rec_payload["next_service_date"] = request.data.get(
+                            "next_service_date"
+                        )
+                    rec_serializer = VehicleServiceRecordSerializer(data=rec_payload)
+                    rec_serializer.is_valid(raise_exception=True)
+                    auto_rem = rec_serializer.validated_data.pop(
+                        "auto_create_reminder", True
+                    )
+                    svc_record = rec_serializer.save(
+                        vehicle=repair_job.vehicle,
+                        recorded_by=request.user,
+                        branch=repair_job.branch,
+                        repair_job=repair_job,
+                    )
+                    _sync_vehicle_and_reminder_from_service_record(
+                        svc_record,
+                        auto_create_reminder=auto_rem,
+                        notify_customer=False,
+                    )
+                else:
+                    evaluate_vehicle_reminders(repair_job.vehicle, notify=True)
 
         return Response(RepairJobSerializer(repair_job, context={"request": request}).data)
 

@@ -1,4 +1,3 @@
-
 from django.urls import path
 
 from .views import (
@@ -10,6 +9,8 @@ from .views import (
     MaintenanceReminderDetailView,
     MaintenanceReminderCompleteView,
     MaintenanceReminderCheckView,
+    VehicleServiceRecordListCreateView,
+    VehicleServiceRecordDetailView,
 )
 
 urlpatterns = [
@@ -32,6 +33,16 @@ urlpatterns = [
         "vehicles/<int:pk>/delete/",
         CustomerVehicleDeleteView.as_view(),
         name="customer-vehicle-delete",
+    ),
+    path(
+        "vehicles/<int:vehicle_id>/service-records/",
+        VehicleServiceRecordListCreateView.as_view(),
+        name="vehicle-service-records",
+    ),
+    path(
+        "service-records/<int:pk>/",
+        VehicleServiceRecordDetailView.as_view(),
+        name="vehicle-service-record-detail",
     ),
     path(
         "reminders/",
