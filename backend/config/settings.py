@@ -198,6 +198,20 @@ FCM_REQUEST_TIMEOUT_SECONDS = int(
     os.getenv("FCM_REQUEST_TIMEOUT_SECONDS", "5")
 )
 
+# Background Notification & Email Delivery Worker
+NOTIFICATION_ASYNC_DELIVERY = (
+    os.getenv("NOTIFICATION_ASYNC_DELIVERY", "True").lower() == "true"
+)
+NOTIFICATION_WORKER_THREADS = int(
+    os.getenv("NOTIFICATION_WORKER_THREADS", "4")
+)
+NOTIFICATION_MAX_RETRIES = int(
+    os.getenv("NOTIFICATION_MAX_RETRIES", "2")
+)
+NOTIFICATION_RETRY_BACKOFF_SECONDS = float(
+    os.getenv("NOTIFICATION_RETRY_BACKOFF_SECONDS", "0.5")
+)
+
 
 
 # Django REST Framework

@@ -25,7 +25,10 @@ from accounts.permissions import (
 )
 from accounts.serializers import UserProfileSerializer
 
-from notifications.email import send_branch_manager_invitation_email
+from notifications.email import (
+    schedule_email_task,
+    send_branch_manager_invitation_email,
+)
 from notifications.models import Notification
 from notifications.services import create_notification
 
@@ -1447,14 +1450,21 @@ class BranchManagerInvitationListCreateView(APIView):
         invited_by_name = (
             request.user.get_full_name().strip() or request.user.username
         )
+        inv_email = invitation.email
+        inv_workshop = branch.workshop.name
+        inv_branch = branch.name
+        inv_token = str(invitation.token)
+        inv_expires = invitation.expires_at
         transaction.on_commit(
-            lambda: send_branch_manager_invitation_email(
-                recipient_email=invitation.email,
-                workshop_name=branch.workshop.name,
-                branch_name=branch.name,
+            lambda: schedule_email_task(
+                send_branch_manager_invitation_email,
+                recipient_email=inv_email,
+                workshop_name=inv_workshop,
+                branch_name=inv_branch,
                 invited_by_name=invited_by_name,
-                acceptance_token=str(invitation.token),
-                expires_at=invitation.expires_at,
+                acceptance_token=inv_token,
+                expires_at=inv_expires,
+                task_name=f"bm_invite_email_{invitation.id}",
             )
         )
 
@@ -1471,6 +1481,8 @@ class BranchManagerInvitationListCreateView(APIView):
                     f"at {branch.workshop.name}. Open your invitation email to accept."
                 ),
                 related_url=f"/branch-manager-invite/{invitation.token}/",
+                send_push=True,
+                send_email=False,
             )
 
         serialized = BranchManagerInvitationSerializer(invitation).data

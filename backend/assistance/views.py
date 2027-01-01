@@ -245,6 +245,8 @@ class RequestMechanicView(APIView):
                     f"at {branch.workshop.name} - {branch.name}."
                 ),
                 related_url="/assistance/requests/",
+                send_push=True,
+                send_email=False,
             )
 
             if branch.manager_id and branch.manager_id != branch.workshop.owner_id:
@@ -343,6 +345,8 @@ class AcceptAssistanceRequestView(APIView):
                     f"assistance request."
                 ),
                 related_url="/assistance/requests/",
+                send_push=True,
+                send_email=False,
             )
 
             create_notification(
@@ -355,6 +359,8 @@ class AcceptAssistanceRequestView(APIView):
                     f"{assistance_request.branch.name}."
                 ),
                 related_url="/assistance/requests/",
+                send_push=True,
+                send_email=False,
             )
 
             if (
@@ -409,6 +415,8 @@ class ResolveAssistanceRequestView(APIView):
                     f"#{assistance_request.id} has been resolved."
                 ),
                 related_url="/assistance/requests/",
+                send_push=True,
+                send_email=False,
             )
 
             create_notification(
@@ -420,6 +428,8 @@ class ResolveAssistanceRequestView(APIView):
                     f"#{assistance_request.id} at {branch.name}."
                 ),
                 related_url="/assistance/requests/",
+                send_push=True,
+                send_email=False,
             )
 
             if branch.manager_id and branch.manager_id != branch.workshop.owner_id:

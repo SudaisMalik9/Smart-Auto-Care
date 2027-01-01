@@ -5,6 +5,7 @@ from django.db import transaction
 from rest_framework import serializers
 
 from customers.models import CustomerProfile
+from notifications.email import schedule_email_task, send_welcome_email
 
 
 User = get_user_model()
@@ -53,6 +54,19 @@ class RegistrationSerializer(serializers.ModelSerializer):
         )
 
         CustomerProfile.objects.create(user=user)
+
+        recipient_email = user.email
+        display_name = user.get_full_name().strip() or user.username
+        username = user.username
+        transaction.on_commit(
+            lambda: schedule_email_task(
+                send_welcome_email,
+                recipient_email=recipient_email,
+                display_name=display_name,
+                username=username,
+                task_name=f"welcome_email_{user.id}",
+            )
+        )
 
         return user
 

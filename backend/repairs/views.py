@@ -158,6 +158,7 @@ def create_customer_notification(
     title,
     message,
     notification_type=Notification.NotificationType.REPAIR_UPDATE,
+    send_email=False,
 ):
     return create_notification(
         recipient=repair_job.customer.user,
@@ -165,6 +166,8 @@ def create_customer_notification(
         title=title,
         message=message,
         related_url=f"/repairs/{repair_job.id}",
+        send_push=True,
+        send_email=send_email,
     )
 
 
@@ -211,16 +214,38 @@ def record_repair_status(
     )
 
 
-def notify_workshop_owner(repair_job, title, message, notification_type):
+def notify_workshop_owner(
+    repair_job,
+    title,
+    message,
+    notification_type,
+    send_email=True,
+):
     owner = repair_job.branch.workshop.owner
-
-    return create_notification(
+    primary = create_notification(
         recipient=owner,
         notification_type=notification_type,
         title=title,
         message=message,
         related_url=f"/repairs/{repair_job.id}",
+        send_push=True,
+        send_email=send_email,
     )
+    if (
+        repair_job.branch.manager_id
+        and repair_job.branch.manager_id != owner.id
+        and repair_job.branch.manager.is_active
+    ):
+        create_notification(
+            recipient=repair_job.branch.manager,
+            notification_type=notification_type,
+            title=title,
+            message=message,
+            related_url=f"/repairs/{repair_job.id}",
+            send_push=True,
+            send_email=send_email,
+        )
+    return primary
 
 
 class RepairJobListCreateView(APIView):
@@ -548,6 +573,13 @@ class RepairJobStatusView(APIView):
                 repair_job,
                 "Repair status updated",
                 f"Your vehicle repair status is now {repair_job.get_status_display()}.",
+                send_email=(
+                    new_status
+                    in (
+                        RepairJob.Status.COMPLETED,
+                        RepairJob.Status.AWAITING_CUSTOMER_APPROVAL,
+                    )
+                ),
             )
 
             if new_status == RepairJob.Status.COMPLETED:
@@ -797,6 +829,26 @@ class RepairTaskDetailView(APIView):
                         f"'{updated_task.title}' on repair job #{repair_job.id}."
                     ),
                     related_url=f"/repairs/{repair_job.id}",
+                    send_push=True,
+                    send_email=False,
+                )
+            if (
+                repair_job.branch.manager_id
+                and repair_job.branch.manager_id != owner.id
+                and request.user.id != repair_job.branch.manager_id
+                and repair_job.branch.manager.is_active
+            ):
+                create_notification(
+                    recipient=repair_job.branch.manager,
+                    notification_type=Notification.NotificationType.REPAIR_UPDATE,
+                    title="Repair task completed",
+                    message=(
+                        f"{request.user.username} completed task "
+                        f"'{updated_task.title}' on repair job #{repair_job.id}."
+                    ),
+                    related_url=f"/repairs/{repair_job.id}",
+                    send_push=True,
+                    send_email=False,
                 )
         elif (
             updated_task.status != RepairTask.Status.COMPLETED

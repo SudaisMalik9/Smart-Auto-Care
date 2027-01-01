@@ -8,6 +8,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.permissions import IsCustomer
+from notifications.models import Notification
+from notifications.services import create_notification
 
 from .models import CustomerProfile, CustomerVehicle, MaintenanceReminder
 from .serializers import (
@@ -49,7 +51,25 @@ class CustomerVehicleListCreateView(generics.ListCreateAPIView):
         profile, created = CustomerProfile.objects.get_or_create(
             user=self.request.user
         )
-        serializer.save(customer=profile)
+        vehicle = serializer.save(customer=profile)
+        vehicle_label = f"{vehicle.year} {vehicle.make} {vehicle.model}".strip()
+        reg_suffix = (
+            f" ({vehicle.registration_number})"
+            if vehicle.registration_number
+            else ""
+        )
+        create_notification(
+            recipient=self.request.user,
+            notification_type=Notification.NotificationType.SYSTEM,
+            title="New vehicle registered",
+            message=(
+                f"Your vehicle {vehicle_label}{reg_suffix} has been added "
+                f"to your Smart Auto Care garage."
+            ),
+            related_url=f"/customers/vehicles/{vehicle.id}/",
+            send_push=True,
+            send_email=True,
+        )
 
 
 class CustomerVehicleDetailView(generics.RetrieveUpdateAPIView):

@@ -130,6 +130,9 @@ def notify_chat_message_recipients(conversation, sender, message_content=""):
             related_url=(
                 f"/chat/conversations/{conversation.pk}/messages/"
             ),
+            send_push=True,
+            send_email=False,
+            allow_duplicate=True,
         )
 
 
@@ -197,6 +200,8 @@ class ConversationListCreateView(APIView):
                 f"{branch.workshop.name} - {branch.name}."
             ),
             related_url=f"/chat/conversations/{conversation.pk}/messages/",
+            send_push=True,
+            send_email=False,
         )
 
         if branch.manager_id and branch.manager_id != branch.workshop.owner_id:
@@ -209,6 +214,8 @@ class ConversationListCreateView(APIView):
                     f"{branch.workshop.name} - {branch.name}."
                 ),
                 related_url=f"/chat/conversations/{conversation.pk}/messages/",
+                send_push=True,
+                send_email=False,
             )
 
         return Response(

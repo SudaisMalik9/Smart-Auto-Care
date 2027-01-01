@@ -16,7 +16,10 @@ from accounts.permissions import (
     IsWorkshopOwnerOrBranchManager,
 )
 from customers.models import CustomerProfile
-from notifications.email import send_mechanic_invitation_email
+from notifications.email import (
+    schedule_email_task,
+    send_mechanic_invitation_email,
+)
 from notifications.models import Notification
 from notifications.services import create_notification
 from workshops.access import managed_branches_for_user
@@ -388,13 +391,15 @@ class MechanicInvitationListCreateView(APIView):
         inv_token = str(invitation.token)
         inv_expires = invitation.expires_at
         transaction.on_commit(
-            lambda: send_mechanic_invitation_email(
+            lambda: schedule_email_task(
+                send_mechanic_invitation_email,
                 recipient_email=inv_email,
                 workshop_name=inv_workshop,
                 branch_name=inv_branch,
                 invited_by_name=inv_by,
                 acceptance_token=inv_token,
                 expires_at=inv_expires,
+                task_name=f"mechanic_invite_email_{invitation.id}",
             )
         )
 

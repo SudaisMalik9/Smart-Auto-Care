@@ -271,7 +271,29 @@ class AppointmentListCreateView(APIView):
                 f"{appointment.customer.user.username}."
             ),
             related_url=f"/appointments/{appointment.id}",
+            send_push=True,
+            send_email=True,
         )
+
+        if (
+            appointment.branch.manager_id
+            and appointment.branch.manager_id
+            != appointment.branch.workshop.owner_id
+            and appointment.branch.manager.is_active
+        ):
+            create_notification(
+                recipient=appointment.branch.manager,
+                notification_type=Notification.NotificationType.APPOINTMENT,
+                title="New appointment requested",
+                message=(
+                    f"A new appointment has been requested by "
+                    f"{appointment.customer.user.username} for "
+                    f"{appointment.branch.name}."
+                ),
+                related_url=f"/appointments/{appointment.id}",
+                send_push=True,
+                send_email=True,
+            )
 
         return Response(
             AppointmentSerializer(appointment).data,
@@ -515,26 +537,96 @@ class AppointmentCancelView(APIView):
             )
         )
 
-        if is_customer_owner:
-            recipient = appointment.branch.workshop.owner
-            message = (
-                f"The customer cancelled appointment "
-                f"#{appointment.id}."
+        owner = appointment.branch.workshop.owner
+        manager = (
+            appointment.branch.manager
+            if (
+                appointment.branch.manager_id
+                and appointment.branch.manager_id != owner.id
+                and appointment.branch.manager.is_active
             )
-        else:
-            recipient = appointment.customer.user
-            message = (
-                f"Your appointment was cancelled by the workshop. "
+            else None
+        )
+        customer_user = appointment.customer.user
+
+        if is_customer_owner:
+            workshop_message = (
+                f"The customer cancelled appointment #{appointment.id}. "
                 f"Reason: {reason or 'No reason provided.'}"
             )
-
-        create_notification(
-            recipient=recipient,
-            notification_type=Notification.NotificationType.APPOINTMENT,
-            title="Appointment cancelled",
-            message=message,
-            related_url=f"/appointments/{appointment.id}",
-        )
+            create_notification(
+                recipient=owner,
+                notification_type=Notification.NotificationType.APPOINTMENT,
+                title="Appointment cancelled",
+                message=workshop_message,
+                related_url=f"/appointments/{appointment.id}",
+                send_push=True,
+                send_email=True,
+            )
+            if manager is not None:
+                create_notification(
+                    recipient=manager,
+                    notification_type=Notification.NotificationType.APPOINTMENT,
+                    title="Appointment cancelled",
+                    message=workshop_message,
+                    related_url=f"/appointments/{appointment.id}",
+                    send_push=True,
+                    send_email=True,
+                )
+            create_notification(
+                recipient=customer_user,
+                notification_type=Notification.NotificationType.APPOINTMENT,
+                title="Appointment cancellation confirmed",
+                message=(
+                    f"Your appointment #{appointment.id} at "
+                    f"{appointment.branch.workshop.name} ({appointment.branch.name}) "
+                    f"has been cancelled."
+                ),
+                related_url=f"/appointments/{appointment.id}",
+                send_push=True,
+                send_email=True,
+            )
+        else:
+            create_notification(
+                recipient=customer_user,
+                notification_type=Notification.NotificationType.APPOINTMENT,
+                title="Appointment cancelled",
+                message=(
+                    f"Your appointment was cancelled by the workshop. "
+                    f"Reason: {reason or 'No reason provided.'}"
+                ),
+                related_url=f"/appointments/{appointment.id}",
+                send_push=True,
+                send_email=True,
+            )
+            if request.user.id != owner.id:
+                create_notification(
+                    recipient=owner,
+                    notification_type=Notification.NotificationType.APPOINTMENT,
+                    title="Appointment cancelled",
+                    message=(
+                        f"Appointment #{appointment.id} at "
+                        f"{appointment.branch.name} was cancelled by "
+                        f"{request.user.username}."
+                    ),
+                    related_url=f"/appointments/{appointment.id}",
+                    send_push=True,
+                    send_email=True,
+                )
+            if manager is not None and request.user.id != manager.id:
+                create_notification(
+                    recipient=manager,
+                    notification_type=Notification.NotificationType.APPOINTMENT,
+                    title="Appointment cancelled",
+                    message=(
+                        f"Appointment #{appointment.id} at "
+                        f"{appointment.branch.name} was cancelled by "
+                        f"{request.user.username}."
+                    ),
+                    related_url=f"/appointments/{appointment.id}",
+                    send_push=True,
+                    send_email=True,
+                )
 
         return Response(
             AppointmentSerializer(appointment).data
@@ -745,7 +837,25 @@ class AppointmentAlternativeRespondView(APIView):
             title=notification_title,
             message=notification_message,
             related_url=f"/appointments/{appointment.id}",
+            send_push=True,
+            send_email=True,
         )
+
+        if (
+            appointment.branch.manager_id
+            and appointment.branch.manager_id
+            != appointment.branch.workshop.owner_id
+            and appointment.branch.manager.is_active
+        ):
+            create_notification(
+                recipient=appointment.branch.manager,
+                notification_type=Notification.NotificationType.APPOINTMENT,
+                title=notification_title,
+                message=notification_message,
+                related_url=f"/appointments/{appointment.id}",
+                send_push=True,
+                send_email=True,
+            )
 
         return Response(
             AppointmentSerializer(appointment).data
