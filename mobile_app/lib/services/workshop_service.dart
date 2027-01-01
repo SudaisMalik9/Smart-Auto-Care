@@ -458,4 +458,61 @@ class WorkshopService {
     );
     return _asMap(response);
   }
+
+  // ------------------------------------------------------------
+  // WORKSHOP REVIEWS & RATINGS
+  // ------------------------------------------------------------
+
+  static Future<Map<String, dynamic>> getWorkshopReviews(
+    int workshopId, {
+    bool isPublic = true,
+    int? branchId,
+  }) async {
+    final base = isPublic
+        ? '${_base}public/$workshopId/reviews/'
+        : '$_base$workshopId/reviews/';
+    final uri = branchId != null
+        ? Uri.parse(base).replace(queryParameters: {'branch': '$branchId'})
+        : Uri.parse(base);
+    final response = await ApiService.get(uri.toString());
+    return _asMap(response);
+  }
+
+  static Future<Map<String, dynamic>> createWorkshopReview({
+    required int workshopId,
+    required int rating,
+    String comment = '',
+    int? appointmentId,
+    int? repairJobId,
+    int? branchId,
+  }) async {
+    final payload = <String, dynamic>{
+      'rating': rating,
+      'comment': comment.trim(),
+      'appointment': ?appointmentId,
+      'repair_job': ?repairJobId,
+      'branch': ?branchId,
+    };
+    final response = await ApiService.post(
+      '$_base$workshopId/reviews/',
+      payload,
+    );
+    return _asMap(response);
+  }
+
+  static Future<Map<String, dynamic>> updateWorkshopReview(
+    int reviewId, {
+    required int rating,
+    required String comment,
+  }) async {
+    final response = await ApiService.patch('${_base}reviews/$reviewId/', {
+      'rating': rating,
+      'comment': comment.trim(),
+    });
+    return _asMap(response);
+  }
+
+  static Future<void> deleteWorkshopReview(int reviewId) async {
+    await ApiService.delete('${_base}reviews/$reviewId/');
+  }
 }

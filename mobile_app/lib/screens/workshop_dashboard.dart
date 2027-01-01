@@ -12,6 +12,7 @@ import 'operating_hours_screen.dart';
 import 'roadside_assistance_screen.dart';
 import 'staff_management_screen.dart';
 import 'workshop_chat_screen.dart';
+import 'workshop_reviews_screen.dart';
 import '../services/auth_service.dart';
 import '../services/appointment_service.dart';
 import '../services/workshop_service.dart';
@@ -2295,7 +2296,7 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
                 controller: mileageController,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: 'Vehicle Odometer Mileage (km, optional)',
+                  labelText: 'Current Service Mileage (km, optional)',
                   hintText: 'e.g. 50500',
                   border: OutlineInputBorder(),
                 ),
@@ -2921,6 +2922,30 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
             Icons.receipt_long_outlined,
             'Branch Invoices & Billing',
             _openInvoices,
+          ),
+          _profileOption(
+            Icons.star_outline_rounded,
+            'Customer Reviews & Ratings',
+            selectedWorkshop == null
+                ? null
+                : () {
+                    final wid = int.tryParse(
+                      selectedWorkshop!['id']?.toString() ?? '',
+                    );
+                    if (wid == null) return;
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => WorkshopReviewsScreen(
+                          workshopId: wid,
+                          workshopName:
+                              selectedWorkshop!['name']?.toString() ??
+                              'Workshop',
+                          isPublic: false,
+                        ),
+                      ),
+                    );
+                  },
           ),
           _profileOption(
             Icons.sos_rounded,

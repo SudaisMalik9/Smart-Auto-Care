@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/appointment_service.dart';
 import '../services/repair_service.dart';
 import 'service_tracking_screen.dart';
+import 'workshop_reviews_screen.dart';
 
 const Color _primaryBlue = Color(0xFF1565C0);
 const Color _backgroundColor = Color(0xFFF5F7FB);
@@ -277,16 +278,45 @@ class _ServiceHistoryScreenState extends State<ServiceHistoryScreen> {
                     : 'Preferred: $preferredDate',
               ),
               const SizedBox(height: 4),
-              const Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  'Tap to track progress →',
-                  style: TextStyle(
-                    color: _primaryBlue,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  if ((record['status']?.toString().toUpperCase() ?? '') ==
+                          'COMPLETED' &&
+                      int.tryParse(record['workshop_id']?.toString() ?? '') !=
+                          null)
+                    TextButton.icon(
+                      onPressed: () {
+                        final wid = int.parse(record['workshop_id'].toString());
+                        final apptId = int.tryParse(
+                          record['id']?.toString() ?? '',
+                        );
+                        WorkshopReviewsScreen.showLeaveReviewDialog(
+                          context,
+                          workshopId: wid,
+                          workshopName:
+                              record['workshop_name']?.toString() ?? 'Workshop',
+                          appointmentId: apptId,
+                        );
+                      },
+                      icon: const Icon(
+                        Icons.star_outline_rounded,
+                        size: 16,
+                        color: Colors.amber,
+                      ),
+                      label: const Text('Leave a Review'),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  const Text(
+                    'Tap to track progress →',
+                    style: TextStyle(
+                      color: _primaryBlue,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
+                ],
               ),
             ],
           ),
@@ -391,16 +421,40 @@ class _ServiceHistoryScreenState extends State<ServiceHistoryScreen> {
               const SizedBox(height: 8),
               _infoRow(Icons.directions_car_outlined, vehicle),
               _infoRow(Icons.store_outlined, fullWorkshop),
-              const Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  'Tap to view repair & approvals →',
-                  style: TextStyle(
-                    color: _primaryBlue,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  if (status.toUpperCase() == 'COMPLETED' &&
+                      int.tryParse(repair['workshop_id']?.toString() ?? '') !=
+                          null)
+                    TextButton.icon(
+                      onPressed: () {
+                        final wid = int.parse(repair['workshop_id'].toString());
+                        WorkshopReviewsScreen.showLeaveReviewDialog(
+                          context,
+                          workshopId: wid,
+                          workshopName: workshop,
+                          repairJobId: repairId,
+                        );
+                      },
+                      icon: const Icon(
+                        Icons.star_outline_rounded,
+                        size: 16,
+                        color: Colors.amber,
+                      ),
+                      label: const Text('Leave a Review'),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  const Text(
+                    'Tap to view repair & approvals →',
+                    style: TextStyle(
+                      color: _primaryBlue,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
+                ],
               ),
             ],
           ),
