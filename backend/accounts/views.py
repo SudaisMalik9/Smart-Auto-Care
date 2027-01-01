@@ -63,7 +63,18 @@ class LogoutView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        Token.objects.filter(user=request.user).delete()
+        from notifications.models import DeviceToken
+
+        raw_device_token = (request.data.get("device_token") or "").strip()
+        with transaction.atomic():
+            Token.objects.filter(user=request.user).delete()
+            token_qs = DeviceToken.objects.filter(
+                user=request.user,
+                is_active=True,
+            )
+            if raw_device_token:
+                token_qs = token_qs.filter(token=raw_device_token)
+            token_qs.update(is_active=False, updated_at=timezone.now())
 
         return Response(
             {"message": "Logout successful."},

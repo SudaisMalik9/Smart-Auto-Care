@@ -75,7 +75,12 @@ class BranchStaffListCreateView(APIView):
             )
 
             if branch_id:
-                queryset = queryset.filter(branch_id=branch_id)
+                if not str(branch_id).isdigit():
+                    return Response(
+                        {"branch": "Branch ID must be a valid integer."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                queryset = queryset.filter(branch_id=int(branch_id))
 
         elif request.user.role == User.Role.MECHANIC:
             queryset = BranchStaff.objects.filter(
@@ -263,7 +268,12 @@ class MechanicInvitationListCreateView(APIView):
         branch_id = request.query_params.get("branch")
 
         if branch_id:
-            queryset = queryset.filter(branch_id=branch_id)
+            if not str(branch_id).isdigit():
+                return Response(
+                    {"branch": "Branch ID must be a valid integer."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            queryset = queryset.filter(branch_id=int(branch_id))
 
         status_filter = request.query_params.get("status")
 

@@ -211,7 +211,11 @@ class AppointmentListCreateView(APIView):
         status_filter = request.query_params.get("status")
 
         if branch_id:
-            queryset = queryset.filter(branch_id=branch_id)
+            if not str(branch_id).isdigit():
+                raise ValidationError(
+                    {"branch": "Branch ID must be a valid integer."}
+                )
+            queryset = queryset.filter(branch_id=int(branch_id))
 
         if status_filter:
             valid_statuses = Appointment.Status.values
@@ -722,12 +726,17 @@ class AppointmentAlternativeRespondView(APIView):
             ]
         )
 
+        decision_verb = (
+            "accepted"
+            if decision == "ACCEPT"
+            else "declined"
+        )
         record_status_change(
             appointment,
             previous_status,
             appointment.status,
             request.user,
-            note or f"Customer {decision.lower()}d proposed time.",
+            note or f"Customer {decision_verb} proposed time.",
         )
 
         create_notification(

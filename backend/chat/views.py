@@ -140,7 +140,11 @@ class ConversationListCreateView(APIView):
         conversations = get_user_conversations(request.user)
         branch_id = request.query_params.get("branch")
         if branch_id:
-            conversations = conversations.filter(branch_id=branch_id)
+            if not str(branch_id).isdigit():
+                raise ValidationError(
+                    {"branch": "Branch ID must be a valid integer."}
+                )
+            conversations = conversations.filter(branch_id=int(branch_id))
         serializer = ConversationSerializer(
             conversations,
             many=True,

@@ -1,5 +1,6 @@
 
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
@@ -45,8 +46,20 @@ class AssistanceRequestListCreateView(APIView):
                 customer__user=request.user
             )
         elif request.user.role == Role.MECHANIC:
+            mechanic_branch_ids = BranchStaff.objects.filter(
+                user=request.user,
+                position=BranchStaff.Position.MECHANIC,
+                is_active=True,
+                branch__is_active=True,
+                branch__workshop__is_active=True,
+            ).values_list("branch_id", flat=True)
             requests = AssistanceRequest.objects.filter(
-                mechanic__user=request.user
+                Q(mechanic__user=request.user)
+                | Q(
+                    status=AssistanceRequest.Status.REQUESTED,
+                    mechanic__isnull=True,
+                    branch_id__in=mechanic_branch_ids,
+                )
             )
         elif request.user.role == Role.WORKSHOP_OWNER:
             requests = AssistanceRequest.objects.filter(
@@ -63,7 +76,11 @@ class AssistanceRequestListCreateView(APIView):
 
         branch_id = request.query_params.get("branch")
         if branch_id:
-            requests = requests.filter(branch_id=branch_id)
+            if not str(branch_id).isdigit():
+                raise ValidationError(
+                    {"branch": "Branch ID must be a valid integer."}
+                )
+            requests = requests.filter(branch_id=int(branch_id))
 
         serializer = AssistanceRequestSerializer(requests, many=True)
         return Response(serializer.data)
@@ -103,8 +120,20 @@ class AssistanceRequestDetailView(APIView):
                 customer__user=request.user
             )
         elif request.user.role == Role.MECHANIC:
+            mechanic_branch_ids = BranchStaff.objects.filter(
+                user=request.user,
+                position=BranchStaff.Position.MECHANIC,
+                is_active=True,
+                branch__is_active=True,
+                branch__workshop__is_active=True,
+            ).values_list("branch_id", flat=True)
             queryset = AssistanceRequest.objects.filter(
-                mechanic__user=request.user
+                Q(mechanic__user=request.user)
+                | Q(
+                    status=AssistanceRequest.Status.REQUESTED,
+                    mechanic__isnull=True,
+                    branch_id__in=mechanic_branch_ids,
+                )
             )
         elif request.user.role == Role.WORKSHOP_OWNER:
             queryset = AssistanceRequest.objects.filter(
@@ -137,12 +166,12 @@ class AvailableMechanicsView(APIView):
 
         branch_id = request.query_params.get("branch")
 
-        if not branch_id:
-            raise ValidationError({"branch": "Branch ID is required."})
+        if not branch_id or not str(branch_id).isdigit():
+            raise ValidationError({"branch": "A valid branch ID is required."})
 
         branch = get_object_or_404(
             WorkshopBranch,
-            pk=branch_id,
+            pk=int(branch_id),
             is_active=True,
             workshop__is_active=True,
         )

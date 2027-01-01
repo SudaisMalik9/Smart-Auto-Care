@@ -232,7 +232,12 @@ class RepairJobListCreateView(APIView):
         status_filter = request.query_params.get("status")
 
         if branch_id:
-            queryset = queryset.filter(branch_id=branch_id)
+            if not str(branch_id).isdigit():
+                return Response(
+                    {"branch": "Branch ID must be a valid integer."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            queryset = queryset.filter(branch_id=int(branch_id))
 
         if status_filter:
             valid_statuses = [
@@ -546,6 +551,25 @@ class RepairJobStatusView(APIView):
             )
 
             if new_status == RepairJob.Status.COMPLETED:
+                appointment = repair_job.appointment
+                if appointment and appointment.status not in (
+                    Appointment.Status.COMPLETED,
+                    Appointment.Status.CANCELLED,
+                    Appointment.Status.REJECTED,
+                ):
+                    from appointments.models import AppointmentStatusHistory
+
+                    prev_appt_status = appointment.status
+                    appointment.status = Appointment.Status.COMPLETED
+                    appointment.save(update_fields=["status", "updated_at"])
+                    AppointmentStatusHistory.objects.create(
+                        appointment=appointment,
+                        previous_status=prev_appt_status,
+                        new_status=Appointment.Status.COMPLETED,
+                        changed_by=request.user,
+                        note="Automatically completed when linked repair job completed.",
+                    )
+
                 if (
                     parsed_mileage is not None
                     and parsed_mileage > repair_job.vehicle.current_mileage

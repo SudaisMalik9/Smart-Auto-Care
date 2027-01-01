@@ -268,6 +268,16 @@ class WorkshopListCreateView(generics.ListCreateAPIView):
         ).order_by("name")
 
     def perform_create(self, serializer):
+        suspended_workshops = Workshop.objects.filter(
+            owner=self.request.user,
+            is_suspended=True,
+        )
+        for ws in suspended_workshops:
+            ws.refresh_suspension_status()
+            if ws.is_suspended:
+                raise PermissionDenied(
+                    "Your workshop account is currently suspended. Resolve your suspension before creating a new workshop."
+                )
         serializer.save(owner=self.request.user)
 
 
@@ -311,6 +321,11 @@ class WorkshopBranchListCreateView(generics.ListCreateAPIView):
     @transaction.atomic
     def perform_create(self, serializer):
         workshop = self.get_workshop()
+        workshop.refresh_suspension_status()
+        if workshop.is_suspended:
+            raise PermissionDenied(
+                "This workshop is currently suspended and cannot add new branches."
+            )
 
         first_branch = not WorkshopBranch.objects.filter(
             workshop=workshop
