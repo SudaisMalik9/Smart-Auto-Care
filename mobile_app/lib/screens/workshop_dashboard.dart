@@ -31,6 +31,7 @@ class WorkshopDashboard extends StatefulWidget {
 
 class _WorkshopDashboardState extends State<WorkshopDashboard> {
   int _selectedIndex = 0;
+  bool _chatTabVisited = false;
 
   bool _isLoading = true;
   String? _error;
@@ -533,23 +534,25 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
   Future<void> _loadBranchData() async {
     if (selectedBranch == null) return;
 
-    try {
-      final results = await Future.wait([
-        WorkshopService.getServices(branchId),
-        WorkshopService.getDepartments(branchId),
-      ]);
-
-      if (!mounted) return;
-
-      setState(() {
-        services = results[0];
-        departments = results[1];
-      });
-    } catch (e) {
-      _message('Could not load branch information: $e');
-    }
-
-    await Future.wait([_loadAppointments(), _loadRepairJobs()]);
+    await Future.wait([
+      () async {
+        try {
+          final results = await Future.wait([
+            WorkshopService.getServices(branchId),
+            WorkshopService.getDepartments(branchId),
+          ]);
+          if (!mounted) return;
+          setState(() {
+            services = results[0];
+            departments = results[1];
+          });
+        } catch (e) {
+          _message('Could not load branch information: $e');
+        }
+      }(),
+      _loadAppointments(),
+      _loadRepairJobs(),
+    ]);
   }
 
   Future<void> _loadAppointments() async {
@@ -1284,7 +1287,7 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
       _buildBookingsPage(),
       _buildJobsPage(),
       _buildServicesPage(),
-      const WorkshopChatScreen(),
+      _chatTabVisited ? const WorkshopChatScreen() : const SizedBox.shrink(),
       _buildProfilePage(),
     ];
 
@@ -1430,7 +1433,10 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
         backgroundColor: Colors.white,
         indicatorColor: const Color(0xFFE7F0FF),
         onDestinationSelected: (index) {
-          setState(() => _selectedIndex = index);
+          setState(() {
+            _selectedIndex = index;
+            if (index == 4) _chatTabVisited = true;
+          });
         },
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
@@ -2771,7 +2777,7 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
                   ),
                 ),
                 Text(
-                  '${service['estimated_duration_minutes'] ?? '-'} minutes â€¢ $departmentName',
+                  '${service['estimated_duration_minutes'] ?? '-'} minutes • $departmentName',
                   style: const TextStyle(fontSize: 11, color: Colors.blueGrey),
                 ),
               ],

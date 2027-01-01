@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api_config.dart';
@@ -42,8 +44,10 @@ class AuthService {
       authToken: token,
     );
 
-    // Best-effort FCM device registration; never blocks login.
-    await PushNotificationService.syncDeviceToken().catchError((_) => null);
+    // Fire-and-forget FCM registration so login never blocks on Firebase.
+    unawaited(
+      PushNotificationService.syncDeviceToken().catchError((_) => null),
+    );
 
     return Map<String, dynamic>.from(response['user']);
   }
@@ -132,16 +136,16 @@ class AuthService {
 
     final response = await ApiService.get(ApiConfig.profile);
 
-    await PushNotificationService.syncDeviceToken().catchError((_) => null);
+    unawaited(
+      PushNotificationService.syncDeviceToken().catchError((_) => null),
+    );
 
     return Map<String, dynamic>.from(response);
   }
 
-  // Get the currently authenticated user's profile.
+  // Get the currently authenticated user's profile without blocking on FCM sync.
   static Future<Map<String, dynamic>> getProfile() async {
     final response = await ApiService.get(ApiConfig.profile);
-
-    await PushNotificationService.syncDeviceToken().catchError((_) => null);
 
     return Map<String, dynamic>.from(response);
   }

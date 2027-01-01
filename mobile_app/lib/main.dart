@@ -1,11 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     hide GlobalCupertinoLocalizations, GlobalMaterialLocalizations;
 
-import 'screens/admin_dashboard.dart';
 import 'screens/branch_manager_dashboard.dart';
 import 'screens/branch_manager_invite_screen.dart';
-import 'screens/driver_dashboard.dart';
 import 'screens/login_screen.dart';
 import 'screens/add_vehicle_screen.dart';
 import 'screens/mechanic_dashboard.dart';
@@ -21,9 +21,13 @@ import 'widgets/server_url_dialog.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await ApiConfig.loadSavedBaseUrl();
-  await PushNotificationService.syncNativeSession(baseUrl: ApiConfig.baseUrl);
   runApp(const SmartAutoCareApp());
+  unawaited(
+    ApiConfig.loadSavedBaseUrl().then(
+      (_) =>
+          PushNotificationService.syncNativeSession(baseUrl: ApiConfig.baseUrl),
+    ),
+  );
 }
 
 class SmartAutoCareApp extends StatelessWidget {
@@ -122,12 +126,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 : null,
           );
           break;
-        case 'DRIVER':
-          destination = const DriverDashboard();
-          break;
         case 'ADMIN':
-          destination = const AdminDashboard();
-          break;
+          // Admin management is served on the Web Admin Portal.
+          await AuthService.logout();
+          return;
       }
 
       if (destination != null && mounted) {
