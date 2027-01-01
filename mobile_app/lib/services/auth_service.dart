@@ -123,11 +123,23 @@ class AuthService {
     }
   }
 
+  // Build the POST /api/auth/logout/ payload, including device_token when available.
+  static Map<String, dynamic> buildLogoutPayload({String? deviceToken}) {
+    final trimmed = deviceToken?.trim();
+    if (trimmed != null && trimmed.isNotEmpty) {
+      return {'device_token': trimmed};
+    }
+    return <String, dynamic>{};
+  }
+
   // Logout, deactivate any registered push token, and clear local auth token.
   static Future<void> logout() async {
     try {
       if (ApiService.authToken != null) {
-        final pushToken = await _storage.read(key: _pushTokenKey);
+        String? pushToken = await _storage.read(key: _pushTokenKey);
+        if (pushToken == null || pushToken.trim().isEmpty) {
+          pushToken = await PushNotificationService.getCurrentToken();
+        }
         final pushPlatform = await _storage.read(key: _pushPlatformKey);
         if (pushToken != null &&
             pushToken.isNotEmpty &&
@@ -142,7 +154,14 @@ class AuthService {
             // Do not block logout if push deactivation fails.
           }
         }
-        await ApiService.post(ApiConfig.logout, {});
+        try {
+          await ApiService.post(
+            ApiConfig.logout,
+            buildLogoutPayload(deviceToken: pushToken),
+          );
+        } catch (_) {
+          // Always complete local logout even if network or token already failed.
+        }
       }
     } finally {
       await _storage.delete(key: _tokenKey);
