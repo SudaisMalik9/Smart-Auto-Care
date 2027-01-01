@@ -1,6 +1,7 @@
 
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.password_validation import validate_password
+from django.db.models import Avg
 from rest_framework import serializers
 
 from accounts.models import User
@@ -16,6 +17,7 @@ from .models import (
     WorkshopService,
     BranchManagerInvitation,
     BranchRegistrationApplication,
+    WorkshopReview,
 )
 
 
@@ -417,6 +419,8 @@ class PublicWorkshopBranchDetailSerializer(PublicWorkshopBranchSummarySerializer
 
 class PublicWorkshopListSerializer(serializers.ModelSerializer):
     branches = serializers.SerializerMethodField()
+    average_rating = serializers.SerializerMethodField()
+    review_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Workshop
@@ -426,9 +430,23 @@ class PublicWorkshopListSerializer(serializers.ModelSerializer):
             "description",
             "email",
             "phone",
+            "average_rating",
+            "review_count",
             "branches",
         ]
         read_only_fields = fields
+
+    def get_average_rating(self, obj):
+        avg = getattr(obj, "annotated_avg_rating", None)
+        if avg is None and not hasattr(obj, "annotated_avg_rating"):
+            avg = obj.reviews.aggregate(avg=Avg("rating"))["avg"]
+        return round(float(avg), 2) if avg is not None else None
+
+    def get_review_count(self, obj):
+        cnt = getattr(obj, "annotated_review_count", None)
+        if cnt is None and not hasattr(obj, "annotated_review_count"):
+            cnt = obj.reviews.count()
+        return int(cnt or 0)
 
     def get_branches(self, obj):
         branches = (
@@ -441,6 +459,8 @@ class PublicWorkshopListSerializer(serializers.ModelSerializer):
 
 class PublicWorkshopDetailSerializer(serializers.ModelSerializer):
     branches = serializers.SerializerMethodField()
+    average_rating = serializers.SerializerMethodField()
+    review_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Workshop
@@ -450,9 +470,23 @@ class PublicWorkshopDetailSerializer(serializers.ModelSerializer):
             "description",
             "email",
             "phone",
+            "average_rating",
+            "review_count",
             "branches",
         ]
         read_only_fields = fields
+
+    def get_average_rating(self, obj):
+        avg = getattr(obj, "annotated_avg_rating", None)
+        if avg is None and not hasattr(obj, "annotated_avg_rating"):
+            avg = obj.reviews.aggregate(avg=Avg("rating"))["avg"]
+        return round(float(avg), 2) if avg is not None else None
+
+    def get_review_count(self, obj):
+        cnt = getattr(obj, "annotated_review_count", None)
+        if cnt is None and not hasattr(obj, "annotated_review_count"):
+            cnt = obj.reviews.count()
+        return int(cnt or 0)
 
     def get_branches(self, obj):
         branches = (
@@ -1117,3 +1151,61 @@ class BranchRegistrationApplicationReviewSerializer(serializers.ModelSerializer)
                     {"admin_note": "A rejection reason is required."}
                 )
         return attrs
+
+
+class WorkshopReviewSerializer(serializers.ModelSerializer):
+    workshop_name = serializers.CharField(source="workshop.name", read_only=True)
+    branch_name = serializers.CharField(
+        source="branch.name",
+        read_only=True,
+        default="",
+    )
+    customer_username = serializers.CharField(
+        source="customer.user.username",
+        read_only=True,
+    )
+    customer_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = WorkshopReview
+        fields = [
+            "id",
+            "workshop",
+            "workshop_name",
+            "branch",
+            "branch_name",
+            "customer",
+            "customer_username",
+            "customer_name",
+            "appointment",
+            "repair_job",
+            "rating",
+            "comment",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "workshop",
+            "workshop_name",
+            "branch_name",
+            "customer",
+            "customer_username",
+            "customer_name",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_customer_name(self, obj):
+        user = obj.customer.user
+        return user.get_full_name().strip() or user.username
+
+    def validate_rating(self, value):
+        if value < 1 or value > 5:
+            raise serializers.ValidationError(
+                "Rating must be an integer between 1 and 5."
+            )
+        return value
+
+    def validate_comment(self, value):
+        return (value or "").strip()

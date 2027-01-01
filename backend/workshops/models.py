@@ -5,7 +5,11 @@ from pathlib import Path
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import FileExtensionValidator
+from django.core.validators import (
+    FileExtensionValidator,
+    MaxValueValidator,
+    MinValueValidator,
+)
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
@@ -601,3 +605,65 @@ class BranchRegistrationApplication(models.Model):
 
     def __str__(self):
         return f"Branch Application: {self.workshop.name} - {self.name} ({self.status})"
+
+
+class WorkshopReview(models.Model):
+    """
+    Verified customer review and 1-5 star rating for a workshop (and optional branch),
+    tied to a completed Appointment or RepairJob to guarantee genuine service eligibility
+    and prevent duplicate reviews for the same service experience.
+    """
+
+    workshop = models.ForeignKey(
+        Workshop,
+        on_delete=models.CASCADE,
+        related_name="reviews",
+    )
+    branch = models.ForeignKey(
+        WorkshopBranch,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviews",
+    )
+    customer = models.ForeignKey(
+        "customers.CustomerProfile",
+        on_delete=models.CASCADE,
+        related_name="workshop_reviews",
+    )
+    appointment = models.OneToOneField(
+        "appointments.Appointment",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="review",
+    )
+    repair_job = models.OneToOneField(
+        "repairs.RepairJob",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="review",
+    )
+    rating = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(5)]
+    )
+    comment = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["workshop", "-created_at"],
+                name="ws_review_ws_created_idx",
+            ),
+            models.Index(
+                fields=["branch", "-created_at"],
+                name="ws_review_br_created_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.workshop.name} - {self.rating}/5 by {self.customer.user.username}"

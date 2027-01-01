@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timedelta
 
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Avg, Count, Prefetch, Q
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from django.http import FileResponse
@@ -45,6 +45,7 @@ from .models import (
     WorkshopService,
     BranchManagerInvitation,
     BranchRegistrationApplication,
+    WorkshopReview,
 )
 
 from .serializers import (
@@ -72,6 +73,7 @@ from .serializers import (
     BranchManagerInvitationReviewSerializer,
     BranchRegistrationApplicationSerializer,
     BranchRegistrationApplicationReviewSerializer,
+    WorkshopReviewSerializer,
 )
 
 
@@ -2314,3 +2316,307 @@ class AdminBranchRegistrationDocumentView(APIView):
             as_attachment=True,
             filename=application.branch_document.name.split("/")[-1],
         )
+
+
+# -------------------------------------------------
+# WORKSHOP REVIEWS & RATINGS
+# -------------------------------------------------
+
+
+class WorkshopReviewListCreateView(APIView):
+    """
+    GET  /api/workshops/<workshop_pk>/reviews/
+    GET  /api/workshops/public/<workshop_pk>/reviews/
+    POST /api/workshops/<workshop_pk>/reviews/
+
+    Publicly readable workshop ratings summary + reviews.
+    Creation is restricted to authenticated CUSTOMER users with a genuine
+    completed Appointment or completed RepairJob at this workshop that has not
+    already been reviewed.
+    """
+
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [AllowAny()]
+        return [IsAuthenticated()]
+
+    def _get_workshop(self, workshop_pk):
+        return get_object_or_404(
+            Workshop.objects.select_related("owner"),
+            pk=workshop_pk,
+            is_active=True,
+        )
+
+    def get(self, request, workshop_pk):
+        workshop = self._get_workshop(workshop_pk)
+        reviews_qs = WorkshopReview.objects.filter(
+            workshop=workshop
+        ).select_related(
+            "workshop",
+            "branch",
+            "customer",
+            "customer__user",
+        )
+        branch_id = request.query_params.get("branch")
+        if branch_id:
+            if not str(branch_id).isdigit():
+                raise ValidationError(
+                    {"branch": "Branch ID must be a valid integer."}
+                )
+            reviews_qs = reviews_qs.filter(branch_id=int(branch_id))
+
+        stats = reviews_qs.aggregate(
+            avg_rating=Avg("rating"),
+            review_count=Count("id"),
+        )
+        avg_val = stats["avg_rating"]
+        return Response(
+            {
+                "workshop_id": workshop.id,
+                "workshop_name": workshop.name,
+                "average_rating": (
+                    round(float(avg_val), 2) if avg_val is not None else None
+                ),
+                "review_count": int(stats["review_count"] or 0),
+                "reviews": WorkshopReviewSerializer(reviews_qs, many=True).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    @transaction.atomic
+    def post(self, request, workshop_pk):
+        if request.user.role != User.Role.CUSTOMER:
+            raise PermissionDenied("Only customers can submit workshop reviews.")
+
+        from appointments.models import Appointment
+        from customers.models import CustomerProfile
+        from repairs.models import RepairJob
+
+        customer = CustomerProfile.objects.filter(user=request.user).first()
+        if customer is None:
+            raise PermissionDenied("Customer profile not found.")
+
+        workshop = self._get_workshop(workshop_pk)
+        serializer = WorkshopReviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        appointment = serializer.validated_data.get("appointment")
+        repair_job = serializer.validated_data.get("repair_job")
+        branch = serializer.validated_data.get("branch")
+
+        if appointment is not None:
+            if (
+                appointment.customer_id != customer.id
+                or appointment.branch.workshop_id != workshop.id
+            ):
+                raise PermissionDenied(
+                    "You can only review your own completed service at this workshop."
+                )
+            if appointment.status != Appointment.Status.COMPLETED:
+                raise ValidationError(
+                    {
+                        "appointment": (
+                            "Only completed appointments are eligible for a review."
+                        )
+                    }
+                )
+            if WorkshopReview.objects.filter(appointment=appointment).exists():
+                raise ValidationError(
+                    {
+                        "appointment": (
+                            "You have already submitted a review for this appointment."
+                        )
+                    }
+                )
+            branch = branch or appointment.branch
+
+        if repair_job is not None:
+            if (
+                repair_job.customer_id != customer.id
+                or repair_job.branch.workshop_id != workshop.id
+            ):
+                raise PermissionDenied(
+                    "You can only review your own completed repair at this workshop."
+                )
+            if repair_job.status != RepairJob.Status.COMPLETED:
+                raise ValidationError(
+                    {
+                        "repair_job": (
+                            "Only completed repair jobs are eligible for a review."
+                        )
+                    }
+                )
+            if WorkshopReview.objects.filter(repair_job=repair_job).exists():
+                raise ValidationError(
+                    {
+                        "repair_job": (
+                            "You have already submitted a review for this repair job."
+                        )
+                    }
+                )
+            branch = branch or repair_job.branch
+            if appointment is None and repair_job.appointment_id:
+                if not WorkshopReview.objects.filter(
+                    appointment_id=repair_job.appointment_id
+                ).exists():
+                    appointment = repair_job.appointment
+
+        if appointment is None and repair_job is None:
+            eligible_job = (
+                RepairJob.objects.filter(
+                    customer=customer,
+                    branch__workshop=workshop,
+                    status=RepairJob.Status.COMPLETED,
+                    review__isnull=True,
+                )
+                .select_related("branch", "appointment")
+                .order_by("-completed_at", "-created_at")
+                .first()
+            )
+            if eligible_job is not None:
+                repair_job = eligible_job
+                branch = branch or eligible_job.branch
+                if (
+                    eligible_job.appointment_id
+                    and not WorkshopReview.objects.filter(
+                        appointment_id=eligible_job.appointment_id
+                    ).exists()
+                ):
+                    appointment = eligible_job.appointment
+            else:
+                eligible_appt = (
+                    Appointment.objects.filter(
+                        customer=customer,
+                        branch__workshop=workshop,
+                        status=Appointment.Status.COMPLETED,
+                        review__isnull=True,
+                    )
+                    .select_related("branch")
+                    .order_by("-updated_at", "-created_at")
+                    .first()
+                )
+                if eligible_appt is not None:
+                    appointment = eligible_appt
+                    branch = branch or eligible_appt.branch
+                else:
+                    raise PermissionDenied(
+                        "Only customers with a completed, unreviewed service at this "
+                        "workshop can submit a review."
+                    )
+
+        if branch is not None and branch.workshop_id != workshop.id:
+            raise ValidationError(
+                {"branch": "Selected branch does not belong to this workshop."}
+            )
+
+        review = serializer.save(
+            workshop=workshop,
+            branch=branch,
+            customer=customer,
+            appointment=appointment,
+            repair_job=repair_job,
+        )
+
+        create_notification(
+            recipient=workshop.owner,
+            notification_type=Notification.NotificationType.WORKSHOP,
+            title="New workshop review received",
+            message=(
+                f"{request.user.username} rated {workshop.name} "
+                f"{review.rating}/5 stars."
+            ),
+            related_url=f"/workshops/{workshop.id}/reviews/",
+            send_push=True,
+            send_email=False,
+        )
+        if (
+            branch is not None
+            and branch.manager_id
+            and branch.manager_id != workshop.owner_id
+            and branch.manager.is_active
+        ):
+            create_notification(
+                recipient=branch.manager,
+                notification_type=Notification.NotificationType.WORKSHOP,
+                title="New branch review received",
+                message=(
+                    f"{request.user.username} rated {branch.name} "
+                    f"{review.rating}/5 stars."
+                ),
+                related_url=f"/workshops/{workshop.id}/reviews/",
+                send_push=True,
+                send_email=False,
+            )
+
+        return Response(
+            WorkshopReviewSerializer(review).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class WorkshopReviewDetailView(APIView):
+    """
+    GET    /api/workshops/reviews/<pk>/  — Publicly readable
+    PATCH  /api/workshops/reviews/<pk>/  — Author customer only (rating/comment)
+    DELETE /api/workshops/reviews/<pk>/  — Author customer or Admin only
+    """
+
+    def get_permissions(self):
+        if self.request.method == "GET":
+            return [AllowAny()]
+        return [IsAuthenticated()]
+
+    def _get_review(self, pk):
+        return get_object_or_404(
+            WorkshopReview.objects.select_related(
+                "workshop",
+                "branch",
+                "customer",
+                "customer__user",
+            ),
+            pk=pk,
+        )
+
+    def get(self, request, pk):
+        review = self._get_review(pk)
+        return Response(WorkshopReviewSerializer(review).data)
+
+    @transaction.atomic
+    def patch(self, request, pk):
+        review = self._get_review(pk)
+        if (
+            request.user.role != User.Role.CUSTOMER
+            or review.customer.user_id != request.user.id
+        ):
+            raise PermissionDenied(
+                "Only the customer who wrote this review can edit it."
+            )
+        allowed_fields = {"rating", "comment"}
+        payload = {
+            key: value
+            for key, value in request.data.items()
+            if key in allowed_fields
+        }
+        serializer = WorkshopReviewSerializer(
+            review,
+            data=payload,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+        updated = serializer.save()
+        return Response(WorkshopReviewSerializer(updated).data)
+
+    @transaction.atomic
+    def delete(self, request, pk):
+        review = self._get_review(pk)
+        is_author = (
+            request.user.role == User.Role.CUSTOMER
+            and review.customer.user_id == request.user.id
+        )
+        is_admin = request.user.role == User.Role.ADMIN
+        if not (is_author or is_admin):
+            raise PermissionDenied(
+                "Only the review author or an Admin can delete this review."
+            )
+        review.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
