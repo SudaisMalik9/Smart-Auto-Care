@@ -3,9 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/auth_service.dart';
 import '../widgets/server_url_dialog.dart';
 import 'vehicle_owner_dashboard.dart';
-import 'driver_dashboard.dart';
 import 'workshop_dashboard.dart';
-import 'admin_dashboard.dart';
 import 'branch_manager_dashboard.dart';
 import 'branch_manager_invite_screen.dart';
 import 'mechanic_dashboard.dart';
@@ -67,13 +65,6 @@ class _LoginScreenState extends State<LoginScreen> {
           );
           break;
 
-        case 'DRIVER':
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => const DriverDashboard()),
-          );
-          break;
-
         case 'WORKSHOP_OWNER':
           Navigator.pushReplacement(
             context,
@@ -82,9 +73,15 @@ class _LoginScreenState extends State<LoginScreen> {
           break;
 
         case 'ADMIN':
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => const AdminDashboard()),
+          await AuthService.logout();
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Admin accounts are managed on the Smart Auto Care Web Admin Portal.',
+              ),
+              duration: Duration(seconds: 5),
+            ),
           );
           break;
 

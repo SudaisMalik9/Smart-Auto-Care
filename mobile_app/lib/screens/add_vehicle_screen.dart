@@ -415,9 +415,8 @@ class _AddVehicleScreenState extends State<AddVehicleScreen> {
                     const SizedBox(height: 20),
 
                     const Text(
-                      'Vehicle details are saved to your customer account. '
-                      'Vehicle type and mileage are not yet stored by '
-                      'the current backend.',
+                      'Vehicle details, type, and current service mileage are '
+                      'saved to your customer account.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Colors.blueGrey,

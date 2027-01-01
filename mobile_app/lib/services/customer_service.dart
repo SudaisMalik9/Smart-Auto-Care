@@ -29,13 +29,16 @@ class CustomerService {
   // Get vehicles belonging to the logged-in customer.
   static Future<List<Map<String, dynamic>>> getVehicles() async {
     final response = await ApiService.get(ApiConfig.customerVehicles);
+    final dynamic data = response is Map && response['results'] is List
+        ? response['results']
+        : response;
 
-    if (response is! List) {
+    if (data is! List) {
       throw Exception('Invalid vehicles response from server.');
     }
 
-    return response
-        .map((vehicle) => Map<String, dynamic>.from(vehicle))
+    return data
+        .map((vehicle) => Map<String, dynamic>.from(vehicle as Map))
         .toList();
   }
 
@@ -107,5 +110,56 @@ class CustomerService {
   // Remove a vehicle from the logged-in customer's account.
   static Future<void> deleteVehicle(int vehicleId) async {
     await ApiService.delete('${ApiConfig.customerVehicles}$vehicleId/delete/');
+  }
+
+  // List service / oil-change records for a vehicle.
+  static Future<List<Map<String, dynamic>>> getVehicleServiceRecords(
+    int vehicleId, {
+    String? serviceType,
+  }) async {
+    final baseUrl = '${ApiConfig.customerVehicles}$vehicleId/service-records/';
+    final uri = serviceType != null && serviceType.isNotEmpty
+        ? Uri.parse(baseUrl)
+              .replace(queryParameters: {'service_type': serviceType})
+        : Uri.parse(baseUrl);
+    final response = await ApiService.get(uri.toString());
+    final dynamic data = response is Map && response['results'] is List
+        ? response['results']
+        : response;
+    if (data is! List) {
+      throw Exception('Invalid service records response from server.');
+    }
+    return data.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+  }
+
+  // Create a vehicle service / oil-change record.
+  static Future<Map<String, dynamic>> createVehicleServiceRecord(
+    int vehicleId,
+    Map<String, dynamic> payload,
+  ) async {
+    final response = await ApiService.post(
+      '${ApiConfig.customerVehicles}$vehicleId/service-records/',
+      payload,
+    );
+    return Map<String, dynamic>.from(response as Map);
+  }
+
+  // Update an existing vehicle service record.
+  static Future<Map<String, dynamic>> updateServiceRecord(
+    int recordId,
+    Map<String, dynamic> payload,
+  ) async {
+    final response = await ApiService.patch(
+      '${ApiConfig.baseUrl}customers/service-records/$recordId/',
+      payload,
+    );
+    return Map<String, dynamic>.from(response as Map);
+  }
+
+  // Delete an existing vehicle service record.
+  static Future<void> deleteServiceRecord(int recordId) async {
+    await ApiService.delete(
+      '${ApiConfig.baseUrl}customers/service-records/$recordId/',
+    );
   }
 }

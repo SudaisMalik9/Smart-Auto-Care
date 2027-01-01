@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/customer_service.dart';
+import 'vehicle_service_records_screen.dart';
 
 const Color myVehiclesBlue = Color(0xFF1565C0);
 const Color myVehiclesNavy = Color(0xFF102A43);
@@ -362,7 +363,14 @@ class _MyVehiclesScreenState extends State<MyVehiclesScreen> {
         vehicle['vehicle_type']?.toString() ??
         vehicle['type']?.toString() ??
         '';
-    final mileage = vehicle['current_mileage'] ?? vehicle['mileage'];
+    final mileage =
+        vehicle['service_mileage_km'] ??
+        vehicle['current_mileage'] ??
+        vehicle['mileage'];
+    final lastOil = vehicle['last_oil_change'] is Map
+        ? Map<String, dynamic>.from(vehicle['last_oil_change'] as Map)
+        : null;
+    final vehicleId = int.tryParse(vehicle['id']?.toString() ?? '');
 
     return Card(
       color: Colors.white,
@@ -437,6 +445,40 @@ class _MyVehiclesScreenState extends State<MyVehiclesScreen> {
                 if (color.isNotEmpty) _badge(color),
               ],
             ),
+            if (lastOil != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Last Oil Change: ${lastOil['oil_changed_date'] ?? ''} '
+                '(${lastOil['oil_change_mileage_km'] ?? ''} km)'
+                '${lastOil['next_oil_change_mileage_km'] != null ? ' • Next: ${lastOil['next_oil_change_mileage_km']} km' : ''}',
+                style: const TextStyle(fontSize: 12, color: Colors.blueGrey),
+              ),
+            ],
+            if (vehicleId != null) ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => VehicleServiceRecordsScreen(
+                          vehicleId: vehicleId,
+                          vehicleLabel: '$make $model'.trim(),
+                        ),
+                      ),
+                    ).then((_) {
+                      if (mounted && widget.initialVehicles == null) {
+                        _loadVehicles();
+                      }
+                    });
+                  },
+                  icon: const Icon(Icons.oil_barrel_outlined, size: 17),
+                  label: const Text('Oil & Service Records'),
+                ),
+              ),
+            ],
           ],
         ),
       ),

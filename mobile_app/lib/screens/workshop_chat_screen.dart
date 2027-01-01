@@ -4,7 +4,14 @@ import '../services/chat_service.dart';
 import 'chat_conversation_screen.dart';
 
 class WorkshopChatScreen extends StatefulWidget {
-  const WorkshopChatScreen({super.key});
+  const WorkshopChatScreen({
+    super.key,
+    this.showAppBar = false,
+    this.initialConversations,
+  });
+
+  final bool showAppBar;
+  final List<Map<String, dynamic>>? initialConversations;
 
   @override
   State<WorkshopChatScreen> createState() => _WorkshopChatScreenState();
@@ -19,7 +26,14 @@ class _WorkshopChatScreenState extends State<WorkshopChatScreen> {
   @override
   void initState() {
     super.initState();
-    _loadConversations();
+    if (widget.initialConversations != null) {
+      _conversations = widget.initialConversations!
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+      _isLoading = false;
+    } else {
+      _loadConversations();
+    }
   }
 
   Future<void> _loadConversations() async {
@@ -171,36 +185,37 @@ class _WorkshopChatScreenState extends State<WorkshopChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final content = Container(
       color: const Color(0xFFF5F7FB),
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Customer Chats',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF102A43),
+          if (!widget.showAppBar) ...[
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Customer Chats',
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF102A43),
+                    ),
                   ),
                 ),
-              ),
-              IconButton(
-                onPressed: _loadConversations,
-                icon: const Icon(
-                  Icons.refresh_rounded,
-                  color: Color(0xFF1565C0),
+                IconButton(
+                  onPressed: _loadConversations,
+                  icon: const Icon(
+                    Icons.refresh_rounded,
+                    color: Color(0xFF1565C0),
+                  ),
+                  tooltip: 'Refresh chats',
                 ),
-                tooltip: 'Refresh chats',
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 6),
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
 
           const Text(
             'View customer conversations and respond to enquiries.',
@@ -274,6 +289,34 @@ class _WorkshopChatScreenState extends State<WorkshopChatScreen> {
           ),
         ],
       ),
+    );
+
+    if (!widget.showAppBar) {
+      return content;
+    }
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF5F7FB),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF102A43),
+        elevation: 0,
+        title: const Text(
+          'Customer Chats',
+          style: TextStyle(
+            color: Color(0xFF102A43),
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        actions: [
+          IconButton(
+            onPressed: _loadConversations,
+            icon: const Icon(Icons.refresh_rounded, color: Color(0xFF1565C0)),
+            tooltip: 'Refresh chats',
+          ),
+        ],
+      ),
+      body: content,
     );
   }
 }

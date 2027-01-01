@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api_config.dart';
@@ -42,8 +44,10 @@ class AuthService {
       authToken: token,
     );
 
-    // Best-effort FCM device registration; never blocks login.
-    await PushNotificationService.syncDeviceToken().catchError((_) => null);
+    // Fire-and-forget FCM registration so login never blocks on Firebase.
+    unawaited(
+      PushNotificationService.syncDeviceToken().catchError((_) => null),
+    );
 
     return Map<String, dynamic>.from(response['user']);
   }
@@ -70,6 +74,51 @@ class AuthService {
     return Map<String, dynamic>.from(response);
   }
 
+  // Step 1: Request a 6-digit password reset OTP via email.
+  static Future<Map<String, dynamic>> requestPasswordResetOtp(
+    String email,
+  ) async {
+    await ApiConfig.ensureFreshBaseUrl();
+    final response = await ApiService.post(
+      '${ApiConfig.baseUrl}auth/password-reset/request-otp/',
+      {'email': email.trim()},
+    );
+    return Map<String, dynamic>.from(response as Map);
+  }
+
+  // Step 2: Verify the 6-digit OTP and receive a single-use reset_token.
+  static Future<Map<String, dynamic>> verifyPasswordResetOtp({
+    required String email,
+    required String otp,
+  }) async {
+    await ApiConfig.ensureFreshBaseUrl();
+    final response = await ApiService.post(
+      '${ApiConfig.baseUrl}auth/password-reset/verify-otp/',
+      {'email': email.trim(), 'otp': otp.trim()},
+    );
+    return Map<String, dynamic>.from(response as Map);
+  }
+
+  // Step 3: Confirm the new password using the verified reset_token.
+  static Future<Map<String, dynamic>> confirmPasswordReset({
+    required String email,
+    required String resetToken,
+    required String newPassword,
+    required String newPasswordConfirm,
+  }) async {
+    await ApiConfig.ensureFreshBaseUrl();
+    final response = await ApiService.post(
+      '${ApiConfig.baseUrl}auth/password-reset/confirm/',
+      {
+        'email': email.trim(),
+        'reset_token': resetToken,
+        'new_password': newPassword,
+        'new_password_confirm': newPasswordConfirm,
+      },
+    );
+    return Map<String, dynamic>.from(response as Map);
+  }
+
   // Restore an existing login session.
   static Future<Map<String, dynamic>?> restoreSession() async {
     final token = await _storage.read(key: _tokenKey);
@@ -87,16 +136,16 @@ class AuthService {
 
     final response = await ApiService.get(ApiConfig.profile);
 
-    await PushNotificationService.syncDeviceToken().catchError((_) => null);
+    unawaited(
+      PushNotificationService.syncDeviceToken().catchError((_) => null),
+    );
 
     return Map<String, dynamic>.from(response);
   }
 
-  // Get the currently authenticated user's profile.
+  // Get the currently authenticated user's profile without blocking on FCM sync.
   static Future<Map<String, dynamic>> getProfile() async {
     final response = await ApiService.get(ApiConfig.profile);
-
-    await PushNotificationService.syncDeviceToken().catchError((_) => null);
 
     return Map<String, dynamic>.from(response);
   }
@@ -123,11 +172,23 @@ class AuthService {
     }
   }
 
+  // Build the POST /api/auth/logout/ payload, including device_token when available.
+  static Map<String, dynamic> buildLogoutPayload({String? deviceToken}) {
+    final trimmed = deviceToken?.trim();
+    if (trimmed != null && trimmed.isNotEmpty) {
+      return {'device_token': trimmed};
+    }
+    return <String, dynamic>{};
+  }
+
   // Logout, deactivate any registered push token, and clear local auth token.
   static Future<void> logout() async {
     try {
       if (ApiService.authToken != null) {
-        final pushToken = await _storage.read(key: _pushTokenKey);
+        String? pushToken = await _storage.read(key: _pushTokenKey);
+        if (pushToken == null || pushToken.trim().isEmpty) {
+          pushToken = await PushNotificationService.getCurrentToken();
+        }
         final pushPlatform = await _storage.read(key: _pushPlatformKey);
         if (pushToken != null &&
             pushToken.isNotEmpty &&
@@ -142,7 +203,14 @@ class AuthService {
             // Do not block logout if push deactivation fails.
           }
         }
-        await ApiService.post(ApiConfig.logout, {});
+        try {
+          await ApiService.post(
+            ApiConfig.logout,
+            buildLogoutPayload(deviceToken: pushToken),
+          );
+        } catch (_) {
+          // Always complete local logout even if network or token already failed.
+        }
       }
     } finally {
       await _storage.delete(key: _tokenKey);

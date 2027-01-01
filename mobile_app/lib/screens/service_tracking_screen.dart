@@ -60,13 +60,14 @@ class _ServiceTrackingScreenState extends State<ServiceTrackingScreen> {
   int get _currentStep {
     switch (_rawStatus.toUpperCase()) {
       case 'PENDING':
-      case 'RECEIVED':
+      case 'VEHICLE_RECEIVED':
       case 'ALTERNATIVE_PROPOSED':
       case 'CUSTOMER_RESPONSE_REQUIRED':
         return 0;
       case 'CONFIRMED':
-      case 'DIAGNOSING':
-      case 'AWAITING_APPROVAL':
+      case 'INSPECTION':
+      case 'AWAITING_CUSTOMER_APPROVAL':
+      case 'AWAITING_PARTS':
         return 1;
       case 'IN_PROGRESS':
       case 'QUALITY_CHECK':
@@ -80,14 +81,18 @@ class _ServiceTrackingScreenState extends State<ServiceTrackingScreen> {
         switch (_currentStatus) {
           case 'Booking Requested':
           case 'Pending':
+          case 'Vehicle Received':
             return 0;
           case 'Booking Confirmed':
           case 'Confirmed':
+          case 'Inspection':
+          case 'Awaiting Customer Approval':
+          case 'Awaiting Parts':
             return 1;
-          case 'Vehicle Received':
           case 'Service In Progress':
           case 'In Progress':
           case 'Quality Inspection':
+          case 'Quality Check':
             return 2;
           case 'Service Completed':
           case 'Completed':
@@ -112,7 +117,9 @@ class _ServiceTrackingScreenState extends State<ServiceTrackingScreen> {
     _workshop = widget.workshop ?? 'Workshop';
     _service = widget.service ?? 'Service';
     _mechanic = widget.mechanic ?? 'Not assigned yet';
-    _currentStatus = widget.currentStatus ?? 'Pending';
+    _currentStatus = widget.currentStatus != null
+        ? _formatStatus(widget.currentStatus!)
+        : 'Pending';
     _rawStatus = widget.currentStatus ?? '';
     if (widget.initialApprovals != null) {
       _approvals = widget.initialApprovals!
@@ -313,8 +320,18 @@ class _ServiceTrackingScreenState extends State<ServiceTrackingScreen> {
         return 'Pending';
       case 'CONFIRMED':
         return 'Confirmed';
+      case 'VEHICLE_RECEIVED':
+        return 'Vehicle Received';
+      case 'INSPECTION':
+        return 'Inspection';
+      case 'AWAITING_CUSTOMER_APPROVAL':
+        return 'Awaiting Customer Approval';
+      case 'AWAITING_PARTS':
+        return 'Awaiting Parts';
       case 'IN_PROGRESS':
         return 'In Progress';
+      case 'QUALITY_CHECK':
+        return 'Quality Check';
       case 'COMPLETED':
         return 'Completed';
       case 'CANCELLED':
@@ -336,8 +353,11 @@ class _ServiceTrackingScreenState extends State<ServiceTrackingScreen> {
         _currentStatus == 'Cancelled') {
       return Colors.red;
     }
-    if (normalized == 'CONFIRMED') {
+    if (normalized == 'CONFIRMED' || normalized == 'QUALITY_CHECK') {
       return _primaryBlue;
+    }
+    if (normalized == 'VEHICLE_RECEIVED') {
+      return Colors.blueGrey;
     }
     return Colors.orange;
   }

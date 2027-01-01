@@ -339,7 +339,7 @@ class _BookServiceScreenState extends State<BookServiceScreen> {
                 ),
                 const SizedBox(height: 15),
                 const Text(
-                  'Booking Confirmed!',
+                  'Booking Request Submitted',
                   style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 10),

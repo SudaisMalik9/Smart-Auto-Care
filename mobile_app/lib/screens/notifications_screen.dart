@@ -2,6 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/notification_service.dart';
 import 'chat_conversation_screen.dart';
+import 'invoices_screen.dart';
+import 'maintenance_reminders_screen.dart';
+import 'roadside_assistance_screen.dart';
 
 const Color _notifBlue = Color(0xFF1565C0);
 const Color _notifNavy = Color(0xFF102A43);
@@ -157,6 +160,43 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
+  Future<void> _handleNotificationTap(Map<String, dynamic> notification) async {
+    final chatConvId = _extractChatConversationId(notification);
+    if (chatConvId != null) {
+      await _openChatFromNotification(notification, chatConvId);
+      return;
+    }
+
+    await _markAsRead(notification);
+    if (!mounted) return;
+
+    final type = (notification['notification_type']?.toString() ?? '')
+        .toUpperCase();
+    switch (type) {
+      case 'MAINTENANCE_REMINDER':
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const MaintenanceRemindersScreen()),
+        );
+        break;
+      case 'INVOICE':
+      case 'PAYMENT':
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const InvoicesScreen()),
+        );
+        break;
+      case 'ASSISTANCE':
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const RoadsideAssistanceScreen()),
+        );
+        break;
+      default:
+        break;
+    }
+  }
+
   IconData _iconForType(String type, {bool isChat = false}) {
     if (isChat) return Icons.chat_bubble_outline_rounded;
     switch (type.toUpperCase()) {
@@ -295,7 +335,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             ),
                           ),
                           child: ListTile(
-                            onTap: () => _markAsRead(item),
+                            onTap: () => _handleNotificationTap(item),
                             leading: CircleAvatar(
                               backgroundColor: _notifBlue.withValues(
                                 alpha: 0.12,

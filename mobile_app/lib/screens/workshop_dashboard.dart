@@ -1,14 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/repair_service.dart';
+import '../widgets/booking_actions_helper.dart';
 import 'branch_applications_screen.dart';
 import 'branch_manager_invitations_screen.dart';
 import 'invoices_screen.dart';
+import 'login_screen.dart';
+import 'mechanic_job_details_screen.dart';
 import 'notifications_screen.dart';
 import 'operating_hours_screen.dart';
 import 'roadside_assistance_screen.dart';
 import 'staff_management_screen.dart';
 import 'workshop_chat_screen.dart';
+import 'workshop_reviews_screen.dart';
 import '../services/auth_service.dart';
 import '../services/appointment_service.dart';
 import '../services/workshop_service.dart';
@@ -27,6 +31,7 @@ class WorkshopDashboard extends StatefulWidget {
 
 class _WorkshopDashboardState extends State<WorkshopDashboard> {
   int _selectedIndex = 0;
+  bool _chatTabVisited = false;
 
   bool _isLoading = true;
   String? _error;
@@ -529,23 +534,25 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
   Future<void> _loadBranchData() async {
     if (selectedBranch == null) return;
 
-    try {
-      final results = await Future.wait([
-        WorkshopService.getServices(branchId),
-        WorkshopService.getDepartments(branchId),
-      ]);
-
-      if (!mounted) return;
-
-      setState(() {
-        services = results[0];
-        departments = results[1];
-      });
-    } catch (e) {
-      _message('Could not load branch information: $e');
-    }
-
-    await Future.wait([_loadAppointments(), _loadRepairJobs()]);
+    await Future.wait([
+      () async {
+        try {
+          final results = await Future.wait([
+            WorkshopService.getServices(branchId),
+            WorkshopService.getDepartments(branchId),
+          ]);
+          if (!mounted) return;
+          setState(() {
+            services = results[0];
+            departments = results[1];
+          });
+        } catch (e) {
+          _message('Could not load branch information: $e');
+        }
+      }(),
+      _loadAppointments(),
+      _loadRepairJobs(),
+    ]);
   }
 
   Future<void> _loadAppointments() async {
@@ -1260,7 +1267,10 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
     try {
       await AuthService.logout();
       if (!mounted) return;
-      Navigator.of(context).popUntil((route) => route.isFirst);
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
     } catch (e) {
       _message('Logout failed: $e');
     }
@@ -1277,7 +1287,7 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
       _buildBookingsPage(),
       _buildJobsPage(),
       _buildServicesPage(),
-      const WorkshopChatScreen(),
+      _chatTabVisited ? const WorkshopChatScreen() : const SizedBox.shrink(),
       _buildProfilePage(),
     ];
 
@@ -1423,7 +1433,10 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
         backgroundColor: Colors.white,
         indicatorColor: const Color(0xFFE7F0FF),
         onDestinationSelected: (index) {
-          setState(() => _selectedIndex = index);
+          setState(() {
+            _selectedIndex = index;
+            if (index == 4) _chatTabVisited = true;
+          });
         },
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
@@ -1896,9 +1909,137 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
               appointment['customer_notes'].toString(),
             ),
           ],
-          if (canCreateJob) ...[
+          if (appointmentId != null) ...[
             const SizedBox(height: 12),
-            if (hasRepairJob)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (rawStatus == 'PENDING' ||
+                    rawStatus == 'ALTERNATIVE_PROPOSED' ||
+                    rawStatus == 'CUSTOMER_RESPONSE_REQUIRED') ...[
+                  ElevatedButton.icon(
+                    onPressed: () async {
+                      final ok = await BookingActionsHelper.confirmBooking(
+                        context,
+                        appointmentId,
+                      );
+                      if (ok && mounted) await _loadAppointments();
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: const Icon(Icons.check_rounded, size: 17),
+                    label: const Text('Confirm'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final ok = await BookingActionsHelper.proposeAlternative(
+                        context,
+                        appointmentId,
+                      );
+                      if (ok && mounted) await _loadAppointments();
+                    },
+                    icon: const Icon(Icons.schedule_rounded, size: 17),
+                    label: const Text('Reschedule'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final ok = await BookingActionsHelper.rejectBooking(
+                        context,
+                        appointmentId,
+                      );
+                      if (ok && mounted) await _loadAppointments();
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.red,
+                    ),
+                    icon: const Icon(Icons.close_rounded, size: 17),
+                    label: const Text('Reject'),
+                  ),
+                ],
+                if ((rawStatus == 'CONFIRMED' || rawStatus == 'IN_PROGRESS') &&
+                    selectedBranch != null)
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final branchId =
+                          int.tryParse(
+                            appointment['branch']?.toString() ?? '',
+                          ) ??
+                          int.tryParse(selectedBranch!['id']?.toString() ?? '');
+                      if (branchId == null) return;
+                      final ok = await BookingActionsHelper.assignMechanic(
+                        context,
+                        appointmentId: appointmentId,
+                        branchId: branchId,
+                      );
+                      if (ok && mounted) await _loadAppointments();
+                    },
+                    icon: const Icon(Icons.engineering_outlined, size: 17),
+                    label: const Text('Assign Mechanic'),
+                  ),
+                if (rawStatus == 'CONFIRMED')
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      try {
+                        await AppointmentService.startAppointment(
+                          appointmentId,
+                        );
+                        if (mounted) {
+                          _message('Appointment started.');
+                          await _loadAppointments();
+                        }
+                      } catch (e) {
+                        _message('Unable to start appointment: $e');
+                      }
+                    },
+                    icon: const Icon(Icons.play_arrow_rounded, size: 17),
+                    label: const Text('Start'),
+                  ),
+                if (rawStatus == 'IN_PROGRESS')
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      try {
+                        await AppointmentService.completeAppointment(
+                          appointmentId,
+                        );
+                        if (mounted) {
+                          _message('Appointment completed.');
+                          await _loadAppointments();
+                        }
+                      } catch (e) {
+                        _message('Unable to complete appointment: $e');
+                      }
+                    },
+                    icon: const Icon(Icons.done_all_rounded, size: 17),
+                    label: const Text('Complete'),
+                  ),
+                if (rawStatus != 'COMPLETED' &&
+                    rawStatus != 'CANCELLED' &&
+                    rawStatus != 'REJECTED')
+                  TextButton(
+                    onPressed: () async {
+                      final ok = await BookingActionsHelper.cancelBooking(
+                        context,
+                        appointmentId,
+                      );
+                      if (ok && mounted) await _loadAppointments();
+                    },
+                    style: TextButton.styleFrom(foregroundColor: Colors.red),
+                    child: const Text('Cancel'),
+                  ),
+                if (canCreateJob && !hasRepairJob)
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        _createRepairJobFromAppointment(appointment),
+                    icon: const Icon(Icons.add_task, size: 18),
+                    label: const Text('Create Job'),
+                  ),
+              ],
+            ),
+            if (canCreateJob && hasRepairJob) ...[
+              const SizedBox(height: 8),
               const Row(
                 children: [
                   Icon(Icons.check_circle, color: Colors.green, size: 17),
@@ -1912,16 +2053,8 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
                     ),
                   ),
                 ],
-              )
-            else
-              Align(
-                alignment: Alignment.centerRight,
-                child: OutlinedButton.icon(
-                  onPressed: () => _createRepairJobFromAppointment(appointment),
-                  icon: const Icon(Icons.add_task, size: 18),
-                  label: const Text('Create Job'),
-                ),
               ),
+            ],
           ],
         ],
       ),
@@ -2169,7 +2302,7 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
                 controller: mileageController,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: 'Vehicle Odometer Mileage (km, optional)',
+                  labelText: 'Current Service Mileage (km, optional)',
                   hintText: 'e.g. 50500',
                   border: OutlineInputBorder(),
                 ),
@@ -2299,45 +2432,73 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
             const SizedBox(height: 8),
             _bookingInfoRow(Icons.notes, concern),
           ],
-          if (nextStatuses.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerRight,
-              child: PopupMenuButton<String>(
-                tooltip: 'Update job status',
-                onSelected: (value) => _changeRepairJobStatus(job, value),
-                itemBuilder: (context) => nextStatuses
-                    .map(
-                      (value) => PopupMenuItem<String>(
-                        value: value,
-                        child: Text(_repairStatusLabel(value)),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton.icon(
+                onPressed: () {
+                  final repairId = int.tryParse(job['id']?.toString() ?? '');
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => MechanicJobDetailsScreen(
+                        repairId: repairId,
+                        jobId: jobNumber,
+                        customerName: customer,
+                        vehicle: vehicleName,
+                        registrationNumber: registration,
+                        description: concern,
+                        bookingDate: receivedAt,
+                        workshopName: selectedBranch?['name']?.toString(),
+                        status: status,
                       ),
-                    )
-                    .toList(),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: workshopBlue),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.sync, size: 18, color: workshopBlue),
-                      SizedBox(width: 7),
-                      Text(
-                        'Update Status',
-                        style: TextStyle(color: workshopBlue),
-                      ),
-                    ],
+                    ),
+                  ).then((_) {
+                    if (mounted) _loadRepairJobs();
+                  });
+                },
+                icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                label: const Text('Details & Inspections'),
+              ),
+              if (nextStatuses.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                PopupMenuButton<String>(
+                  tooltip: 'Update job status',
+                  onSelected: (value) => _changeRepairJobStatus(job, value),
+                  itemBuilder: (context) => nextStatuses
+                      .map(
+                        (value) => PopupMenuItem<String>(
+                          value: value,
+                          child: Text(_repairStatusLabel(value)),
+                        ),
+                      )
+                      .toList(),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: workshopBlue),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.sync, size: 18, color: workshopBlue),
+                        SizedBox(width: 7),
+                        Text(
+                          'Update Status',
+                          style: TextStyle(color: workshopBlue),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ],
+              ],
+            ],
+          ),
         ],
       ),
     );
@@ -2616,7 +2777,7 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
                   ),
                 ),
                 Text(
-                  '${service['estimated_duration_minutes'] ?? '-'} minutes â€¢ $departmentName',
+                  '${service['estimated_duration_minutes'] ?? '-'} minutes • $departmentName',
                   style: const TextStyle(fontSize: 11, color: Colors.blueGrey),
                 ),
               ],
@@ -2656,10 +2817,31 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
   Widget _buildProfilePage() {
     if (selectedWorkshop == null) {
       return _pageLayout(
-        child: _emptyCard(
-          Icons.storefront,
-          'No workshop profile',
-          'Create your workshop to manage its profile.',
+        child: Column(
+          children: [
+            _emptyCard(
+              Icons.storefront,
+              'No workshop profile',
+              'Create your workshop to manage its profile.',
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: OutlinedButton.icon(
+                onPressed: _confirmLogout,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red,
+                  side: const BorderSide(color: Colors.red),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.logout_rounded),
+                label: const Text('Log Out'),
+              ),
+            ),
+          ],
         ),
       );
     }
@@ -2746,6 +2928,30 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
             Icons.receipt_long_outlined,
             'Branch Invoices & Billing',
             _openInvoices,
+          ),
+          _profileOption(
+            Icons.star_outline_rounded,
+            'Customer Reviews & Ratings',
+            selectedWorkshop == null
+                ? null
+                : () {
+                    final wid = int.tryParse(
+                      selectedWorkshop!['id']?.toString() ?? '',
+                    );
+                    if (wid == null) return;
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => WorkshopReviewsScreen(
+                          workshopId: wid,
+                          workshopName:
+                              selectedWorkshop!['name']?.toString() ??
+                              'Workshop',
+                          isPublic: false,
+                        ),
+                      ),
+                    );
+                  },
           ),
           _profileOption(
             Icons.sos_rounded,

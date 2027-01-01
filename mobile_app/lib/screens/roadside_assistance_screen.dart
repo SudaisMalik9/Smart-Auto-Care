@@ -50,21 +50,38 @@ class _RoadsideAssistanceScreenState extends State<RoadsideAssistanceScreen> {
     });
 
     try {
-      final results = await Future.wait([
-        AssistanceService.getRequests(),
-        AssistanceService.getCategories(),
-        CustomerService.getVehicles(),
-        WorkshopService.getPublicBranches(),
-      ]);
+      if (widget.isMechanicMode) {
+        final results = await Future.wait([
+          AssistanceService.getRequests(),
+          AssistanceService.getCategories(),
+          WorkshopService.getPublicBranches(),
+        ]);
 
-      if (!mounted) return;
-      setState(() {
-        _requests = results[0];
-        _categories = results[1];
-        _vehicles = results[2];
-        _branches = results[3];
-        _isLoading = false;
-      });
+        if (!mounted) return;
+        setState(() {
+          _requests = results[0];
+          _categories = results[1];
+          _vehicles = [];
+          _branches = results[2];
+          _isLoading = false;
+        });
+      } else {
+        final results = await Future.wait([
+          AssistanceService.getRequests(),
+          AssistanceService.getCategories(),
+          CustomerService.getVehicles(),
+          WorkshopService.getPublicBranches(),
+        ]);
+
+        if (!mounted) return;
+        setState(() {
+          _requests = results[0];
+          _categories = results[1];
+          _vehicles = results[2];
+          _branches = results[3];
+          _isLoading = false;
+        });
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {

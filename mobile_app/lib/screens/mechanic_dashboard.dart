@@ -280,7 +280,7 @@ class _MechanicDashboardState extends State<MechanicDashboard> {
           final id = int.tryParse(job['id']?.toString() ?? '');
           final jobNumber = job['job_number']?.toString() ?? 'Repair';
           final vehicle = job['vehicle_name']?.toString() ?? 'Vehicle';
-          final status = job['status']?.toString() ?? 'RECEIVED';
+          final status = job['status']?.toString() ?? 'VEHICLE_RECEIVED';
 
           return Card(
             elevation: 0,

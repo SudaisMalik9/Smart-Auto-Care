@@ -306,6 +306,19 @@ class PushNotificationService {
     }
   }
 
+  /// Returns the current FCM registration token if Firebase is initialized,
+  /// or null safely in tests / non-Firebase builds.
+  static Future<String?> getCurrentToken() async {
+    if (!_initialized && Firebase.apps.isEmpty) return null;
+    try {
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token == null || token.trim().isEmpty) return null;
+      return token.trim();
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Requests Android 13+ / iOS notification permission, fetches the FCM token,
   /// and registers it with the Django backend (/api/notifications/devices/).
   static Future<String?> syncDeviceToken() async {

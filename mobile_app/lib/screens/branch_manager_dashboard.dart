@@ -4,6 +4,7 @@ import '../services/appointment_service.dart';
 import '../services/auth_service.dart';
 import '../services/branch_manager_service.dart';
 import '../services/repair_service.dart';
+import 'branch_operations_screen.dart';
 import 'invoices_screen.dart';
 import 'login_screen.dart';
 import 'notifications_screen.dart';
@@ -63,8 +64,30 @@ class _BranchManagerDashboardState extends State<BranchManagerDashboard> {
 
     if (widget.initialProfile != null && (!_isApproved || _branch != null)) {
       _isLoading = false;
+      if (_isApproved && _branch != null) {
+        _loadLiveCountsInBackground();
+      }
     } else {
       _loadBranchPortal();
+    }
+  }
+
+  Future<void> _loadLiveCountsInBackground() async {
+    if (WidgetsBinding.instance.runtimeType.toString().contains('Test')) return;
+    final branchId = int.tryParse(_branch?['id']?.toString() ?? '');
+    if (branchId == null) return;
+    try {
+      final ops = await Future.wait([
+        AppointmentService.getAppointments(branchId: branchId),
+        RepairService.getRepairJobs(branchId: branchId),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _appointments = ops[0];
+        _repairs = ops[1];
+      });
+    } catch (_) {
+      // Keep initial portal view visible if background refresh fails.
     }
   }
 
@@ -316,6 +339,61 @@ class _BranchManagerDashboardState extends State<BranchManagerDashboard> {
               },
             ),
             _actionTile(
+              icon: Icons.calendar_month_outlined,
+              title: 'Branch Bookings',
+              subtitle:
+                  'Confirm, reschedule, reject, and assign mechanics for $branchName',
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => BranchBookingsScreen(
+                      branchId: branchId,
+                      branchName: branchName,
+                    ),
+                  ),
+                ).then((_) {
+                  if (mounted) _loadLiveCountsInBackground();
+                });
+              },
+            ),
+            _actionTile(
+              icon: Icons.build_circle_outlined,
+              title: 'Branch Repair Jobs',
+              subtitle:
+                  'Track repair jobs, submit inspections, and manage tasks',
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => BranchRepairsScreen(
+                      branchId: branchId,
+                      branchName: branchName,
+                    ),
+                  ),
+                ).then((_) {
+                  if (mounted) _loadLiveCountsInBackground();
+                });
+              },
+            ),
+            _actionTile(
+              icon: Icons.design_services_outlined,
+              title: 'Services & Departments',
+              subtitle:
+                  'Manage branch departments and service offerings for $branchName',
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => BranchServicesDepartmentsScreen(
+                      branchId: branchId,
+                      branchName: branchName,
+                    ),
+                  ),
+                );
+              },
+            ),
+            _actionTile(
               icon: Icons.sos_rounded,
               title: 'Roadside Assistance',
               subtitle:
@@ -339,7 +417,8 @@ class _BranchManagerDashboardState extends State<BranchManagerDashboard> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => const WorkshopChatScreen(),
+                  builder: (context) =>
+                      const WorkshopChatScreen(showAppBar: true),
                 ),
               );
             },

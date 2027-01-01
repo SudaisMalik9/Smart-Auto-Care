@@ -4,6 +4,7 @@ import '../services/chat_service.dart';
 import '../services/workshop_service.dart';
 import 'book_service_screen.dart';
 import 'chat_conversation_screen.dart';
+import 'workshop_reviews_screen.dart';
 
 const Color workshopBlue = Color(0xFF1565C0);
 const Color workshopNavy = Color(0xFF102A43);
@@ -296,6 +297,49 @@ class _FindWorkshopScreenState extends State<FindWorkshopScreen> {
                     ),
                   ),
                 ),
+                if (int.tryParse(branch['workshop']?.toString() ?? '') !=
+                    null) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        final wid = int.parse(branch['workshop'].toString());
+                        Navigator.pop(sheetContext);
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => WorkshopReviewsScreen(
+                              workshopId: wid,
+                              workshopName:
+                                  branch['workshop_name']?.toString() ??
+                                  'Workshop',
+                              isPublic: true,
+                              canLeaveReview: true,
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(
+                        Icons.star_rate_rounded,
+                        color: Colors.amber,
+                      ),
+                      label: Text(
+                        branch['average_rating'] != null
+                            ? 'View Reviews (${branch['average_rating']} ★ • ${branch['review_count'] ?? 0})'
+                            : 'View Reviews & Ratings',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: workshopNavy,
+                        side: const BorderSide(color: Color(0xFFD8DEE8)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
