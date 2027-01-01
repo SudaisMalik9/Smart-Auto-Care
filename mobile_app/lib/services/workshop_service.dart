@@ -400,6 +400,32 @@ class WorkshopService {
   }
 
   // ------------------------------------------------------------
+  // CUSTOMER WORKSHOP OWNER APPLICATIONS
+  // ------------------------------------------------------------
+
+  static Future<List<Map<String, dynamic>>>
+  getWorkshopOwnerApplications() async {
+    final response = await ApiService.get('${_base}applications/');
+    return _asList(response);
+  }
+
+  static Future<Map<String, dynamic>> submitWorkshopOwnerApplication({
+    required Map<String, String> fields,
+    required List<int> documentBytes,
+    required String documentFileName,
+  }) async {
+    final response = await ApiService.sendMultipart(
+      'POST',
+      '${_base}applications/',
+      fields: fields,
+      fileField: 'business_document',
+      fileBytes: documentBytes,
+      fileName: documentFileName,
+    );
+    return _asMap(response);
+  }
+
+  // ------------------------------------------------------------
   // BRANCH MANAGER INVITATIONS (OWNER SIDE)
   // ------------------------------------------------------------
 
