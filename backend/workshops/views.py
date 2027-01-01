@@ -628,6 +628,9 @@ class PublicWorkshopListView(generics.ListAPIView):
             is_active=True,
             is_suspended=False,
             branches__is_active=True,
+        ).annotate(
+            annotated_avg_rating=Avg("reviews__rating"),
+            annotated_review_count=Count("reviews", distinct=True),
         ).prefetch_related(
             Prefetch(
                 "branches",
@@ -689,6 +692,9 @@ class PublicWorkshopDetailView(generics.RetrieveAPIView):
             is_active=True,
             is_suspended=False,
             branches__is_active=True,
+        ).annotate(
+            annotated_avg_rating=Avg("reviews__rating"),
+            annotated_review_count=Count("reviews", distinct=True),
         ).prefetch_related(
             Prefetch(
                 "branches",
@@ -984,6 +990,15 @@ class AdminWorkshopModerationListView(APIView):
     def get(self, request):
         workshops = list(
             Workshop.objects.select_related("owner", "suspended_by")
+            .prefetch_related(
+                Prefetch(
+                    "reapproval_requests",
+                    queryset=WorkshopReapprovalRequest.objects.order_by(
+                        "-created_at"
+                    ),
+                    to_attr="_prefetched_reapproval_requests",
+                )
+            )
             .all()
             .order_by("name")
         )
@@ -1168,6 +1183,15 @@ class OwnerWorkshopSuspensionStatusView(APIView):
         workshops = list(
             Workshop.objects.filter(owner=request.user)
             .select_related("owner", "suspended_by")
+            .prefetch_related(
+                Prefetch(
+                    "reapproval_requests",
+                    queryset=WorkshopReapprovalRequest.objects.order_by(
+                        "-created_at"
+                    ),
+                    to_attr="_prefetched_reapproval_requests",
+                )
+            )
             .order_by("name")
         )
         _refresh_expired_suspensions(workshops)

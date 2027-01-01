@@ -72,7 +72,7 @@ def appointment_queryset():
         "service",
         "assigned_mechanic__user",
     ).prefetch_related(
-        "alternatives",
+        "alternatives__proposed_by",
         "status_history__changed_by",
     )
 

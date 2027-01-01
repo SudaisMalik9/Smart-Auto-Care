@@ -404,7 +404,7 @@ Accessible to any authenticated user (including `CUSTOMER`):
 ### 6.6 Appointments, Repairs, Billing, Chat & Roadside Assistance
 
 - **Appointments (`/api/appointments/`):** `GET, POST /`, `GET /<id>/`, `POST /<id>/confirm/`, `POST /<id>/reject/`, `POST /<id>/cancel/`, `GET, POST /<id>/alternatives/`, `POST /<id>/alternatives/<alt_id>/respond/`, `POST /<id>/assign-mechanic/`, `POST /<id>/start/`, `POST /<id>/complete/`
-- **Repairs (`/api/repairs/`):** `GET, POST /`, `GET /<id>/`, `POST /<id>/status/` (accepts optional `mileage` on `COMPLETED` to update vehicle odometer and auto-evaluate maintenance reminders), `GET, POST /<id>/inspections/`, `GET, POST /<id>/tasks/`, `PATCH /<id>/tasks/<task_id>/`, `POST /<id>/approvals/<approval_id>/respond/`
+- **Repairs (`/api/repairs/`):** `GET, POST /`, `GET /<id>/`, `POST /<id>/status/` (accepts optional `service_mileage_km` / `mileage`, plus optional `oil_changed`, `oil_type`, `next_service_mileage_km`, `next_service_date` on `COMPLETED`; automatically syncs linked Appointment to `COMPLETED`), `GET, POST /<id>/inspections/`, `GET, POST /<id>/tasks/`, `PATCH /<id>/tasks/<task_id>/`, `POST /<id>/approvals/<approval_id>/respond/`
 - **Billing (`/api/billing/`):** `GET, POST /invoices/`, `GET /invoices/<id>/`, `GET, PATCH /invoices/<id>/bill-image/`, `GET, POST /invoices/<id>/payments/`
 - **Chat (`/api/chat/`):** `GET, POST /conversations/`, `GET, POST /conversations/<id>/messages/`
 - **Roadside Assistance (`/api/assistance/`):** `GET /categories/`, `GET, POST /requests/`, `GET /requests/<id>/`, `GET /mechanics/available/?branch=`, `POST /requests/<id>/request-mechanic/`, `POST /requests/<id>/accept/`, `POST /requests/<id>/resolve/`
@@ -420,3 +420,153 @@ Accessible to any authenticated user (including `CUSTOMER`):
 - `POST /api/notifications/test-email/` — Send a test email notification via configured SMTP/Gmail backend
 - `GET /api/notifications/deliveries/` — View push delivery audit logs (`SENT`, `FAILED`, `SKIPPED`)
 - **Interactive Push Payloads (Android FCM HTTP v1):** Android devices receive high-priority data-only payloads with condensed `title`/`body`, `category`, `channel_id` (`smart_auto_care_chat`, `smart_auto_care_alerts`, `smart_auto_care_default`), `conversation_id`, `can_reply` (`true` for chat messages enabling inline notification reply), and `can_mark_read` (`true` for all notifications). iOS and Web devices receive standard `notification` blocks alongside the structured `data` payload.
+
+---
+
+## 7. Pre-Final QA Additions & Frontend Integration Contracts
+
+### 7.1 Asynchronous Notification Worker & Email Policy
+
+External Gmail SMTP and Firebase FCM HTTP v1 deliveries run off the HTTP request thread via `notifications/async_dispatcher.py` (`ThreadPoolExecutor`, daemon threads prefixed `sac-notify`), triggered inside `transaction.on_commit()` with bounded retries, exponential backoff, DB connection hygiene, and thread-safe cached FCM OAuth2 credentials.
+
+- **Environment variables:**
+  - `NOTIFICATION_ASYNC_DELIVERY=True` (default `True`; set `False` only for synchronous debugging)
+  - `NOTIFICATION_WORKER_THREADS=4` (default `4`)
+  - `NOTIFICATION_MAX_RETRIES=2` (up to 3 total attempts on transient network/5xx errors)
+  - `NOTIFICATION_RETRY_BACKOFF_SECONDS=0.5`
+- **Email Delivery Policy:**
+  - **Email + In-App/Push (`send_email=True`):** Account registration welcome email, Password Reset 6-digit OTP, New vehicle registered, Booking created/confirmed/rejected/cancelled (notifies cancelling customer + other participant + Branch Manager)/rescheduled, Workshop/Branch applications, Mechanic & Branch Manager invitations (single email, deduplicated), Workshop suspension & re-approval, Invoices & Payments, Repair inspection estimate / Repair completed, Due/Overdue maintenance reminders.
+  - **In-App + Push ONLY (`send_email=False`):** Individual chat messages & conversation start, intermediate repair status transitions (`VEHICLE_RECEIVED`, `INSPECTION`, `AWAITING_PARTS`, `IN_PROGRESS`, `QUALITY_CHECK`), repair task updates, roadside assistance alerts, workshop review alerts.
+- **FCM Device Token Logout Lifecycle:** `POST /api/auth/logout/` accepts an optional `{"device_token": "..."}` body; it deletes the user's DRF auth token and deactivates their active `DeviceToken`(s) so another account signing in on the same device succeeds cleanly (`200 OK`) instead of hitting `409 Conflict`.
+
+### 7.2 Forgot Password — 6-Digit Email OTP (`/api/auth/password-reset/`)
+
+All three endpoints are `AllowAny` with dedicated DRF `ScopedRateThrottle` limits. OTPs are 6-digit cryptographically secure codes (`secrets.randbelow(1_000_000)`), stored only as salted HMAC-SHA256 hashes, expire in `10` minutes (`PASSWORD_RESET_OTP_EXPIRY_MINUTES`), enforce a `60`-second resend cooldown (`PASSWORD_RESET_OTP_COOLDOWN_SECONDS`), lock out after `5` failed verification attempts (`PASSWORD_RESET_OTP_MAX_ATTEMPTS`), invalidate prior OTPs on reissue, and are strictly single-use.
+
+#### A. Request OTP
+- **Endpoint:** `POST /api/auth/password-reset/request-otp/` (`5/minute`, plus uniform 60s per-email resend cooldown)
+- **Request:**
+  ```json
+  { "email": "customer@example.com" }
+  ```
+- **Response (`200 OK` — identical for existing & non-existing emails to prevent user enumeration):**
+  ```json
+  {
+    "message": "If an account exists for this email address, a 6-digit verification code has been sent.",
+    "expiry_minutes": 10,
+    "resend_cooldown_seconds": 60
+  }
+  ```
+- **Errors:** `400` invalid email format; `429` resend cooldown or rate limit (`{"detail": "...", "retry_after_seconds": 45}`).
+
+#### B. Verify OTP
+- **Endpoint:** `POST /api/auth/password-reset/verify-otp/` (`10/minute`)
+- **Request:**
+  ```json
+  { "email": "customer@example.com", "otp": "482910" }
+  ```
+- **Response (`200 OK`):**
+  ```json
+  {
+    "message": "Verification code verified.",
+    "reset_token": "<single-use-opaque-token>",
+    "expires_at": "2027-01-01T11:10:00Z"
+  }
+  ```
+- **Errors:** `400` `{"detail": "Invalid or expired verification code."}` (increments attempt counter; locks out at max attempts).
+
+#### C. Confirm Password Reset
+- **Endpoint:** `POST /api/auth/password-reset/confirm/` (`10/minute`)
+- **Request:**
+  ```json
+  {
+    "email": "customer@example.com",
+    "reset_token": "<single-use-opaque-token>",
+    "new_password": "NewStrongPassword!2027",
+    "new_password_confirm": "NewStrongPassword!2027"
+  }
+  ```
+  *(Clients may alternatively pass `"otp": "482910"` instead of `"reset_token"`.)*
+- **Response (`200 OK`):**
+  ```json
+  { "message": "Password reset successful. You can now sign in with your new password." }
+  ```
+- **Side Effects:** Validates password with Django `AUTH_PASSWORD_VALIDATORS`, updates password, marks OTP used, invalidates all outstanding OTP sessions for that user, and deletes existing DRF `Token`s.
+
+### 7.3 Vehicle Service & Oil-Change Records (`/api/customers/`)
+
+Replaces physical odometer assumptions with explicit manual service & oil-change records enterable by either the vehicle's **Customer** or an **authorized Mechanic / Branch Manager / Workshop Owner** whose branch has an `Appointment` or `RepairJob` for that vehicle (unrelated staff receive `403 Forbidden`).
+
+- **Vehicle Serializer Additions (`GET /api/customers/vehicles/`):**
+  - `service_mileage_km` (alias for `current_mileage`, read/write)
+  - `last_oil_change`: `null` or `{"id", "oil_changed_date", "oil_change_mileage_km", "next_oil_change_date", "next_oil_change_mileage_km", "oil_type"}`
+- **List / Create Vehicle Service Records:**
+  - `GET / POST /api/customers/vehicles/<vehicle_id>/service-records/` (optional query `?service_type=OIL_CHANGE`)
+  - **Roles:** Vehicle owner (`CUSTOMER`), authorized `MECHANIC` / `BRANCH_MANAGER` / `WORKSHOP_OWNER` (only if their branch has serviced the vehicle), or `ADMIN`.
+  - **Request (`POST`):**
+    ```json
+    {
+      "service_type": "OIL_CHANGE",
+      "service_date": "2027-01-01",
+      "service_mileage_km": 45000,
+      "next_service_mileage_km": 50000,
+      "next_service_date": "2027-04-01",
+      "oil_type": "5W-30 Full Synthetic",
+      "notes": "OEM oil & air filter replaced",
+      "auto_create_reminder": true
+    }
+    ```
+  - **Validation:** `service_mileage_km >= 0`; `next_service_mileage_km > service_mileage_km` (if supplied); `next_service_date >= service_date` (if supplied). Automatically updates vehicle `current_mileage` if higher and creates/evaluates a `MaintenanceReminder` when next targets are provided.
+- **Retrieve / Update / Delete Record:**
+  - `GET / PATCH / DELETE /api/customers/service-records/<record_id>/`
+  - **Roles:** Vehicle owner (`CUSTOMER`), record creator / branch owner / branch manager (for records at their branch), or `ADMIN`.
+
+### 7.4 Workshop Reviews & Ratings (`/api/workshops/`)
+
+- **Public Workshop Discovery (`GET /api/workshops/public/`, `GET /api/workshops/public/<id>/`):**
+  - Now includes annotated `average_rating` (`float` 1.0–5.0 or `null`) and `review_count` (`int`).
+- **List Workshop Reviews & Rating Summary:**
+  - `GET /api/workshops/<workshop_id>/reviews/` and `GET /api/workshops/public/<workshop_id>/reviews/` (optional `?branch=<branch_id>`, `AllowAny`)
+  - **Response (`200 OK`):**
+    ```json
+    {
+      "workshop_id": 1,
+      "workshop_name": "Apex Motors Workshop",
+      "average_rating": 4.75,
+      "review_count": 4,
+      "reviews": [
+        {
+          "id": 10,
+          "workshop": 1,
+          "workshop_name": "Apex Motors Workshop",
+          "branch": 2,
+          "branch_name": "Saddar Branch",
+          "customer": 3,
+          "customer_username": "ayesha_khan",
+          "customer_name": "Ayesha Khan",
+          "appointment": 12,
+          "repair_job": 8,
+          "rating": 5,
+          "comment": "Honest estimate and fast brake job.",
+          "created_at": "2027-01-01T10:00:00Z",
+          "updated_at": "2027-01-01T10:00:00Z"
+        }
+      ]
+    }
+    ```
+- **Submit a Review (`POST /api/workshops/<workshop_id>/reviews/`):**
+  - **Roles:** `CUSTOMER` only, with at least one unreviewed `COMPLETED` Appointment or `COMPLETED` RepairJob at that workshop (`403` otherwise).
+  - **Request:** `{"rating": 5, "comment": "Great service!", "appointment": 12}` (`appointment` / `repair_job` / `branch` optional — if omitted, automatically binds to the customer's latest unreviewed completed service at that workshop).
+  - **Duplicate Prevention:** Strictly 1 review per completed Appointment/RepairJob (`400` / `403` on duplicate).
+- **Edit / Delete Review (`GET / PATCH / DELETE /api/workshops/reviews/<review_id>/`):**
+  - `PATCH` (`rating`, `comment`): Review author `CUSTOMER` only (`403` for everyone else).
+  - `DELETE`: Review author `CUSTOMER` or `ADMIN` only (`403` for workshop owners/others).
+
+### 7.5 Security, Validation & Query Hardening Notes
+
+- **Booking Validation (`POST /api/appointments/`):** Rejects past `preferred_datetime` (`400`) and validates against `BranchOperatingHours` when configured for that branch & weekday (`400`).
+- **Query Param Validation:** Non-integer `?branch=` filters across appointments, repairs, billing, chat, assistance, staff, and reviews return `400 Bad Request` instead of `500`.
+- **Private Media Security:** `/media/private/...` returns `403 Forbidden` even when `DEBUG=True`; verification documents must be downloaded via authenticated `IsAdmin` document endpoints.
+- **Roadside Assistance Mechanic Visibility:** `GET /api/assistance/requests/` for `MECHANIC` returns both their assigned requests and unassigned `REQUESTED` requests for their own active branch(es).
+- **Repair Status Enum Reference (Authoritative):** `VEHICLE_RECEIVED`, `INSPECTION`, `AWAITING_CUSTOMER_APPROVAL`, `AWAITING_PARTS`, `IN_PROGRESS`, `QUALITY_CHECK`, `COMPLETED`, `CANCELLED`.
+

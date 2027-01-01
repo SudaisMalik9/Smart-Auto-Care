@@ -98,12 +98,12 @@ def repair_queryset_for_user(user):
         "assigned_mechanic",
         "assigned_mechanic__user",
     ).prefetch_related(
-        "inspections",
+        "inspections__inspected_by",
         "tasks",
         "tasks__assigned_mechanic",
         "tasks__assigned_mechanic__user",
-        "approvals",
-        "status_history",
+        "approvals__inspection",
+        "status_history__changed_by",
     )
 
     if is_admin(user):

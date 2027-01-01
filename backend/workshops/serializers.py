@@ -535,7 +535,11 @@ class WorkshopModerationSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_latest_reapproval_request(self, obj):
-        latest = obj.reapproval_requests.order_by("-created_at").first()
+        prefetched = getattr(obj, "_prefetched_reapproval_requests", None)
+        if prefetched is not None:
+            latest = prefetched[0] if prefetched else None
+        else:
+            latest = obj.reapproval_requests.order_by("-created_at").first()
         if latest is None:
             return None
         return {

@@ -82,6 +82,16 @@ class AssistanceRequestListCreateView(APIView):
                 )
             requests = requests.filter(branch_id=int(branch_id))
 
+        requests = requests.select_related(
+            "customer",
+            "customer__user",
+            "vehicle",
+            "category",
+            "branch",
+            "branch__workshop",
+            "mechanic",
+            "mechanic__user",
+        )
         serializer = AssistanceRequestSerializer(requests, many=True)
         return Response(serializer.data)
 
@@ -148,6 +158,16 @@ class AssistanceRequestDetailView(APIView):
         else:
             queryset = AssistanceRequest.objects.none()
 
+        queryset = queryset.select_related(
+            "customer",
+            "customer__user",
+            "vehicle",
+            "category",
+            "branch",
+            "branch__workshop",
+            "mechanic",
+            "mechanic__user",
+        )
         assistance_request = get_object_or_404(queryset, pk=pk)
 
         serializer = AssistanceRequestSerializer(assistance_request)

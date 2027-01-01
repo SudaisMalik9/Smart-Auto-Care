@@ -125,6 +125,16 @@ class Invoice(models.Model):
 
     @property
     def amount_paid(self):
+        prefetched = getattr(self, "_prefetched_objects_cache", None)
+        if prefetched and "payments" in prefetched:
+            return sum(
+                (
+                    p.amount
+                    for p in prefetched["payments"]
+                    if p.status == PaymentRecord.Status.COMPLETED
+                ),
+                Decimal("0.00"),
+            )
         return self.payments.filter(
             status=PaymentRecord.Status.COMPLETED
         ).aggregate(
