@@ -18,7 +18,7 @@ void main() {
             description: 'Squeaking sound when braking.',
             bookingDate: '13 Dec 2026',
             workshopName: 'Saddar Branch',
-            status: 'RECEIVED',
+            status: 'VEHICLE_RECEIVED',
           ),
         ),
       );
@@ -26,13 +26,15 @@ void main() {
       expect(find.text('Job ID: REP-201'), findsOneWidget);
       expect(find.text('Usman Tariq'), findsOneWidget);
       expect(find.text('Toyota Corolla'), findsOneWidget);
-      expect(find.text('Received'), findsOneWidget);
+      expect(find.text('Vehicle Received'), findsOneWidget);
 
       final inProgressButton = find.widgetWithText(
         OutlinedButton,
         'In Progress',
       );
-      await tester.scrollUntilVisible(inProgressButton, 250);
+      await tester.scrollUntilVisible(inProgressButton, 200);
+      await tester.ensureVisible(inProgressButton);
+      await tester.pumpAndSettle();
       await tester.tap(inProgressButton);
       await tester.pumpAndSettle();
 
