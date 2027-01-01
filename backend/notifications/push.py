@@ -1,6 +1,8 @@
 import json
 import logging
 import re
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,6 +14,10 @@ from google.oauth2 import service_account
 from .models import DeviceToken, Notification, PushDeliveryLog
 
 logger = logging.getLogger(__name__)
+
+_FCM_PROVIDER_LOCK = threading.Lock()
+_CACHED_FCM_KEY = None
+_CACHED_FCM_PROVIDER = None
 
 FCM_MESSAGING_SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 FCM_V1_ENDPOINT_TEMPLATE = (
@@ -243,38 +249,40 @@ class FCMv1PushProvider:
         self.service_account_json = (service_account_json or "").strip()
         self.timeout_seconds = timeout_seconds
         self._credentials = None
+        self._cred_lock = threading.Lock()
 
     def _load_credentials(self):
-        if self._credentials is None:
-            if self.service_account_json:
-                info = json.loads(self.service_account_json)
-                if not self.project_id:
-                    self.project_id = str(info.get("project_id", "")).strip()
-                self._credentials = (
-                    service_account.Credentials.from_service_account_info(
-                        info,
-                        scopes=[FCM_MESSAGING_SCOPE],
+        with self._cred_lock:
+            if self._credentials is None:
+                if self.service_account_json:
+                    info = json.loads(self.service_account_json)
+                    if not self.project_id:
+                        self.project_id = str(info.get("project_id", "")).strip()
+                    self._credentials = (
+                        service_account.Credentials.from_service_account_info(
+                            info,
+                            scopes=[FCM_MESSAGING_SCOPE],
+                        )
                     )
-                )
-            elif self.service_account_file:
-                cred_path = Path(self.service_account_file)
-                if not self.project_id and cred_path.is_file():
-                    with cred_path.open("r", encoding="utf-8") as fh:
-                        info = json.load(fh)
-                    self.project_id = str(info.get("project_id", "")).strip()
-                self._credentials = (
-                    service_account.Credentials.from_service_account_file(
-                        str(cred_path),
-                        scopes=[FCM_MESSAGING_SCOPE],
+                elif self.service_account_file:
+                    cred_path = Path(self.service_account_file)
+                    if not self.project_id and cred_path.is_file():
+                        with cred_path.open("r", encoding="utf-8") as fh:
+                            info = json.load(fh)
+                        self.project_id = str(info.get("project_id", "")).strip()
+                    self._credentials = (
+                        service_account.Credentials.from_service_account_file(
+                            str(cred_path),
+                            scopes=[FCM_MESSAGING_SCOPE],
+                        )
                     )
-                )
-            else:
-                raise ValueError("FCM service account credentials are missing.")
+                else:
+                    raise ValueError("FCM service account credentials are missing.")
 
-        if not self._credentials.valid or not self._credentials.token:
-            self._credentials.refresh(GoogleAuthRequest())
+            if not self._credentials.valid or not self._credentials.token:
+                self._credentials.refresh(GoogleAuthRequest())
 
-        return self._credentials.token
+            return self._credentials.token
 
     @staticmethod
     def _extract_fcm_error(response):
@@ -312,66 +320,89 @@ class FCMv1PushProvider:
         return msg, deactivate_token
 
     def send(self, notification, device_token):
-        try:
-            access_token = self._load_credentials()
-            if not self.project_id:
-                raise ValueError("FCM_PROJECT_ID is not configured.")
+        max_retries = max(
+            0, int(getattr(settings, "NOTIFICATION_MAX_RETRIES", 2) or 0)
+        )
+        last_result = None
 
-            url = FCM_V1_ENDPOINT_TEMPLATE.format(project_id=self.project_id)
-            payload = build_fcm_message_payload(notification, device_token)
+        for attempt in range(max_retries + 1):
+            try:
+                access_token = self._load_credentials()
+                if not self.project_id:
+                    raise ValueError("FCM_PROJECT_ID is not configured.")
 
-            response = requests.post(
-                url,
-                headers={
-                    "Authorization": f"Bearer {access_token}",
-                    "Content-Type": "application/json; charset=UTF-8",
-                },
-                json=payload,
-                timeout=self.timeout_seconds,
-            )
+                url = FCM_V1_ENDPOINT_TEMPLATE.format(project_id=self.project_id)
+                payload = build_fcm_message_payload(notification, device_token)
 
-            if 200 <= response.status_code < 300:
-                body = response.json() if response.content else {}
-                message_id = (
-                    str(body.get("name", ""))
-                    if isinstance(body, dict)
-                    else ""
+                response = requests.post(
+                    url,
+                    headers={
+                        "Authorization": f"Bearer {access_token}",
+                        "Content-Type": "application/json; charset=UTF-8",
+                    },
+                    json=payload,
+                    timeout=self.timeout_seconds,
                 )
-                return PushResult(
-                    success=True,
+
+                if 200 <= response.status_code < 300:
+                    body = response.json() if response.content else {}
+                    message_id = (
+                        str(body.get("name", ""))
+                        if isinstance(body, dict)
+                        else ""
+                    )
+                    return PushResult(
+                        success=True,
+                        provider=self.provider_name,
+                        status=PushDeliveryLog.Status.SENT,
+                        message_id=message_id,
+                    )
+
+                error_msg, deactivate = self._extract_fcm_error(response)
+                last_result = PushResult(
+                    success=False,
                     provider=self.provider_name,
-                    status=PushDeliveryLog.Status.SENT,
-                    message_id=message_id,
+                    status=PushDeliveryLog.Status.FAILED,
+                    error=error_msg,
+                    deactivate_token=deactivate,
                 )
+                # Only retry transient 5xx / 429 FCM errors, never invalid tokens or 4xx.
+                if (
+                    response.status_code not in (429, 500, 502, 503, 504)
+                    or deactivate
+                    or attempt >= max_retries
+                ):
+                    logger.warning(
+                        "FCM push failed for notification=%s device=%s: %s",
+                        notification.id,
+                        device_token.id,
+                        error_msg,
+                    )
+                    return last_result
 
-            error_msg, deactivate = self._extract_fcm_error(response)
-            logger.warning(
-                "FCM push failed for notification=%s device=%s: %s",
-                notification.id,
-                device_token.id,
-                error_msg,
-            )
-            return PushResult(
-                success=False,
-                provider=self.provider_name,
-                status=PushDeliveryLog.Status.FAILED,
-                error=error_msg,
-                deactivate_token=deactivate,
-            )
+            except Exception as exc:
+                last_result = PushResult(
+                    success=False,
+                    provider=self.provider_name,
+                    status=PushDeliveryLog.Status.FAILED,
+                    error=str(exc),
+                )
+                if attempt >= max_retries:
+                    logger.warning(
+                        "FCM push exception for notification=%s device=%s: %s",
+                        notification.id,
+                        device_token.id,
+                        exc,
+                    )
+                    return last_result
 
-        except Exception as exc:
-            logger.warning(
-                "FCM push exception for notification=%s device=%s: %s",
-                notification.id,
-                device_token.id,
-                exc,
+            backoff = float(
+                getattr(settings, "NOTIFICATION_RETRY_BACKOFF_SECONDS", 0.5) or 0.0
             )
-            return PushResult(
-                success=False,
-                provider=self.provider_name,
-                status=PushDeliveryLog.Status.FAILED,
-                error=str(exc),
-            )
+            if backoff > 0 and "test" not in __import__("sys").argv:
+                time.sleep(backoff * (2 ** attempt))
+
+        return last_result
 
 
 def get_push_provider():
@@ -400,12 +431,23 @@ def get_push_provider():
         has_json = bool(service_account_json)
 
         if has_file or has_json:
-            return FCMv1PushProvider(
-                project_id=project_id,
-                service_account_file=service_account_file if has_file else "",
-                service_account_json=service_account_json if has_json else "",
-                timeout_seconds=timeout_seconds,
+            global _CACHED_FCM_KEY, _CACHED_FCM_PROVIDER
+            cache_key = (
+                project_id,
+                service_account_file if has_file else "",
+                service_account_json if has_json else "",
+                timeout_seconds,
             )
+            with _FCM_PROVIDER_LOCK:
+                if _CACHED_FCM_PROVIDER is None or _CACHED_FCM_KEY != cache_key:
+                    _CACHED_FCM_PROVIDER = FCMv1PushProvider(
+                        project_id=project_id,
+                        service_account_file=service_account_file if has_file else "",
+                        service_account_json=service_account_json if has_json else "",
+                        timeout_seconds=timeout_seconds,
+                    )
+                    _CACHED_FCM_KEY = cache_key
+                return _CACHED_FCM_PROVIDER
 
         logger.warning(
             "PUSH_NOTIFICATION_BACKEND is set to 'fcm' but no valid FCM "

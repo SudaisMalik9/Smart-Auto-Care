@@ -130,6 +130,9 @@ def notify_chat_message_recipients(conversation, sender, message_content=""):
             related_url=(
                 f"/chat/conversations/{conversation.pk}/messages/"
             ),
+            send_push=True,
+            send_email=False,
+            allow_duplicate=True,
         )
 
 
@@ -140,7 +143,11 @@ class ConversationListCreateView(APIView):
         conversations = get_user_conversations(request.user)
         branch_id = request.query_params.get("branch")
         if branch_id:
-            conversations = conversations.filter(branch_id=branch_id)
+            if not str(branch_id).isdigit():
+                raise ValidationError(
+                    {"branch": "Branch ID must be a valid integer."}
+                )
+            conversations = conversations.filter(branch_id=int(branch_id))
         serializer = ConversationSerializer(
             conversations,
             many=True,
@@ -193,6 +200,8 @@ class ConversationListCreateView(APIView):
                 f"{branch.workshop.name} - {branch.name}."
             ),
             related_url=f"/chat/conversations/{conversation.pk}/messages/",
+            send_push=True,
+            send_email=False,
         )
 
         if branch.manager_id and branch.manager_id != branch.workshop.owner_id:
@@ -205,6 +214,8 @@ class ConversationListCreateView(APIView):
                     f"{branch.workshop.name} - {branch.name}."
                 ),
                 related_url=f"/chat/conversations/{conversation.pk}/messages/",
+                send_push=True,
+                send_email=False,
             )
 
         return Response(

@@ -135,20 +135,23 @@ class DeviceTokenRegistrationView(APIView):
 
                 if not created:
                     if device_token.user_id != request.user.id:
-                        return Response(
-                            {
-                                "detail": (
-                                    "This device token is already "
-                                    "registered to another account."
-                                )
-                            },
-                            status=status.HTTP_409_CONFLICT,
-                        )
+                        if device_token.is_active:
+                            return Response(
+                                {
+                                    "detail": (
+                                        "This device token is already "
+                                        "registered to another account."
+                                    )
+                                },
+                                status=status.HTTP_409_CONFLICT,
+                            )
+                        device_token.user = request.user
 
                     device_token.platform = platform
                     device_token.is_active = True
                     device_token.save(
                         update_fields=[
+                            "user",
                             "platform",
                             "is_active",
                             "updated_at",

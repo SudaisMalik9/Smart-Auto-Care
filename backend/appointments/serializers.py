@@ -1,9 +1,10 @@
 
+from django.utils import timezone
 from rest_framework import serializers
 
 from customers.models import CustomerVehicle
 from staff.models import BranchStaff
-from workshops.models import WorkshopBranch, WorkshopService
+from workshops.models import BranchOperatingHours, WorkshopBranch, WorkshopService
 
 from .models import (
     Appointment,
@@ -65,6 +66,44 @@ class AppointmentCreateSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({
                 "branch": "This workshop is currently suspended and cannot accept new appointments."
             })
+
+        preferred_dt = attrs["preferred_datetime"]
+        if preferred_dt <= timezone.now():
+            raise serializers.ValidationError({
+                "preferred_datetime": "Preferred appointment time must be in the future."
+            })
+
+        local_dt = (
+            timezone.localtime(preferred_dt)
+            if timezone.is_aware(preferred_dt)
+            else preferred_dt
+        )
+        operating_hours = BranchOperatingHours.objects.filter(
+            branch=branch,
+            weekday=local_dt.weekday(),
+        ).first()
+        if operating_hours is not None:
+            if operating_hours.is_closed:
+                raise serializers.ValidationError({
+                    "preferred_datetime": "The selected branch is closed on this day."
+                })
+            req_time = local_dt.time()
+            if (
+                operating_hours.opening_time is not None
+                and operating_hours.closing_time is not None
+                and not (
+                    operating_hours.opening_time
+                    <= req_time
+                    < operating_hours.closing_time
+                )
+            ):
+                raise serializers.ValidationError({
+                    "preferred_datetime": (
+                        "The selected time is outside this branch's operating hours "
+                        f"({operating_hours.opening_time.strftime('%H:%M')} - "
+                        f"{operating_hours.closing_time.strftime('%H:%M')})."
+                    )
+                })
 
         return attrs
 

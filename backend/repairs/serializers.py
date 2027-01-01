@@ -280,8 +280,16 @@ class RepairJobSerializer(serializers.ModelSerializer):
             and instance.branch.workshop.owner_id == user.id
         )
 
+        is_branch_manager = (
+            user.role == "BRANCH_MANAGER"
+            and instance.branch.manager_id == user.id
+        )
+
         is_non_mechanic_staff = (
-            user.role != "MECHANIC"
+            user.role not in ("MECHANIC", "CUSTOMER")
+            and not is_admin
+            and not is_workshop_owner
+            and not is_branch_manager
             and BranchStaff.objects.filter(
                 user=user,
                 branch=instance.branch,
@@ -294,6 +302,7 @@ class RepairJobSerializer(serializers.ModelSerializer):
         if not (
             is_admin
             or is_workshop_owner
+            or is_branch_manager
             or is_non_mechanic_staff
         ):
             data.pop("internal_notes", None)

@@ -41,6 +41,8 @@ from .views import (
     AdminBranchRegistrationListView,
     AdminBranchRegistrationReviewView,
     AdminBranchRegistrationDocumentView,
+    WorkshopReviewListCreateView,
+    WorkshopReviewDetailView,
 )
 
 urlpatterns = [
@@ -189,6 +191,11 @@ urlpatterns = [
         name="public-workshop-detail",
     ),
     path(
+        "public/<int:workshop_pk>/reviews/",
+        WorkshopReviewListCreateView.as_view(),
+        name="public-workshop-reviews",
+    ),
+    path(
         "public/branches/",
         PublicBranchListView.as_view(),
         name="public-branch-list",
@@ -214,6 +221,16 @@ urlpatterns = [
         "<int:pk>/",
         WorkshopDetailView.as_view(),
         name="workshop-detail",
+    ),
+    path(
+        "<int:workshop_pk>/reviews/",
+        WorkshopReviewListCreateView.as_view(),
+        name="workshop-review-list-create",
+    ),
+    path(
+        "reviews/<int:pk>/",
+        WorkshopReviewDetailView.as_view(),
+        name="workshop-review-detail",
     ),
 
     # Branches

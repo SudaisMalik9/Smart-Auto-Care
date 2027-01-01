@@ -198,6 +198,31 @@ FCM_REQUEST_TIMEOUT_SECONDS = int(
     os.getenv("FCM_REQUEST_TIMEOUT_SECONDS", "5")
 )
 
+# Background Notification & Email Delivery Worker
+NOTIFICATION_ASYNC_DELIVERY = (
+    os.getenv("NOTIFICATION_ASYNC_DELIVERY", "True").lower() == "true"
+)
+NOTIFICATION_WORKER_THREADS = int(
+    os.getenv("NOTIFICATION_WORKER_THREADS", "4")
+)
+NOTIFICATION_MAX_RETRIES = int(
+    os.getenv("NOTIFICATION_MAX_RETRIES", "2")
+)
+NOTIFICATION_RETRY_BACKOFF_SECONDS = float(
+    os.getenv("NOTIFICATION_RETRY_BACKOFF_SECONDS", "0.5")
+)
+
+# Password Reset Email OTP
+PASSWORD_RESET_OTP_EXPIRY_MINUTES = int(
+    os.getenv("PASSWORD_RESET_OTP_EXPIRY_MINUTES", "10")
+)
+PASSWORD_RESET_OTP_COOLDOWN_SECONDS = int(
+    os.getenv("PASSWORD_RESET_OTP_COOLDOWN_SECONDS", "60")
+)
+PASSWORD_RESET_OTP_MAX_ATTEMPTS = int(
+    os.getenv("PASSWORD_RESET_OTP_MAX_ATTEMPTS", "5")
+)
+
 
 
 # Django REST Framework
@@ -213,6 +238,9 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "login": "5/minute",
+        "password_reset_request": "5/minute",
+        "password_reset_verify": "10/minute",
+        "password_reset_confirm": "10/minute",
         "qr_generate": "20/minute",
         "qr_scan": "30/minute",
         "qr_approve": "30/minute",

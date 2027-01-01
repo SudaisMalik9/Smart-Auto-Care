@@ -2,6 +2,10 @@
 import hashlib
 import secrets
 
+from datetime import timedelta
+
+from django.conf import settings
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -12,13 +16,21 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import User, WebsitePairingCode
+from notifications.email import (
+    schedule_email_task,
+    send_password_reset_otp_email,
+)
+
+from .models import PasswordResetOTP, User, WebsitePairingCode
 from .permissions import IsAdmin, IsWorkshopOwner
 from .serializers import (
     RegistrationSerializer,
     LoginSerializer,
     UserProfileSerializer,
     AdminUserSerializer,
+    PasswordResetRequestSerializer,
+    PasswordResetVerifyOTPSerializer,
+    PasswordResetConfirmSerializer,
 )
 
 
@@ -63,7 +75,18 @@ class LogoutView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        Token.objects.filter(user=request.user).delete()
+        from notifications.models import DeviceToken
+
+        raw_device_token = (request.data.get("device_token") or "").strip()
+        with transaction.atomic():
+            Token.objects.filter(user=request.user).delete()
+            token_qs = DeviceToken.objects.filter(
+                user=request.user,
+                is_active=True,
+            )
+            if raw_device_token:
+                token_qs = token_qs.filter(token=raw_device_token)
+            token_qs.update(is_active=False, updated_at=timezone.now())
 
         return Response(
             {"message": "Logout successful."},
@@ -383,3 +406,265 @@ class WebsitePairingExchangeView(APIView):
                 "token": token.key,
                 "user": UserProfileSerializer(user).data,
             })
+
+
+def _otp_cooldown_cache_key(normalized_email):
+    digest = hashlib.sha256(normalized_email.encode("utf-8")).hexdigest()
+    return f"pwd_reset_otp_cooldown:{digest}"
+
+
+class PasswordResetRequestOTPView(APIView):
+    """
+    Request a 6-digit email OTP to reset a forgotten password.
+    Always returns a generic response to prevent user enumeration.
+    """
+
+    permission_classes = [AllowAny]
+    throttle_scope = "password_reset_request"
+
+    def post(self, request):
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+
+        cooldown_seconds = int(
+            getattr(settings, "PASSWORD_RESET_OTP_COOLDOWN_SECONDS", 60) or 60
+        )
+        expiry_minutes = int(
+            getattr(settings, "PASSWORD_RESET_OTP_EXPIRY_MINUTES", 10) or 10
+        )
+        max_attempts = int(
+            getattr(settings, "PASSWORD_RESET_OTP_MAX_ATTEMPTS", 5) or 5
+        )
+
+        # Apply resend cooldown uniformly across existing & non-existing emails
+        # to avoid leaking account existence.
+        cooldown_key = _otp_cooldown_cache_key(email)
+        now = timezone.now()
+        cooldown_until_ts = cache.get(cooldown_key)
+        if cooldown_until_ts is not None and now.timestamp() < float(cooldown_until_ts):
+            retry_after = max(1, int(float(cooldown_until_ts) - now.timestamp()))
+            return Response(
+                {
+                    "detail": (
+                        "Please wait before requesting another verification code."
+                    ),
+                    "retry_after_seconds": retry_after,
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        if cooldown_seconds > 0:
+            cache.set(
+                cooldown_key,
+                (now + timedelta(seconds=cooldown_seconds)).timestamp(),
+                timeout=cooldown_seconds,
+            )
+
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        if user is not None:
+            raw_otp = f"{secrets.randbelow(1_000_000):06d}"
+            with transaction.atomic():
+                PasswordResetOTP.objects.filter(
+                    user=user,
+                    used_at__isnull=True,
+                    invalidated_at__isnull=True,
+                ).update(invalidated_at=now)
+
+                otp_record = PasswordResetOTP(
+                    user=user,
+                    max_attempts=max_attempts,
+                    expires_at=now + timedelta(minutes=expiry_minutes),
+                )
+                otp_record.set_otp(raw_otp)
+                otp_record.save()
+
+                recipient_email = user.email
+                display_name = user.get_full_name().strip() or user.username
+                transaction.on_commit(
+                    lambda: schedule_email_task(
+                        send_password_reset_otp_email,
+                        recipient_email=recipient_email,
+                        display_name=display_name,
+                        otp_code=raw_otp,
+                        expiry_minutes=expiry_minutes,
+                        task_name=f"pwd_reset_otp_{otp_record.id}",
+                    )
+                )
+
+        return Response(
+            {
+                "message": (
+                    "If an account exists for this email address, a 6-digit "
+                    "verification code has been sent."
+                ),
+                "expiry_minutes": expiry_minutes,
+                "resend_cooldown_seconds": cooldown_seconds,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PasswordResetVerifyOTPView(APIView):
+    """
+    Verify a 6-digit email OTP and issue a short-lived single-use reset_token.
+    """
+
+    permission_classes = [AllowAny]
+    throttle_scope = "password_reset_verify"
+
+    def post(self, request):
+        serializer = PasswordResetVerifyOTPSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+        raw_otp = serializer.validated_data["otp"]
+
+        now = timezone.now()
+        with transaction.atomic():
+            user = User.objects.filter(email__iexact=email, is_active=True).first()
+            if user is None:
+                return Response(
+                    {"detail": "Invalid or expired verification code."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            otp_record = (
+                PasswordResetOTP.objects.select_for_update()
+                .filter(
+                    user=user,
+                    used_at__isnull=True,
+                    invalidated_at__isnull=True,
+                )
+                .order_by("-created_at")
+                .first()
+            )
+
+            if otp_record is None or not otp_record.is_usable:
+                return Response(
+                    {"detail": "Invalid or expired verification code."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if not otp_record.check_otp(raw_otp):
+                otp_record.attempts += 1
+                update_fields = ["attempts"]
+                if otp_record.attempts >= otp_record.max_attempts:
+                    otp_record.invalidated_at = now
+                    update_fields.append("invalidated_at")
+                otp_record.save(update_fields=update_fields)
+                return Response(
+                    {"detail": "Invalid or expired verification code."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            reset_token = otp_record.issue_reset_token()
+            otp_record.verified_at = now
+            otp_record.save(update_fields=["reset_token_hash", "verified_at"])
+
+        return Response(
+            {
+                "message": "Verification code verified.",
+                "reset_token": reset_token,
+                "expires_at": otp_record.expires_at,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PasswordResetConfirmView(APIView):
+    """
+    Reset a user's password using a verified reset_token (or valid 6-digit OTP).
+    Invalidates all outstanding OTP sessions and existing DRF auth tokens.
+    """
+
+    permission_classes = [AllowAny]
+    throttle_scope = "password_reset_confirm"
+
+    def post(self, request):
+        raw_email = (request.data.get("email") or "").strip().lower()
+        target_user = (
+            User.objects.filter(email__iexact=raw_email, is_active=True).first()
+            if raw_email
+            else None
+        )
+        serializer = PasswordResetConfirmSerializer(
+            data=request.data,
+            context={"user": target_user},
+        )
+        serializer.is_valid(raise_exception=True)
+
+        email = serializer.validated_data["email"]
+        reset_token = serializer.validated_data.get("reset_token")
+        raw_otp = serializer.validated_data.get("otp")
+        new_password = serializer.validated_data["new_password"]
+
+        now = timezone.now()
+        with transaction.atomic():
+            user = User.objects.filter(email__iexact=email, is_active=True).first()
+            if user is None:
+                return Response(
+                    {"detail": "Invalid or expired password reset session."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            otp_record = (
+                PasswordResetOTP.objects.select_for_update()
+                .filter(
+                    user=user,
+                    used_at__isnull=True,
+                    invalidated_at__isnull=True,
+                )
+                .order_by("-created_at")
+                .first()
+            )
+            if otp_record is None or not otp_record.is_usable:
+                return Response(
+                    {"detail": "Invalid or expired password reset session."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            authorized = False
+            if reset_token:
+                authorized = (
+                    otp_record.verified_at is not None
+                    and otp_record.check_reset_token(reset_token)
+                )
+            elif raw_otp:
+                authorized = otp_record.check_otp(raw_otp)
+
+            if not authorized:
+                otp_record.attempts += 1
+                update_fields = ["attempts"]
+                if otp_record.attempts >= otp_record.max_attempts:
+                    otp_record.invalidated_at = now
+                    update_fields.append("invalidated_at")
+                otp_record.save(update_fields=update_fields)
+                return Response(
+                    {"detail": "Invalid or expired password reset session."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            user.set_password(new_password)
+            user.save(update_fields=["password"])
+
+            otp_record.used_at = now
+            otp_record.save(update_fields=["used_at"])
+
+            # Invalidate all other outstanding reset OTP sessions for this user.
+            PasswordResetOTP.objects.filter(
+                user=user,
+                used_at__isnull=True,
+                invalidated_at__isnull=True,
+            ).exclude(pk=otp_record.pk).update(invalidated_at=now)
+
+            # Invalidate existing DRF auth tokens so old sessions must re-login.
+            Token.objects.filter(user=user).delete()
+
+        return Response(
+            {
+                "message": (
+                    "Password reset successful. You can now sign in with your new password."
+                )
+            },
+            status=status.HTTP_200_OK,
+        )

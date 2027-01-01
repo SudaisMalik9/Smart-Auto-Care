@@ -5,6 +5,7 @@ from django.db import transaction
 from rest_framework import serializers
 
 from customers.models import CustomerProfile
+from notifications.email import schedule_email_task, send_welcome_email
 
 
 User = get_user_model()
@@ -53,6 +54,19 @@ class RegistrationSerializer(serializers.ModelSerializer):
         )
 
         CustomerProfile.objects.create(user=user)
+
+        recipient_email = user.email
+        display_name = user.get_full_name().strip() or user.username
+        username = user.username
+        transaction.on_commit(
+            lambda: schedule_email_task(
+                send_welcome_email,
+                recipient_email=recipient_email,
+                display_name=display_name,
+                username=username,
+                task_name=f"welcome_email_{user.id}",
+            )
+        )
 
         return user
 
@@ -247,3 +261,73 @@ class AdminUserSerializer(serializers.ModelSerializer):
             "date_joined",
         ]
         read_only_fields = fields
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField(required=True)
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+
+class PasswordResetVerifyOTPSerializer(serializers.Serializer):
+    email = serializers.EmailField(required=True)
+    otp = serializers.CharField(required=True, min_length=6, max_length=6)
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+    def validate_otp(self, value):
+        cleaned = value.strip()
+        if not cleaned.isdigit() or len(cleaned) != 6:
+            raise serializers.ValidationError(
+                "Verification code must be a 6-digit number."
+            )
+        return cleaned
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    email = serializers.EmailField(required=True)
+    reset_token = serializers.CharField(required=False, allow_blank=False)
+    otp = serializers.CharField(
+        required=False,
+        allow_blank=False,
+        min_length=6,
+        max_length=6,
+    )
+    new_password = serializers.CharField(
+        write_only=True,
+        required=True,
+    )
+    new_password_confirm = serializers.CharField(
+        write_only=True,
+        required=True,
+    )
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+    def validate_otp(self, value):
+        cleaned = value.strip()
+        if not cleaned.isdigit() or len(cleaned) != 6:
+            raise serializers.ValidationError(
+                "Verification code must be a 6-digit number."
+            )
+        return cleaned
+
+    def validate(self, attrs):
+        if not attrs.get("reset_token") and not attrs.get("otp"):
+            raise serializers.ValidationError(
+                {
+                    "reset_token": (
+                        "Provide either a verified reset_token or a valid 6-digit otp."
+                    )
+                }
+            )
+        if attrs["new_password"] != attrs["new_password_confirm"]:
+            raise serializers.ValidationError(
+                {"new_password_confirm": "Passwords do not match."}
+            )
+        user = self.context.get("user")
+        validate_password(attrs["new_password"], user=user)
+        return attrs

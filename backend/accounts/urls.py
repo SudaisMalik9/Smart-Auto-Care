@@ -1,4 +1,3 @@
-
 from django.urls import path
 
 from .views import (
@@ -11,6 +10,9 @@ from .views import (
     WebsitePairingScanView,
     WebsitePairingApproveView,
     WebsitePairingExchangeView,
+    PasswordResetRequestOTPView,
+    PasswordResetVerifyOTPView,
+    PasswordResetConfirmView,
 )
 
 urlpatterns = [
@@ -19,7 +21,21 @@ urlpatterns = [
     path("logout/", LogoutView.as_view(), name="logout"),
     path("profile/", ProfileView.as_view(), name="profile"),
     path("admin/users/", AdminUserListView.as_view(), name="admin-user-list"),
-
+    path(
+        "password-reset/request-otp/",
+        PasswordResetRequestOTPView.as_view(),
+        name="password-reset-request-otp",
+    ),
+    path(
+        "password-reset/verify-otp/",
+        PasswordResetVerifyOTPView.as_view(),
+        name="password-reset-verify-otp",
+    ),
+    path(
+        "password-reset/confirm/",
+        PasswordResetConfirmView.as_view(),
+        name="password-reset-confirm",
+    ),
     path(
         "website-pairing/generate/",
         WebsitePairingGenerateView.as_view(),
@@ -30,14 +46,14 @@ urlpatterns = [
         WebsitePairingExchangeView.as_view(),
         name="website-pairing-exchange",
     ),
-path(
-    "website-pairing/scan/",
-    WebsitePairingScanView.as_view(),
-    name="website-pairing-scan",
-),
-path(
-    "website-pairing/approve/",
-    WebsitePairingApproveView.as_view(),
-    name="website-pairing-approve",
-),
+    path(
+        "website-pairing/scan/",
+        WebsitePairingScanView.as_view(),
+        name="website-pairing-scan",
+    ),
+    path(
+        "website-pairing/approve/",
+        WebsitePairingApproveView.as_view(),
+        name="website-pairing-approve",
+    ),
 ]

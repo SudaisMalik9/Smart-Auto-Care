@@ -98,12 +98,12 @@ def repair_queryset_for_user(user):
         "assigned_mechanic",
         "assigned_mechanic__user",
     ).prefetch_related(
-        "inspections",
+        "inspections__inspected_by",
         "tasks",
         "tasks__assigned_mechanic",
         "tasks__assigned_mechanic__user",
-        "approvals",
-        "status_history",
+        "approvals__inspection",
+        "status_history__changed_by",
     )
 
     if is_admin(user):
@@ -158,6 +158,7 @@ def create_customer_notification(
     title,
     message,
     notification_type=Notification.NotificationType.REPAIR_UPDATE,
+    send_email=False,
 ):
     return create_notification(
         recipient=repair_job.customer.user,
@@ -165,6 +166,8 @@ def create_customer_notification(
         title=title,
         message=message,
         related_url=f"/repairs/{repair_job.id}",
+        send_push=True,
+        send_email=send_email,
     )
 
 
@@ -211,16 +214,38 @@ def record_repair_status(
     )
 
 
-def notify_workshop_owner(repair_job, title, message, notification_type):
+def notify_workshop_owner(
+    repair_job,
+    title,
+    message,
+    notification_type,
+    send_email=True,
+):
     owner = repair_job.branch.workshop.owner
-
-    return create_notification(
+    primary = create_notification(
         recipient=owner,
         notification_type=notification_type,
         title=title,
         message=message,
         related_url=f"/repairs/{repair_job.id}",
+        send_push=True,
+        send_email=send_email,
     )
+    if (
+        repair_job.branch.manager_id
+        and repair_job.branch.manager_id != owner.id
+        and repair_job.branch.manager.is_active
+    ):
+        create_notification(
+            recipient=repair_job.branch.manager,
+            notification_type=notification_type,
+            title=title,
+            message=message,
+            related_url=f"/repairs/{repair_job.id}",
+            send_push=True,
+            send_email=send_email,
+        )
+    return primary
 
 
 class RepairJobListCreateView(APIView):
@@ -232,7 +257,12 @@ class RepairJobListCreateView(APIView):
         status_filter = request.query_params.get("status")
 
         if branch_id:
-            queryset = queryset.filter(branch_id=branch_id)
+            if not str(branch_id).isdigit():
+                return Response(
+                    {"branch": "Branch ID must be a valid integer."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            queryset = queryset.filter(branch_id=int(branch_id))
 
         if status_filter:
             valid_statuses = [
@@ -515,8 +545,11 @@ class RepairJobStatusView(APIView):
             parsed_mileage = None
             if new_status == RepairJob.Status.COMPLETED:
                 raw_mileage = request.data.get(
-                    "mileage",
-                    request.data.get("current_mileage"),
+                    "service_mileage_km",
+                    request.data.get(
+                        "mileage",
+                        request.data.get("current_mileage"),
+                    ),
                 )
                 if raw_mileage not in (None, ""):
                     try:
@@ -543,9 +576,35 @@ class RepairJobStatusView(APIView):
                 repair_job,
                 "Repair status updated",
                 f"Your vehicle repair status is now {repair_job.get_status_display()}.",
+                send_email=(
+                    new_status
+                    in (
+                        RepairJob.Status.COMPLETED,
+                        RepairJob.Status.AWAITING_CUSTOMER_APPROVAL,
+                    )
+                ),
             )
 
             if new_status == RepairJob.Status.COMPLETED:
+                appointment = repair_job.appointment
+                if appointment and appointment.status not in (
+                    Appointment.Status.COMPLETED,
+                    Appointment.Status.CANCELLED,
+                    Appointment.Status.REJECTED,
+                ):
+                    from appointments.models import AppointmentStatusHistory
+
+                    prev_appt_status = appointment.status
+                    appointment.status = Appointment.Status.COMPLETED
+                    appointment.save(update_fields=["status", "updated_at"])
+                    AppointmentStatusHistory.objects.create(
+                        appointment=appointment,
+                        previous_status=prev_appt_status,
+                        new_status=Appointment.Status.COMPLETED,
+                        changed_by=request.user,
+                        note="Automatically completed when linked repair job completed.",
+                    )
+
                 if (
                     parsed_mileage is not None
                     and parsed_mileage > repair_job.vehicle.current_mileage
@@ -554,7 +613,58 @@ class RepairJobStatusView(APIView):
                     repair_job.vehicle.save(
                         update_fields=["current_mileage", "updated_at"]
                     )
-                evaluate_vehicle_reminders(repair_job.vehicle, notify=True)
+
+                oil_changed = str(request.data.get("oil_changed", "")).strip().lower() in (
+                    "true",
+                    "1",
+                    "yes",
+                )
+                if oil_changed:
+                    from customers.models import VehicleServiceRecord
+                    from customers.serializers import VehicleServiceRecordSerializer
+                    from customers.views import (
+                        _sync_vehicle_and_reminder_from_service_record,
+                    )
+
+                    rec_payload = {
+                        "service_type": VehicleServiceRecord.ServiceType.OIL_CHANGE,
+                        "service_date": request.data.get("service_date")
+                        or timezone.localdate().isoformat(),
+                        "service_mileage_km": (
+                            parsed_mileage
+                            if parsed_mileage is not None
+                            else repair_job.vehicle.current_mileage
+                        ),
+                        "oil_type": request.data.get("oil_type", ""),
+                        "notes": note or "Logged on repair completion.",
+                        "auto_create_reminder": True,
+                    }
+                    if request.data.get("next_service_mileage_km") not in (None, ""):
+                        rec_payload["next_service_mileage_km"] = request.data.get(
+                            "next_service_mileage_km"
+                        )
+                    if request.data.get("next_service_date") not in (None, ""):
+                        rec_payload["next_service_date"] = request.data.get(
+                            "next_service_date"
+                        )
+                    rec_serializer = VehicleServiceRecordSerializer(data=rec_payload)
+                    rec_serializer.is_valid(raise_exception=True)
+                    auto_rem = rec_serializer.validated_data.pop(
+                        "auto_create_reminder", True
+                    )
+                    svc_record = rec_serializer.save(
+                        vehicle=repair_job.vehicle,
+                        recorded_by=request.user,
+                        branch=repair_job.branch,
+                        repair_job=repair_job,
+                    )
+                    _sync_vehicle_and_reminder_from_service_record(
+                        svc_record,
+                        auto_create_reminder=auto_rem,
+                        notify_customer=False,
+                    )
+                else:
+                    evaluate_vehicle_reminders(repair_job.vehicle, notify=True)
 
         return Response(RepairJobSerializer(repair_job, context={"request": request}).data)
 
@@ -773,6 +883,26 @@ class RepairTaskDetailView(APIView):
                         f"'{updated_task.title}' on repair job #{repair_job.id}."
                     ),
                     related_url=f"/repairs/{repair_job.id}",
+                    send_push=True,
+                    send_email=False,
+                )
+            if (
+                repair_job.branch.manager_id
+                and repair_job.branch.manager_id != owner.id
+                and request.user.id != repair_job.branch.manager_id
+                and repair_job.branch.manager.is_active
+            ):
+                create_notification(
+                    recipient=repair_job.branch.manager,
+                    notification_type=Notification.NotificationType.REPAIR_UPDATE,
+                    title="Repair task completed",
+                    message=(
+                        f"{request.user.username} completed task "
+                        f"'{updated_task.title}' on repair job #{repair_job.id}."
+                    ),
+                    related_url=f"/repairs/{repair_job.id}",
+                    send_push=True,
+                    send_email=False,
                 )
         elif (
             updated_task.status != RepairTask.Status.COMPLETED
