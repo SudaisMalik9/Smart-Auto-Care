@@ -2426,7 +2426,12 @@ class WorkshopReviewListCreateView(APIView):
 
         appointment = serializer.validated_data.get("appointment")
         repair_job = serializer.validated_data.get("repair_job")
-        branch = serializer.validated_data.get("branch")
+        supplied_branch = serializer.validated_data.get("branch")
+
+        if supplied_branch is not None and supplied_branch.workshop_id != workshop.id:
+            raise ValidationError(
+                {"branch": "Selected branch does not belong to this workshop."}
+            )
 
         if appointment is not None:
             if (
@@ -2444,15 +2449,6 @@ class WorkshopReviewListCreateView(APIView):
                         )
                     }
                 )
-            if WorkshopReview.objects.filter(appointment=appointment).exists():
-                raise ValidationError(
-                    {
-                        "appointment": (
-                            "You have already submitted a review for this appointment."
-                        )
-                    }
-                )
-            branch = branch or appointment.branch
 
         if repair_job is not None:
             if (
@@ -2470,68 +2466,155 @@ class WorkshopReviewListCreateView(APIView):
                         )
                     }
                 )
-            if WorkshopReview.objects.filter(repair_job=repair_job).exists():
+
+        if appointment is not None and repair_job is not None:
+            if repair_job.appointment_id != appointment.id:
                 raise ValidationError(
                     {
                         "repair_job": (
-                            "You have already submitted a review for this repair job."
+                            "The selected repair job does not belong to the "
+                            "selected appointment."
                         )
                     }
                 )
-            branch = branch or repair_job.branch
-            if appointment is None and repair_job.appointment_id:
-                if not WorkshopReview.objects.filter(
-                    appointment_id=repair_job.appointment_id
-                ).exists():
-                    appointment = repair_job.appointment
 
-        if appointment is None and repair_job is None:
-            eligible_job = (
+        if appointment is not None or repair_job is not None:
+            if (
+                repair_job is not None
+                and appointment is None
+                and repair_job.appointment_id
+            ):
+                appointment = repair_job.appointment
+            elif appointment is not None and repair_job is None:
+                repair_job = (
+                    RepairJob.objects.filter(appointment=appointment)
+                    .select_related("branch")
+                    .first()
+                )
+
+            if appointment is not None:
+                list(
+                    Appointment.objects.select_for_update()
+                    .filter(pk=appointment.pk)
+                    .values_list("pk", flat=True)
+                )
+            if repair_job is not None:
+                list(
+                    RepairJob.objects.select_for_update()
+                    .filter(pk=repair_job.pk)
+                    .values_list("pk", flat=True)
+                )
+
+            dup_q = Q()
+            if appointment is not None:
+                dup_q |= Q(appointment=appointment) | Q(
+                    repair_job__appointment=appointment
+                )
+            if repair_job is not None:
+                dup_q |= Q(repair_job=repair_job)
+                if repair_job.appointment_id:
+                    dup_q |= Q(appointment_id=repair_job.appointment_id)
+
+            if dup_q and WorkshopReview.objects.filter(dup_q).exists():
+                error_field = (
+                    "repair_job"
+                    if serializer.validated_data.get("repair_job") is not None
+                    and serializer.validated_data.get("appointment") is None
+                    else "appointment"
+                )
+                raise ValidationError(
+                    {
+                        error_field: (
+                            "You have already submitted a review for this service."
+                        )
+                    }
+                )
+
+            service_branch = (
+                repair_job.branch if repair_job is not None else appointment.branch
+            )
+            if supplied_branch is not None and supplied_branch.id != service_branch.id:
+                raise ValidationError(
+                    {
+                        "branch": (
+                            "Selected branch must match the branch where the "
+                            "service was completed."
+                        )
+                    }
+                )
+            branch = service_branch
+        else:
+            eligible_jobs_qs = (
                 RepairJob.objects.filter(
                     customer=customer,
                     branch__workshop=workshop,
                     status=RepairJob.Status.COMPLETED,
                     review__isnull=True,
                 )
+                .filter(
+                    Q(appointment__isnull=True) | Q(appointment__review__isnull=True)
+                )
                 .select_related("branch", "appointment")
                 .order_by("-completed_at", "-created_at")
-                .first()
             )
-            if eligible_job is not None:
-                repair_job = eligible_job
-                branch = branch or eligible_job.branch
-                if (
-                    eligible_job.appointment_id
-                    and not WorkshopReview.objects.filter(
-                        appointment_id=eligible_job.appointment_id
-                    ).exists()
-                ):
-                    appointment = eligible_job.appointment
-            else:
-                eligible_appt = (
-                    Appointment.objects.filter(
-                        customer=customer,
-                        branch__workshop=workshop,
-                        status=Appointment.Status.COMPLETED,
-                        review__isnull=True,
-                    )
-                    .select_related("branch")
-                    .order_by("-updated_at", "-created_at")
-                    .first()
+            eligible_appts_qs = (
+                Appointment.objects.filter(
+                    customer=customer,
+                    branch__workshop=workshop,
+                    status=Appointment.Status.COMPLETED,
+                    review__isnull=True,
                 )
-                if eligible_appt is not None:
-                    appointment = eligible_appt
-                    branch = branch or eligible_appt.branch
-                else:
+                .filter(
+                    Q(repair_job__isnull=True) | Q(repair_job__review__isnull=True)
+                )
+                .select_related("branch")
+                .order_by("-updated_at", "-created_at")
+            )
+
+            if supplied_branch is not None:
+                eligible_job = eligible_jobs_qs.filter(branch=supplied_branch).first()
+                eligible_appt = (
+                    None
+                    if eligible_job is not None
+                    else eligible_appts_qs.filter(branch=supplied_branch).first()
+                )
+                if eligible_job is None and eligible_appt is None:
+                    if eligible_jobs_qs.exists() or eligible_appts_qs.exists():
+                        raise ValidationError(
+                            {
+                                "branch": (
+                                    "Selected branch must match the branch where "
+                                    "the service was completed."
+                                )
+                            }
+                        )
                     raise PermissionDenied(
                         "Only customers with a completed, unreviewed service at this "
                         "workshop can submit a review."
                     )
+            else:
+                eligible_job = eligible_jobs_qs.first()
+                eligible_appt = (
+                    None if eligible_job is not None else eligible_appts_qs.first()
+                )
 
-        if branch is not None and branch.workshop_id != workshop.id:
-            raise ValidationError(
-                {"branch": "Selected branch does not belong to this workshop."}
-            )
+            if eligible_job is not None:
+                repair_job = eligible_job
+                appointment = eligible_job.appointment
+                branch = eligible_job.branch
+            elif eligible_appt is not None:
+                appointment = eligible_appt
+                repair_job = (
+                    RepairJob.objects.filter(appointment=eligible_appt)
+                    .select_related("branch")
+                    .first()
+                )
+                branch = eligible_appt.branch
+            else:
+                raise PermissionDenied(
+                    "Only customers with a completed, unreviewed service at this "
+                    "workshop can submit a review."
+                )
 
         review = serializer.save(
             workshop=workshop,

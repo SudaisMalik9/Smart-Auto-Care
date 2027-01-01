@@ -665,5 +665,68 @@ class WorkshopReview(models.Model):
             ),
         ]
 
+    def clean(self):
+        super().clean()
+        errors = {}
+        linked_appointment_id = self.appointment_id
+        linked_repair_job_id = self.repair_job_id
+
+        if self.appointment_id and self.repair_job_id:
+            if self.repair_job.appointment_id != self.appointment_id:
+                errors["repair_job"] = (
+                    "The selected repair job does not belong to the selected "
+                    "appointment."
+                )
+
+        service_branch_id = None
+        service_workshop_id = None
+        if self.repair_job_id:
+            service_branch_id = self.repair_job.branch_id
+            service_workshop_id = self.repair_job.branch.workshop_id
+            if not linked_appointment_id and self.repair_job.appointment_id:
+                linked_appointment_id = self.repair_job.appointment_id
+        if self.appointment_id and service_branch_id is None:
+            service_branch_id = self.appointment.branch_id
+            service_workshop_id = self.appointment.branch.workshop_id
+
+        if (
+            service_workshop_id
+            and self.workshop_id
+            and self.workshop_id != service_workshop_id
+        ):
+            errors["workshop"] = "Review workshop must match the service workshop."
+
+        if self.branch_id and self.workshop_id and self.branch.workshop_id != self.workshop_id:
+            errors["branch"] = "Selected branch does not belong to this workshop."
+        elif (
+            service_branch_id
+            and self.branch_id
+            and self.branch_id != service_branch_id
+        ):
+            errors["branch"] = (
+                "Selected branch must match the branch where the service was "
+                "completed."
+            )
+
+        dup_q = Q()
+        if linked_appointment_id:
+            dup_q |= Q(appointment_id=linked_appointment_id) | Q(
+                repair_job__appointment_id=linked_appointment_id
+            )
+        if linked_repair_job_id:
+            dup_q |= Q(repair_job_id=linked_repair_job_id)
+
+        if dup_q:
+            qs = WorkshopReview.objects.filter(dup_q)
+            if self.pk:
+                qs = qs.exclude(pk=self.pk)
+            if qs.exists():
+                errors["__all__"] = (
+                    "A review has already been submitted for this service."
+                )
+
+        if errors:
+            raise ValidationError(errors)
+
     def __str__(self):
         return f"{self.workshop.name} - {self.rating}/5 by {self.customer.user.username}"
