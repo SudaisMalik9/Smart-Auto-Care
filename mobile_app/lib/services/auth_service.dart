@@ -70,6 +70,51 @@ class AuthService {
     return Map<String, dynamic>.from(response);
   }
 
+  // Step 1: Request a 6-digit password reset OTP via email.
+  static Future<Map<String, dynamic>> requestPasswordResetOtp(
+    String email,
+  ) async {
+    await ApiConfig.ensureFreshBaseUrl();
+    final response = await ApiService.post(
+      '${ApiConfig.baseUrl}auth/password-reset/request-otp/',
+      {'email': email.trim()},
+    );
+    return Map<String, dynamic>.from(response as Map);
+  }
+
+  // Step 2: Verify the 6-digit OTP and receive a single-use reset_token.
+  static Future<Map<String, dynamic>> verifyPasswordResetOtp({
+    required String email,
+    required String otp,
+  }) async {
+    await ApiConfig.ensureFreshBaseUrl();
+    final response = await ApiService.post(
+      '${ApiConfig.baseUrl}auth/password-reset/verify-otp/',
+      {'email': email.trim(), 'otp': otp.trim()},
+    );
+    return Map<String, dynamic>.from(response as Map);
+  }
+
+  // Step 3: Confirm the new password using the verified reset_token.
+  static Future<Map<String, dynamic>> confirmPasswordReset({
+    required String email,
+    required String resetToken,
+    required String newPassword,
+    required String newPasswordConfirm,
+  }) async {
+    await ApiConfig.ensureFreshBaseUrl();
+    final response = await ApiService.post(
+      '${ApiConfig.baseUrl}auth/password-reset/confirm/',
+      {
+        'email': email.trim(),
+        'reset_token': resetToken,
+        'new_password': newPassword,
+        'new_password_confirm': newPasswordConfirm,
+      },
+    );
+    return Map<String, dynamic>.from(response as Map);
+  }
+
   // Restore an existing login session.
   static Future<Map<String, dynamic>?> restoreSession() async {
     final token = await _storage.read(key: _tokenKey);
