@@ -11,6 +11,7 @@ import 'notifications_screen.dart';
 import 'roadside_assistance_screen.dart';
 import 'service_history_screen.dart';
 import 'service_tracking_screen.dart';
+import 'workshop_registration_screen.dart';
 import '../services/appointment_service.dart';
 import '../services/customer_service.dart';
 import '../services/auth_service.dart';
@@ -117,9 +118,23 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
             appt['status']?.toString() ??
             'Pending';
 
+        final vehicleMap = appt['vehicle_details'] is Map
+            ? Map<String, dynamic>.from(appt['vehicle_details'] as Map)
+            : <String, dynamic>{};
+        final vehicleLabel = [
+          vehicleMap['make'],
+          vehicleMap['model'],
+        ].where((v) => v != null && v.toString().trim().isNotEmpty).join(' ');
+        final repairIdValue =
+            appt['repair_job_id']?.toString() ??
+            appt['repair_job']?.toString() ??
+            '';
+
         final record = <String, String>{
           'id': appt['id']?.toString() ?? '',
+          'repair_id': repairIdValue,
           'service': appt['service_name']?.toString() ?? 'Service',
+          'vehicle': vehicleLabel.isNotEmpty ? vehicleLabel : workshopLabel,
           'workshop': workshopLabel,
           'date': dateText,
           'time': timeText,
@@ -130,8 +145,10 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
 
         if ((appt['status']?.toString().toUpperCase() ?? '') == 'COMPLETED') {
           completedActivities.add({
-            'title': record['service'] ?? 'Service',
-            'subtitle': workshopLabel,
+            'service': record['service'] ?? 'Service',
+            'vehicle': vehicleLabel.isNotEmpty ? vehicleLabel : workshopLabel,
+            'workshop': workshopLabel,
+            'status': statusDisplay,
             'date': dateText,
           });
         }
@@ -446,12 +463,15 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
               TextButton(
                 onPressed: () {
                   Navigator.pop(dialogContext);
+                  final repairId = int.tryParse(booking['repair_id'] ?? '');
                   Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (context) => ServiceTrackingScreen(
                         appointmentId: appointmentId,
+                        repairId: repairId,
                         bookingId: '#$appointmentId',
+                        vehicle: booking['vehicle'],
                         workshop: booking['workshop'],
                         service: booking['service'],
                         currentStatus: status,
@@ -1149,6 +1169,18 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
             onTap: _openNotificationSettings,
           ),
           _profileOption(
+            icon: Icons.storefront_rounded,
+            title: 'Register Your Workshop',
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const WorkshopRegistrationScreen(),
+                ),
+              );
+            },
+          ),
+          _profileOption(
             icon: Icons.help_outline_rounded,
             title: 'Help & Support',
             onTap: _openHelpSupport,
@@ -1581,7 +1613,7 @@ class _ActivityTile extends StatelessWidget {
           child: Icon(Icons.check_circle_rounded, color: Colors.teal),
         ),
         title: Text(
-          activity['service'] ?? 'Service',
+          activity['service'] ?? activity['title'] ?? 'Service',
           style: const TextStyle(
             fontWeight: FontWeight.w600,
             color: dashboardNavy,
@@ -1590,7 +1622,13 @@ class _ActivityTile extends StatelessWidget {
         subtitle: Padding(
           padding: const EdgeInsets.only(top: 5),
           child: Text(
-            '${activity['vehicle'] ?? ''} • ${activity['status'] ?? ''}',
+            [
+              if ((activity['vehicle'] ?? activity['subtitle'] ?? '')
+                  .isNotEmpty)
+                activity['vehicle'] ?? activity['subtitle'] ?? '',
+              if ((activity['status'] ?? '').isNotEmpty)
+                activity['status'] ?? '',
+            ].join(' • '),
           ),
         ),
         trailing: Text(
