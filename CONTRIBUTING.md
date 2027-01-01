@@ -1,73 +1,53 @@
-
-
 # Contributing to Smart Auto Care
 
 Thank you for contributing to Smart Auto Care!
 
 ## Team Rules
 
-1. Do not push directly to the `main` branch.
-2. Create a separate branch for every feature or bug fix.
-3. Keep commits small and use clear commit messages.
-4. Test your changes before submitting them.
-5. Submit a Pull Request (PR) for merging changes.
-6. Resolve review feedback and wait for the project lead to approve and merge.
+1. Never push directly to `develop` or `main`.
+2. Work on your assigned feature, fix, or docs branch (`feature/backend`, `feature/flutter`, `feature/web`, `bugfix/...`, `docs/...`).
+3. Keep commits focused with clear, descriptive commit messages (e.g., `feat(...)`, `fix(...)`, `perf(...)`, `docs(...)`).
+4. Run relevant automated tests and linters before opening a Pull Request.
+5. Open a Pull Request targeting `develop` and link related GitHub issues.
+6. Wait for CI checks and Project Lead review/approval before merging.
 
-## Branch Naming
+## Branching Model
 
-Use these formats:
-
-- `feature/feature-name`
-- `bugfix/bug-name`
-- `docs/documentation-name`
+- `develop` — **Default & active integration branch** (tracks all ongoing team progress and GitHub Insights).
+- `main` — **Release branch** updated via Pull Request from `develop` after full end-to-end QA verification.
+- Feature branches:
+  - `feature/backend` — Backend Lead (Sudais Malik)
+  - `feature/flutter` — Flutter Mobile Developer (Shaheer Faisal)
+  - `feature/web` — Web Portal Developer (Mustafa Tahir)
+  - `bugfix/<short-name>` / `docs/<short-name>` — Targeted fixes or documentation updates
 
 ## Development Workflow
 
-1. Pull the latest changes.
-2. Create a new branch.
-3. Make your changes.
-4. Run tests and code analysis.
-5. Commit and push your branch.
-6. Open a Pull Request.
-7. The project lead checks the CI results, reviews the code, approves, and merges.
+1. Sync with `origin/develop` (`git fetch origin && git pull origin develop`).
+2. Create or switch to your feature/fix branch.
+3. Implement your changes cleanly within your module scope.
+4. Run local verification:
+   - **Backend:** `python manage.py check`, `python manage.py makemigrations --check --dry-run`, `python manage.py test --verbosity 1`
+   - **Flutter:** `dart format --output=none --set-exit-if-changed .`, `flutter analyze`, `flutter test`
+5. Commit and push your branch to `origin`.
+6. Open a Pull Request targeting `develop`.
 
-## Automated Checks
+## Automated CI Checks (GitHub Actions)
 
-GitHub Actions runs on Pull Requests targeting `main` and on pushes to `main`.
-The project lead can also start a run manually from the Actions tab after the
-workflow is merged into `main`.
+Two workflows run automatically on Pull Requests and pushes to `develop`, `main`, and feature branches:
 
-- Repository files and folders are checked on every run.
-- When `mobile_app/pubspec.yaml` exists, CI installs Flutter dependencies,
-  checks formatting with `dart format --output=none --set-exit-if-changed .`,
-  and runs `flutter analyze` from `mobile_app/`.
-- Flutter tests run with `flutter test` when `mobile_app/test/` contains
-  `*_test.dart` files. Add tests with the application code.
-- Python 3.12 is configured when backend Python files or `requirements.txt`
-  exist. CI installs `backend/requirements.txt` when present and checks Python
-  syntax with `python -m compileall -q .` from `backend/`.
-- Backend files named `test_*.py` or `*_test.py` enable `python -m pytest`.
-  Add test dependencies to `backend/requirements.txt`. Configure Django test
-  settings and PostgreSQL services when the backend is integrated; CI does
-  not provision a database yet. Separate Python code in `web/` needs its own
-  checks when that project is added.
+1. **Smart Auto Care Backend CI (`.github/workflows/backend-ci.yml`):**
+   - Spins up PostgreSQL 16 and Python 3.13.
+   - Installs `backend/requirements.txt`.
+   - Runs `python -m compileall -q .`, `python manage.py check`, `python manage.py makemigrations --check --dry-run`, and the full Django backend test suite (`python manage.py test --verbosity 2`).
+2. **Smart Auto Care CI (`.github/workflows/flutter-ci.yml`):**
+   - Verifies repository structure (`README.md`, `CONTRIBUTING.md`, `mobile_app/`, `backend/`, `web/`, `database/`, `docs/`).
+   - Runs `flutter pub get`, `dart format --output=none --set-exit-if-changed .`, `flutter analyze`, and `flutter test` in `mobile_app/`.
+   - Verifies Python syntax across `backend/`.
 
-The Actions run summary shows each check's result. A skipped check means its
-project or test files are absent; it is not evidence that application code
-passed testing. CI does not merge code or enforce approval. On the current
-private GitHub Free repository, the team must follow the branch and review
-rules, and only the project lead should merge into `main`.
+## Code Quality & Security
 
-## Code Quality
-
-- Follow Dart and Flutter coding conventions.
-- Use meaningful variable and function names.
-- Avoid committing passwords, API keys, or database credentials.
-- Add comments where code needs explanation.
-- Keep the code clean and maintainable.
-
-## Team Communication
-
-Discuss major changes with the team before implementation. Report bugs and conflicts early.
-
-
+- Follow PEP 8 / Django best practices for Python and Dart/Flutter formatting guidelines for mobile code.
+- **Never commit secrets:** `.env`, `google-services.json`, Firebase service-account JSON keys, API tokens, or database dumps must stay outside version control.
+- Update `docs/api-contract.md` whenever backend request/response contracts change.
+- Coordinate cross-layer changes via GitHub Issues so backend, mobile, and web stay aligned.
