@@ -49,6 +49,7 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
   String _workshopName = '';
 
   List<Map<String, dynamic>> _tasks = [];
+  List<Map<String, dynamic>> _inspections = [];
 
   bool _isLoading = false;
   bool _isUpdating = false;
@@ -99,10 +100,13 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
       final results = await Future.wait([
         RepairService.getRepairJobDetails(id),
         RepairService.getTasks(id),
+        RepairService.getInspections(id)
+            .catchError((_) => <Map<String, dynamic>>[]),
       ]);
 
       final data = results[0] as Map<String, dynamic>;
       final tasks = results[1] as List<Map<String, dynamic>>;
+      final inspections = results[2] as List<Map<String, dynamic>>;
 
       if (!mounted) return;
 
@@ -131,6 +135,7 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
         _workshopName = data['branch_name']?.toString() ?? _workshopName;
         _status = data['status']?.toString() ?? _status;
         _tasks = tasks;
+        _inspections = inspections;
         _isLoading = false;
       });
     } catch (error) {
@@ -498,37 +503,167 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
     }
   }
 
+  Future<void> _openCreateInspectionDialog() async {
+    final repairId = widget.repairId;
+    if (repairId == null) return;
+
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (_) => _CreateInspectionDialog(repairId: repairId),
+    );
+    if (created == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Inspection & estimate submitted for customer approval.',
+          ),
+        ),
+      );
+      await _loadRepairJob();
+    }
+  }
+
+  Future<void> _openCreateTaskDialog() async {
+    final repairId = widget.repairId;
+    if (repairId == null) return;
+
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (_) => _CreateTaskDialog(repairId: repairId),
+    );
+    if (created == true && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Repair task added.')));
+      await _loadRepairJob();
+    }
+  }
+
+  Widget _buildInspectionsSection() {
+    return _sectionCard(
+      title: 'Inspections & Estimates',
+      icon: Icons.fact_check_outlined,
+      children: [
+        if (_inspections.isEmpty)
+          const Text(
+            'No inspections submitted yet.',
+            style: TextStyle(color: Colors.blueGrey, fontSize: 13),
+          )
+        else
+          ..._inspections.map((insp) {
+            final findings = insp['findings']?.toString() ?? '';
+            final recommended = insp['recommended_work']?.toString() ?? '';
+            final cost = insp['estimated_cost']?.toString() ?? '';
+            return Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF5F7FB),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    findings.isNotEmpty ? findings : 'Inspection Report',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: _navyColor,
+                    ),
+                  ),
+                  if (recommended.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Recommended: $recommended',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.blueGrey,
+                      ),
+                    ),
+                  ],
+                  if (cost.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Estimated Cost: PKR $cost',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: _primaryBlue,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          }),
+        if (widget.repairId != null) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _openCreateInspectionDialog,
+              icon: const Icon(Icons.add_chart_rounded, size: 18),
+              label: const Text('Submit Inspection / Estimate'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildTasksSection() {
-    if (_tasks.isEmpty) return const SizedBox.shrink();
+    if (_tasks.isEmpty && widget.repairId == null) {
+      return const SizedBox.shrink();
+    }
 
     return _sectionCard(
       title: 'Repair Tasks',
       icon: Icons.checklist_rounded,
-      children: _tasks.map((task) {
-        final title = task['title']?.toString() ?? 'Task';
-        final status = (task['status']?.toString() ?? 'PENDING').toUpperCase();
-        final done = status == 'COMPLETED';
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    color: _navyColor,
-                    decoration: done ? TextDecoration.lineThrough : null,
+      children: [
+        if (_tasks.isEmpty)
+          const Text(
+            'No tasks added yet.',
+            style: TextStyle(color: Colors.blueGrey, fontSize: 13),
+          )
+        else
+          ..._tasks.map((task) {
+            final title = task['title']?.toString() ?? 'Task';
+            final status = (task['status']?.toString() ?? 'PENDING')
+                .toUpperCase();
+            final done = status == 'COMPLETED';
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        color: _navyColor,
+                        decoration: done ? TextDecoration.lineThrough : null,
+                      ),
+                    ),
                   ),
-                ),
+                  TextButton(
+                    onPressed: () => _toggleTaskComplete(task),
+                    child: Text(done ? 'Completed' : 'Mark Done'),
+                  ),
+                ],
               ),
-              TextButton(
-                onPressed: () => _toggleTaskComplete(task),
-                child: Text(done ? 'Completed' : 'Mark Done'),
-              ),
-            ],
+            );
+          }),
+        if (widget.repairId != null) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _openCreateTaskDialog,
+              icon: const Icon(Icons.add_task_rounded, size: 18),
+              label: const Text('Add Repair Task'),
+            ),
           ),
-        );
-      }).toList(),
+        ],
+      ],
     );
   }
 
@@ -632,12 +767,222 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
                       _detailRow('Workshop', _workshopName),
                     ],
                   ),
+                  _buildInspectionsSection(),
                   _buildTasksSection(),
                   _buildStatusActions(),
                   const SizedBox(height: 20),
                 ],
               ),
             ),
+    );
+  }
+}
+
+class _CreateInspectionDialog extends StatefulWidget {
+  const _CreateInspectionDialog({required this.repairId});
+
+  final int repairId;
+
+  @override
+  State<_CreateInspectionDialog> createState() =>
+      _CreateInspectionDialogState();
+}
+
+class _CreateInspectionDialogState extends State<_CreateInspectionDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _findingsController = TextEditingController();
+  final _recommendedController = TextEditingController();
+  final _costController = TextEditingController();
+  bool _isSubmitting = false;
+
+  @override
+  void dispose() {
+    _findingsController.dispose();
+    _recommendedController.dispose();
+    _costController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _isSubmitting = true);
+    try {
+      final rawCost = _costController.text.trim();
+      await RepairService.createInspection(
+        repairId: widget.repairId,
+        findings: _findingsController.text.trim(),
+        recommendedWork: _recommendedController.text.trim(),
+        estimatedCost: rawCost.isEmpty ? null : num.parse(rawCost),
+      );
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to submit inspection: $error')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Submit Inspection / Estimate'),
+      content: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _findingsController,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Inspection Findings *',
+                ),
+                validator: (v) =>
+                    v == null || v.trim().isEmpty ? 'Required' : null,
+              ),
+              TextFormField(
+                controller: _recommendedController,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Recommended Work',
+                ),
+              ),
+              TextFormField(
+                controller: _costController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Estimated Cost (PKR)',
+                ),
+                validator: (v) {
+                  final raw = v?.trim() ?? '';
+                  if (raw.isEmpty) return null;
+                  final parsed = num.tryParse(raw);
+                  return (parsed == null || parsed < 0)
+                      ? 'Enter a valid amount'
+                      : null;
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSubmitting ? null : () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _isSubmitting ? null : _submit,
+          child: Text(_isSubmitting ? 'Submitting...' : 'Submit'),
+        ),
+      ],
+    );
+  }
+}
+
+class _CreateTaskDialog extends StatefulWidget {
+  const _CreateTaskDialog({required this.repairId});
+
+  final int repairId;
+
+  @override
+  State<_CreateTaskDialog> createState() => _CreateTaskDialogState();
+}
+
+class _CreateTaskDialogState extends State<_CreateTaskDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _titleController = TextEditingController();
+  final _descController = TextEditingController();
+  final _minutesController = TextEditingController();
+  bool _isSubmitting = false;
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descController.dispose();
+    _minutesController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _isSubmitting = true);
+    try {
+      final rawMinutes = _minutesController.text.trim();
+      await RepairService.createTask(
+        repairId: widget.repairId,
+        title: _titleController.text.trim(),
+        description: _descController.text.trim(),
+        estimatedMinutes: rawMinutes.isEmpty ? null : int.parse(rawMinutes),
+      );
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Unable to add task: $error')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add Repair Task'),
+      content: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _titleController,
+                decoration: const InputDecoration(labelText: 'Task Title *'),
+                validator: (v) =>
+                    v == null || v.trim().isEmpty ? 'Required' : null,
+              ),
+              TextFormField(
+                controller: _descController,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Description (optional)',
+                ),
+              ),
+              TextFormField(
+                controller: _minutesController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Estimated Minutes (optional)',
+                ),
+                validator: (v) {
+                  final raw = v?.trim() ?? '';
+                  if (raw.isEmpty) return null;
+                  final parsed = int.tryParse(raw);
+                  return (parsed == null || parsed <= 0)
+                      ? 'Enter a positive number'
+                      : null;
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isSubmitting ? null : () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _isSubmitting ? null : _submit,
+          child: Text(_isSubmitting ? 'Adding...' : 'Add Task'),
+        ),
+      ],
     );
   }
 }

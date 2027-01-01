@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../services/repair_service.dart';
+import '../widgets/booking_actions_helper.dart';
 import 'branch_applications_screen.dart';
 import 'branch_manager_invitations_screen.dart';
 import 'invoices_screen.dart';
 import 'login_screen.dart';
+import 'mechanic_job_details_screen.dart';
 import 'notifications_screen.dart';
 import 'operating_hours_screen.dart';
 import 'roadside_assistance_screen.dart';
@@ -1900,9 +1902,137 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
               appointment['customer_notes'].toString(),
             ),
           ],
-          if (canCreateJob) ...[
+          if (appointmentId != null) ...[
             const SizedBox(height: 12),
-            if (hasRepairJob)
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (rawStatus == 'PENDING' ||
+                    rawStatus == 'ALTERNATIVE_PROPOSED' ||
+                    rawStatus == 'CUSTOMER_RESPONSE_REQUIRED') ...[
+                  ElevatedButton.icon(
+                    onPressed: () async {
+                      final ok = await BookingActionsHelper.confirmBooking(
+                        context,
+                        appointmentId,
+                      );
+                      if (ok && mounted) await _loadAppointments();
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green,
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: const Icon(Icons.check_rounded, size: 17),
+                    label: const Text('Confirm'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final ok = await BookingActionsHelper.proposeAlternative(
+                        context,
+                        appointmentId,
+                      );
+                      if (ok && mounted) await _loadAppointments();
+                    },
+                    icon: const Icon(Icons.schedule_rounded, size: 17),
+                    label: const Text('Reschedule'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final ok = await BookingActionsHelper.rejectBooking(
+                        context,
+                        appointmentId,
+                      );
+                      if (ok && mounted) await _loadAppointments();
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.red,
+                    ),
+                    icon: const Icon(Icons.close_rounded, size: 17),
+                    label: const Text('Reject'),
+                  ),
+                ],
+                if ((rawStatus == 'CONFIRMED' || rawStatus == 'IN_PROGRESS') &&
+                    selectedBranch != null)
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final branchId =
+                          int.tryParse(
+                            appointment['branch']?.toString() ?? '',
+                          ) ??
+                          int.tryParse(selectedBranch!['id']?.toString() ?? '');
+                      if (branchId == null) return;
+                      final ok = await BookingActionsHelper.assignMechanic(
+                        context,
+                        appointmentId: appointmentId,
+                        branchId: branchId,
+                      );
+                      if (ok && mounted) await _loadAppointments();
+                    },
+                    icon: const Icon(Icons.engineering_outlined, size: 17),
+                    label: const Text('Assign Mechanic'),
+                  ),
+                if (rawStatus == 'CONFIRMED')
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      try {
+                        await AppointmentService.startAppointment(
+                          appointmentId,
+                        );
+                        if (mounted) {
+                          _message('Appointment started.');
+                          await _loadAppointments();
+                        }
+                      } catch (e) {
+                        _message('Unable to start appointment: $e');
+                      }
+                    },
+                    icon: const Icon(Icons.play_arrow_rounded, size: 17),
+                    label: const Text('Start'),
+                  ),
+                if (rawStatus == 'IN_PROGRESS')
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      try {
+                        await AppointmentService.completeAppointment(
+                          appointmentId,
+                        );
+                        if (mounted) {
+                          _message('Appointment completed.');
+                          await _loadAppointments();
+                        }
+                      } catch (e) {
+                        _message('Unable to complete appointment: $e');
+                      }
+                    },
+                    icon: const Icon(Icons.done_all_rounded, size: 17),
+                    label: const Text('Complete'),
+                  ),
+                if (rawStatus != 'COMPLETED' &&
+                    rawStatus != 'CANCELLED' &&
+                    rawStatus != 'REJECTED')
+                  TextButton(
+                    onPressed: () async {
+                      final ok = await BookingActionsHelper.cancelBooking(
+                        context,
+                        appointmentId,
+                      );
+                      if (ok && mounted) await _loadAppointments();
+                    },
+                    style: TextButton.styleFrom(foregroundColor: Colors.red),
+                    child: const Text('Cancel'),
+                  ),
+                if (canCreateJob && !hasRepairJob)
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        _createRepairJobFromAppointment(appointment),
+                    icon: const Icon(Icons.add_task, size: 18),
+                    label: const Text('Create Job'),
+                  ),
+              ],
+            ),
+            if (canCreateJob && hasRepairJob) ...[
+              const SizedBox(height: 8),
               const Row(
                 children: [
                   Icon(Icons.check_circle, color: Colors.green, size: 17),
@@ -1916,16 +2046,8 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
                     ),
                   ),
                 ],
-              )
-            else
-              Align(
-                alignment: Alignment.centerRight,
-                child: OutlinedButton.icon(
-                  onPressed: () => _createRepairJobFromAppointment(appointment),
-                  icon: const Icon(Icons.add_task, size: 18),
-                  label: const Text('Create Job'),
-                ),
               ),
+            ],
           ],
         ],
       ),
@@ -2303,45 +2425,73 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
             const SizedBox(height: 8),
             _bookingInfoRow(Icons.notes, concern),
           ],
-          if (nextStatuses.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerRight,
-              child: PopupMenuButton<String>(
-                tooltip: 'Update job status',
-                onSelected: (value) => _changeRepairJobStatus(job, value),
-                itemBuilder: (context) => nextStatuses
-                    .map(
-                      (value) => PopupMenuItem<String>(
-                        value: value,
-                        child: Text(_repairStatusLabel(value)),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton.icon(
+                onPressed: () {
+                  final repairId = int.tryParse(job['id']?.toString() ?? '');
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => MechanicJobDetailsScreen(
+                        repairId: repairId,
+                        jobId: jobNumber,
+                        customerName: customer,
+                        vehicle: vehicleName,
+                        registrationNumber: registration,
+                        description: concern,
+                        bookingDate: receivedAt,
+                        workshopName: selectedBranch?['name']?.toString(),
+                        status: status,
                       ),
-                    )
-                    .toList(),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: workshopBlue),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.sync, size: 18, color: workshopBlue),
-                      SizedBox(width: 7),
-                      Text(
-                        'Update Status',
-                        style: TextStyle(color: workshopBlue),
-                      ),
-                    ],
+                    ),
+                  ).then((_) {
+                    if (mounted) _loadRepairJobs();
+                  });
+                },
+                icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                label: const Text('Details & Inspections'),
+              ),
+              if (nextStatuses.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                PopupMenuButton<String>(
+                  tooltip: 'Update job status',
+                  onSelected: (value) => _changeRepairJobStatus(job, value),
+                  itemBuilder: (context) => nextStatuses
+                      .map(
+                        (value) => PopupMenuItem<String>(
+                          value: value,
+                          child: Text(_repairStatusLabel(value)),
+                        ),
+                      )
+                      .toList(),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: workshopBlue),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.sync, size: 18, color: workshopBlue),
+                        SizedBox(width: 7),
+                        Text(
+                          'Update Status',
+                          style: TextStyle(color: workshopBlue),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ],
+              ],
+            ],
+          ),
         ],
       ),
     );
