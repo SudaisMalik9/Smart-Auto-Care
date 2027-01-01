@@ -5,6 +5,7 @@ import 'add_vehicle_screen.dart';
 import 'find_workshop_screen.dart';
 import 'book_service_screen.dart';
 import 'invoices_screen.dart';
+import 'login_screen.dart';
 import 'maintenance_reminders_screen.dart';
 import 'notifications_screen.dart';
 import 'roadside_assistance_screen.dart';
@@ -533,10 +534,7 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
         backgroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: dashboardNavy),
-          onPressed: () => Navigator.maybePop(context),
-        ),
+        automaticallyImplyLeading: false,
         title: const Row(
           children: [
             Icon(
@@ -1271,8 +1269,10 @@ class _VehicleOwnerDashboardState extends State<VehicleOwnerDashboard> {
 
       if (!mounted) return;
 
-      // Return to the first route, normally the login screen.
-      Navigator.of(context).popUntil((route) => route.isFirst);
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
     } catch (error) {
       if (!mounted) return;
 

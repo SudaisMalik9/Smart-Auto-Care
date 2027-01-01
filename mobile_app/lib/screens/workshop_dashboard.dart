@@ -4,6 +4,7 @@ import '../services/repair_service.dart';
 import 'branch_applications_screen.dart';
 import 'branch_manager_invitations_screen.dart';
 import 'invoices_screen.dart';
+import 'login_screen.dart';
 import 'notifications_screen.dart';
 import 'operating_hours_screen.dart';
 import 'roadside_assistance_screen.dart';
@@ -1260,7 +1261,10 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
     try {
       await AuthService.logout();
       if (!mounted) return;
-      Navigator.of(context).popUntil((route) => route.isFirst);
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
     } catch (e) {
       _message('Logout failed: $e');
     }
@@ -2656,10 +2660,31 @@ class _WorkshopDashboardState extends State<WorkshopDashboard> {
   Widget _buildProfilePage() {
     if (selectedWorkshop == null) {
       return _pageLayout(
-        child: _emptyCard(
-          Icons.storefront,
-          'No workshop profile',
-          'Create your workshop to manage its profile.',
+        child: Column(
+          children: [
+            _emptyCard(
+              Icons.storefront,
+              'No workshop profile',
+              'Create your workshop to manage its profile.',
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: OutlinedButton.icon(
+                onPressed: _confirmLogout,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red,
+                  side: const BorderSide(color: Colors.red),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.logout_rounded),
+                label: const Text('Log Out'),
+              ),
+            ),
+          ],
         ),
       );
     }
