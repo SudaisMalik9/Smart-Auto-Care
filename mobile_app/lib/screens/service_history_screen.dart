@@ -315,7 +315,7 @@ class _ServiceHistoryScreenState extends State<ServiceHistoryScreen> {
 
   Widget _buildRepairCard(Map<String, dynamic> repair) {
     final repairId = int.tryParse(repair['id']?.toString() ?? '');
-    final status = repair['status']?.toString() ?? 'RECEIVED';
+    final status = repair['status']?.toString() ?? 'VEHICLE_RECEIVED';
     final color = _statusColor(status);
     final jobNumber = repair['job_number']?.toString() ?? 'Repair';
     final vehicle = repair['vehicle_name']?.toString() ?? 'Vehicle';

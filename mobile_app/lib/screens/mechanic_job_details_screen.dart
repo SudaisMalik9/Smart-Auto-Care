@@ -38,7 +38,7 @@ class MechanicJobDetailsScreen extends StatefulWidget {
 }
 
 class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
-  String _status = 'RECEIVED';
+  String _status = 'VEHICLE_RECEIVED';
   String _jobId = '';
   String _customerName = '';
   String _vehicle = '';
@@ -55,10 +55,14 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
   String? _error;
 
   static const List<String> _availableStatuses = [
-    'DIAGNOSING',
+    'VEHICLE_RECEIVED',
+    'INSPECTION',
+    'AWAITING_CUSTOMER_APPROVAL',
+    'AWAITING_PARTS',
     'IN_PROGRESS',
     'QUALITY_CHECK',
     'COMPLETED',
+    'CANCELLED',
   ];
 
   @override
@@ -75,7 +79,7 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
     _description = widget.description ?? 'No concern notes provided.';
     _bookingDate = widget.bookingDate ?? 'Not scheduled';
     _workshopName = widget.workshopName ?? 'Workshop';
-    _status = widget.status ?? 'RECEIVED';
+    _status = widget.status ?? 'VEHICLE_RECEIVED';
 
     if (widget.repairId != null) {
       _loadRepairJob();
@@ -140,12 +144,14 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
 
   String _statusLabel(String status) {
     switch (status.toUpperCase()) {
-      case 'RECEIVED':
-        return 'Received';
-      case 'DIAGNOSING':
-        return 'Diagnosing';
-      case 'AWAITING_APPROVAL':
-        return 'Awaiting Approval';
+      case 'VEHICLE_RECEIVED':
+        return 'Vehicle Received';
+      case 'INSPECTION':
+        return 'Inspection';
+      case 'AWAITING_CUSTOMER_APPROVAL':
+        return 'Awaiting Customer Approval';
+      case 'AWAITING_PARTS':
+        return 'Awaiting Parts';
       case 'IN_PROGRESS':
         return 'In Progress';
       case 'QUALITY_CHECK':
@@ -162,7 +168,10 @@ class _MechanicJobDetailsScreenState extends State<MechanicJobDetailsScreen> {
   Color _statusColor(String status) {
     final normalized = status.toUpperCase();
     if (normalized == 'COMPLETED') return Colors.green;
-    if (normalized == 'IN_PROGRESS' || normalized == 'DIAGNOSING') {
+    if (normalized == 'IN_PROGRESS' ||
+        normalized == 'INSPECTION' ||
+        normalized == 'AWAITING_CUSTOMER_APPROVAL' ||
+        normalized == 'AWAITING_PARTS') {
       return Colors.orange;
     }
     if (normalized == 'QUALITY_CHECK') return _primaryBlue;
